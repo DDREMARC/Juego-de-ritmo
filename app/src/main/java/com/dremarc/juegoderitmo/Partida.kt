@@ -58,6 +58,11 @@ class Partida(
         private set
     var hayPortal = false
         private set
+    var carrilesActivos = CARRILES_AL_EMPEZAR
+        private set
+    var subioDeNivelAhora = false
+        private set
+    private var segundosDeGravesFuertes = 0f
     var yDelPortal = 0f
         private set
     var portalRecogidoAhora = false
@@ -185,6 +190,8 @@ class Partida(
         nivelAgudos = 0f
         puntos = 0
         puntosPendientes = 0f
+        carrilesActivos = CARRILES_AL_EMPEZAR
+        segundosDeGravesFuertes = 0f
         sobreElRastro = false
         vozActivaAntes = false
         rastro.reiniciar()
@@ -220,6 +227,7 @@ class Partida(
         esquivaAhora = false
         falloDeNotaAhora = false
         portalRecogidoAhora = false
+        subioDeNivelAhora = false
         aciertoDeNotaAhora = acierroPendiente
         carrilDelAciertoAhora = if (acierroPendiente != Acierto.NADA) carrilPendiente else -1
         acierroPendiente = Acierto.NADA
@@ -384,6 +392,8 @@ class Partida(
             objetivoY = ola.y
         }
         if (escena != Escena.PRIMERA_PERSONA) notas.limpiar()
+        carrilesActivos = CARRILES_AL_EMPEZAR
+        segundosDeGravesFuertes = 0f
         hayPortal = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
         seguidor.deshacerse(nivelGraves)
@@ -443,8 +453,17 @@ class Partida(
 
     private fun avanzarLasNotas(segundos: Float) {
         if (!(modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO)) return
+        if (carrilesActivos < RutaDeToques.CARRILES) {
+            if (nivelGraves >= NIVEL_PARA_SUBIR && modo.segundosEnElModo >= SEGUNDOS_MINIMOS_PARA_SUBIR) segundosDeGravesFuertes += segundos else segundosDeGravesFuertes = 0f
+            if (segundosDeGravesFuertes >= SEGUNDOS_DE_GRAVES_PARA_SUBIR) {
+                carrilesActivos = RutaDeToques.CARRILES
+                subioDeNivelAhora = true
+                notas.limpiar()
+            }
+        }
         patron.generar(predictor, tiempoMs - retrasoMs, anticipoDeNotasMs, intensidad.valor)
-        for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i], patron.tiemposPrevistos[i] + retrasoMs)
+        val porCarril = RutaDeToques.CARRILES / carrilesActivos
+        for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i] / porCarril, patron.tiemposPrevistos[i] + retrasoMs)
         notas.avanzar(tiempoMs)
         if (notas.falloAhora) {
             falloDeNotaAhora = true
@@ -656,6 +675,10 @@ class Partida(
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3
+        const val CARRILES_AL_EMPEZAR = 2
+        private const val NIVEL_PARA_SUBIR = 0.6f
+        private const val SEGUNDOS_MINIMOS_PARA_SUBIR = 10f
+        private const val SEGUNDOS_DE_GRAVES_PARA_SUBIR = 5f
         const val PORTAL_RADIO = 0.055f
         const val PUNTOS_POR_ESQUIVAR = 10
         const val PUNTOS_PERFECTO = 50

@@ -831,4 +831,25 @@ class PartidaTest {
         assertTrue(partida.nivelGraves > 0.7f)
         assertTrue(partida.nivelAgudos < 0.3f)
     }
+
+    @Test fun `el piano empieza con dos carriles y sube a cuatro con graves fuertes sostenidos`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        assertEquals(2, b.partida.carrilesActivos)
+        var subio = false
+        var c = 0
+        while (c < 60 * 60 && b.partida.carrilesActivos == 2 && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            esquivador(b)
+            for (i in 0 until b.partida.notas.cantidad) assertTrue(b.partida.notas.carril(i) < b.partida.carrilesActivos)
+            if (b.partida.subioDeNivelAhora) subio = true
+            c++
+        }
+        assertTrue(subio)
+        assertEquals(4, b.partida.carrilesActivos)
+        irAEscena(b, Escena.ORBE)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        assertEquals(2, b.partida.carrilesActivos)
+    }
 }

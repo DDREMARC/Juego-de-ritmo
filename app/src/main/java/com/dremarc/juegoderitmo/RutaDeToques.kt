@@ -59,10 +59,10 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
 
     fun enElPanel(x: Float, y: Float): Boolean = x >= panelIzquierda && y >= panelAbajo
 
-    fun alTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, conNotas: Boolean): Zona {
+    fun alTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, conNotas: Boolean, carrilesActivos: Int = CARRILES): Zona {
         if (dedo !in 0 until maximoDeDedos) return Zona.NINGUNA
         val boton = botonDeMusica(x, y)
-        val carril = if (conNotas) carrilDeNota(x, y, ancho, alto, hayDedoEnArrastre()) else -1
+        val carril = if (conNotas) carrilDeNota(x, y, ancho, alto, hayDedoEnArrastre(), carrilesActivos) else -1
         val zona = when {
             boton >= 0 -> Zona.MUSICA
             enElPanel(x, y) -> Zona.PANEL
@@ -104,16 +104,16 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         const val RADIO_DEL_BOTON = 0.048f
         private const val MARGEN_DEL_BOTON = 1.25f
 
-        fun carrilDeNota(x: Float, y: Float, ancho: Float, alto: Float, hayArrastre: Boolean): Int {
+        fun carrilDeNota(x: Float, y: Float, ancho: Float, alto: Float, hayArrastre: Boolean, carriles: Int = CARRILES): Int {
             if (!hayArrastre && y / alto > BANDA_DE_NOTAS) return -1
             val u = (x / ancho - 0.5f) / ANCHO_DE_PISTA + 0.5f
             if (u < 0f || u >= 1f) return -1
-            return (u * CARRILES).toInt().coerceIn(0, CARRILES - 1)
+            return (u * carriles).toInt().coerceIn(0, carriles - 1)
         }
 
-        fun centroDeCarril(i: Int, ancho: Float): Float =
-            ancho * (0.5f + ((i + 0.5f) / CARRILES - 0.5f) * ANCHO_DE_PISTA)
+        fun centroDeCarril(i: Int, ancho: Float, carriles: Int = CARRILES): Float =
+            ancho * (0.5f + ((i + 0.5f) / carriles - 0.5f) * ANCHO_DE_PISTA)
 
-        fun yDeCarril(i: Int): Float = (i + 0.5f) / CARRILES
+        fun yDeCarril(i: Int, carriles: Int = CARRILES): Float = (i + 0.5f) / carriles
     }
 }

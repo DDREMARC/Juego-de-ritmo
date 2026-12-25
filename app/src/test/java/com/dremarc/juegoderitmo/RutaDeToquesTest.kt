@@ -108,4 +108,14 @@ class RutaDeToquesTest {
             assertTrue(r.panelAbajo > h * RutaDeToques.BANDA_DE_NOTAS)
         }
     }
+
+    @Test fun `con dos carriles la pista se parte en mitades`() {
+        val ruta = ruta()
+        val izquierda = RutaDeToques.centroDeCarril(0, ANCHO, 2)
+        val derecha = RutaDeToques.centroDeCarril(1, ANCHO, 2)
+        ruta.alTocar(0, izquierda, 100f, ANCHO, ALTO, true, 2)
+        ruta.alTocar(1, derecha, 100f, ANCHO, ALTO, true, 2)
+        assertEquals(0, ruta.carrilDe(0))
+        assertEquals(1, ruta.carrilDe(1))
+    }
 }
