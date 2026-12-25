@@ -8,6 +8,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.BitmapFont
+import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.PixmapTextureData
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
@@ -15,6 +16,7 @@ import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator
 import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.TimeUtils
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -23,6 +25,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 class JuegoGdx(
+    private val puente: PuenteConLaApp,
     private val oido: FuenteDeAudio,
     private val hayMusica: () -> Boolean,
     private val volumen: () -> Int,
@@ -34,6 +37,8 @@ class JuegoGdx(
     private lateinit var fuenteTitulo: BitmapFont
     private lateinit var fuenteCuerpo: BitmapFont
     private lateinit var fuentePequena: BitmapFont
+    private val medida = GlyphLayout()
+    private val menu = EstadoDeMenu()
     private lateinit var pixmapDelBrillo: Pixmap
     private lateinit var brillo: Texture
     private lateinit var ciclo: CicloDelMundo
@@ -57,9 +62,22 @@ class JuegoGdx(
     private var pesc = 1f
 
     private var tocando = false
-    private var xDelToque = 0f
-    private var yDelToque = 0f
-    private var yBase = 0.5f
+    private var xPrevio = 0f
+    private var yPrevio = 0f
+    private var objetivoDelDedo = 0.5f
+
+    private val botonId = IntArray(MAXIMO_DE_BOTONES)
+    private val botonX = FloatArray(MAXIMO_DE_BOTONES)
+    private val botonY = FloatArray(MAXIMO_DE_BOTONES)
+    private val botonRx = FloatArray(MAXIMO_DE_BOTONES)
+    private val botonRy = FloatArray(MAXIMO_DE_BOTONES)
+    private val botonTexto = Array(MAXIMO_DE_BOTONES) { "" }
+    private val botonGrande = BooleanArray(MAXIMO_DE_BOTONES)
+    private val botonOcupado = BooleanArray(MAXIMO_DE_BOTONES)
+    private var cantidadDeBotones = 0
+    private val anchoPorTexto = HashMap<String, Float>()
+    private var estadoMostrado: EstadoDeActualizacion? = null
+    private var textoDeEstado = ""
 
     private var faseAnterior = FaseDePartida.CALMA
     private var esquivadasMostradas = -1
@@ -87,12 +105,14 @@ class JuegoGdx(
     }
 
     private fun crearFuentes() {
-        val generador = FreeTypeFontGenerator(Gdx.files.internal("fuentes/Inter-Medium.otf"))
         val d = Gdx.graphics.density
-        fuenteTitulo = generar(generador, TITULO_SP * d)
-        fuenteCuerpo = generar(generador, CUERPO_SP * d)
-        fuentePequena = generar(generador, PEQUENO_SP * d)
-        generador.dispose()
+        val titulos = FreeTypeFontGenerator(Gdx.files.internal("fuentes/GochiHand-Regular.ttf"))
+        fuenteTitulo = generar(titulos, TITULO_SP * d)
+        titulos.dispose()
+        val cuerpo = FreeTypeFontGenerator(Gdx.files.internal("fuentes/PatrickHand-Regular.ttf"))
+        fuenteCuerpo = generar(cuerpo, CUERPO_SP * d)
+        fuentePequena = generar(cuerpo, PEQUENO_SP * d)
+        cuerpo.dispose()
     }
 
     private fun generar(generador: FreeTypeFontGenerator, pixeles: Float): BitmapFont {
@@ -131,20 +151,23 @@ class JuegoGdx(
 
     override fun render() {
         val segundos = min(Gdx.graphics.deltaTime, 0.1f)
+        menu.avanzar(segundos, partida.fase)
+        ciclo.jugando = menu.jugando
+        construirBotones()
         atenderToque()
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
         reaccionar()
         particulas.avanzar(segundos)
         actualizarTextos()
 
-        Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
+        Gdx.gl.glClearColor(FONDO, FONDO, FONDO, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         Gdx.gl.glEnable(GL20.GL_BLEND)
 
         dibujarLineas()
         dibujarObstaculos()
         dibujarBrillos()
-        dibujarTextos()
+        dibujarPanel()
     }
 
     private fun proyectar(xLado: Float, y: Float, e: Float) {
@@ -165,25 +188,111 @@ class JuegoGdx(
         pesc = 1f + (s - 1f) * e
     }
 
+    private fun empezar() {
+        ciclo.empezarPartida()
+        menu.jugar()
+        ciclo.jugando = true
+        tocando = false
+        puente.alEmpezarAJugar()
+    }
+
     private fun atenderToque() {
+        val enJuego = (menu.pantalla == Pantalla.JUEGO || menu.pantalla == Pantalla.SALIENDO) &&
+            partida.fase != FaseDePartida.TERMINADA
         if (Gdx.input.justTouched()) {
-            if (partida.fase == FaseDePartida.TERMINADA) {
-                if (partida.segundosDesdeElFinal > 0.8f) partida.reiniciar()
+            if (menu.aceptaToques) {
+                tocarBoton(Gdx.input.x.toFloat(), alto - Gdx.input.y)
                 tocando = false
                 return
             }
-            tocando = true
-            xDelToque = Gdx.input.x.toFloat()
-            yDelToque = Gdx.input.y.toFloat()
-            yBase = partida.jugadorY
+            if (enJuego) {
+                tocando = true
+                xPrevio = Gdx.input.x.toFloat()
+                yPrevio = Gdx.input.y.toFloat()
+                objetivoDelDedo = partida.jugadorY
+            }
         }
-        if (tocando && Gdx.input.isTouched && partida.fase != FaseDePartida.TERMINADA) {
+        if (tocando && Gdx.input.isTouched && enJuego) {
             val e = partida.modo.mezcla
-            val subir = (yDelToque - Gdx.input.y) / alto
-            val derecha = (Gdx.input.x - xDelToque) / (ancho * CARRETERA)
-            partida.mover(yBase + GANANCIA_DEL_DEDO * ((1f - e) * subir + e * derecha))
+            val dx = Gdx.input.x - xPrevio
+            val dy = yPrevio - Gdx.input.y
+            xPrevio = Gdx.input.x.toFloat()
+            yPrevio = Gdx.input.y.toFloat()
+            objetivoDelDedo = (objetivoDelDedo + GANANCIA_DEL_DEDO * ((1f - e) * dy / alto + e * dx / (ancho * CARRETERA))).coerceIn(0f, 1f)
+            partida.mover(objetivoDelDedo)
         } else {
             tocando = false
+        }
+    }
+
+    private fun tocarBoton(x: Float, y: Float) {
+        for (i in 0 until cantidadDeBotones) {
+            if (abs(x - botonX[i]) > botonRx[i] || abs(y - botonY[i]) > botonRy[i] * 1.3f) continue
+            when (botonId[i]) {
+                B_JUGAR, B_OTRA_VEZ -> empezar()
+                B_PERMISO -> puente.pedirPermiso()
+                B_AJUSTES -> puente.abrirAjustes()
+                B_REINTENTAR -> puente.reintentarOido()
+                B_BUSCAR -> puente.buscarActualizacion()
+                B_DESCARGAR -> puente.descargar()
+                B_INSTALAR -> puente.instalar()
+                B_MENU -> menu.irAlMenu()
+            }
+            return
+        }
+    }
+
+    private fun agregarBoton(id: Int, texto: String, x: Float, y: Float, grande: Boolean, ocupado: Boolean = false) {
+        if (cantidadDeBotones >= MAXIMO_DE_BOTONES) return
+        val fuente = if (grande) fuenteTitulo else fuenteCuerpo
+        val d = Gdx.graphics.density
+        val clave = if (grande) "G$texto" else texto
+        var anchoDelTexto = anchoPorTexto[clave]
+        if (anchoDelTexto == null) {
+            medida.setText(fuente, texto)
+            anchoDelTexto = medida.width
+            anchoPorTexto[clave] = anchoDelTexto
+        }
+        val i = cantidadDeBotones++
+        botonId[i] = id
+        botonTexto[i] = texto
+        botonX[i] = x
+        botonY[i] = y
+        botonRx[i] = anchoDelTexto / 2f + (if (grande) 56f else 38f) * d
+        botonRy[i] = fuente.capHeight * 0.5f + (if (grande) 30f else 22f) * d
+        botonGrande[i] = grande
+        botonOcupado[i] = ocupado
+    }
+
+    private fun construirBotones() {
+        cantidadDeBotones = 0
+        val v = menu.visibilidad
+        val subida = (1f - v) * alto * 0.5f
+        val centro = ancho / 2f
+        when (menu.pantalla) {
+            Pantalla.MENU, Pantalla.SALIENDO -> {
+                if (!puente.tienePermiso) {
+                    if (puente.permisoDenegado) agregarBoton(B_AJUSTES, "Abrir ajustes", centro, alto * 0.48f + subida, true)
+                    else agregarBoton(B_PERMISO, "Dar permiso", centro, alto * 0.48f + subida, true)
+                } else if (!puente.oidoDisponible) {
+                    agregarBoton(B_REINTENTAR, "Probar otra vez", centro, alto * 0.48f + subida, true)
+                } else {
+                    agregarBoton(B_JUGAR, "Jugar", centro, alto * 0.48f + subida, true)
+                }
+                val estado = puente.estadoDeActualizacion
+                val ocupado = estado is EstadoDeActualizacion.Buscando || estado is EstadoDeActualizacion.Descargando
+                agregarBoton(B_BUSCAR, "Buscar actualización", centro, alto * 0.30f + subida, false, ocupado)
+                if (estado is EstadoDeActualizacion.Disponible) {
+                    agregarBoton(B_DESCARGAR, "Descargar", centro + ancho * 0.30f, alto * 0.30f + subida, false)
+                } else if (estado is EstadoDeActualizacion.ListoParaInstalar) {
+                    agregarBoton(B_INSTALAR, "Instalar", centro + ancho * 0.30f, alto * 0.30f + subida, false)
+                }
+            }
+            Pantalla.FIN -> {
+                agregarBoton(B_OTRA_VEZ, "Otra vez", centro - ancho * 0.14f, alto * 0.26f + subida, true)
+                agregarBoton(B_MENU, "Menú", centro + ancho * 0.16f, alto * 0.26f + subida, false)
+            }
+            Pantalla.JUEGO -> {}
         }
     }
 
@@ -213,6 +322,19 @@ class JuegoGdx(
             textoFinal = "Esquivadas: ${partida.esquivadas}   ·   Mejor racha: ${partida.mejorRacha}"
         }
         faseAnterior = partida.fase
+        val estado = puente.estadoDeActualizacion
+        if (estado !== estadoMostrado) {
+            estadoMostrado = estado
+            textoDeEstado = when (estado) {
+                EstadoDeActualizacion.Nada -> ""
+                EstadoDeActualizacion.Buscando -> "Buscando actualización…"
+                EstadoDeActualizacion.AlDia -> "Ya tienes la última versión."
+                is EstadoDeActualizacion.Disponible -> "Hay una versión nueva: ${estado.lanzamiento.version}"
+                is EstadoDeActualizacion.Descargando -> "Descargando… ${estado.porcentaje} %"
+                is EstadoDeActualizacion.ListoParaInstalar -> "Descargada y comprobada. Lista para instalar."
+                is EstadoDeActualizacion.Fallo -> estado.mensaje
+            }
+        }
     }
 
     private fun dibujarLineas() {
@@ -258,7 +380,7 @@ class JuegoGdx(
         val centroX = px
         val centroY = py + e * alto * 0.03f
         val tamano = alto * TAMANO_DEL_JUGADOR
-        val ancha = 1f + 0.5f * e
+        val ancha = 1f + (R_JUGADOR_X_FP * ancho / (alto * TAMANO_DEL_JUGADOR * 0.8f) - 1f) * e
         val alfa = alfaDelJugador()
         for (i in 0 until n) {
             val j = (i + 1) % n
@@ -340,9 +462,9 @@ class JuegoGdx(
                 formas.setColor(ROJO_R, ROJO_G, ROJO_B, 0.9f * desvanecer)
                 formas.triangle(cx, cy + ry, cx - rx, cy, cx + rx, cy)
                 formas.triangle(cx, cy - ry, cx - rx, cy, cx + rx, cy)
-                formas.setColor(0.05f, 0f, 0f, desvanecer)
-                formas.triangle(cx, cy + ry * 0.5f, cx - rx * 0.5f, cy, cx + rx * 0.5f, cy)
-                formas.triangle(cx, cy - ry * 0.5f, cx - rx * 0.5f, cy, cx + rx * 0.5f, cy)
+                formas.setColor(1f, 0.85f, 0.75f, 0.9f * desvanecer)
+                formas.triangle(cx, cy + ry * 0.45f, cx - rx * 0.45f, cy, cx + rx * 0.45f, cy)
+                formas.triangle(cx, cy - ry * 0.45f, cx - rx * 0.45f, cy, cx + rx * 0.45f, cy)
                 aro(cx, cy, rx, ry, 1f, 0.7f, 0.6f, 0.9f * desvanecer, 1.6f * d * pesc)
             }
         }
@@ -375,7 +497,7 @@ class JuegoGdx(
         val centroX = px
         val centroY = py + e * alto * 0.03f
         val tamano = alto * TAMANO_DEL_JUGADOR
-        val ancha = 1f + 0.5f * e
+        val ancha = 1f + (R_JUGADOR_X_FP * ancho / (alto * TAMANO_DEL_JUGADOR * 0.8f) - 1f) * e
         val alfa = alfaDelJugador()
         for (i in 0 until n) {
             val r = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
@@ -420,43 +542,115 @@ class JuegoGdx(
         }
     }
 
-    private fun dibujarTextos() {
+    private fun dibujarPanel() {
         val d = Gdx.graphics.density
-        val terminada = partida.fase == FaseDePartida.TERMINADA
-        if (terminada) {
-            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
-            formas.begin(ShapeRenderer.ShapeType.Filled)
-            formas.setColor(0f, 0f, 0f, 0.65f)
-            formas.rect(0f, 0f, ancho, alto)
-            formas.end()
+        val v = menu.visibilidad
+        val enPanel = menu.pantalla != Pantalla.JUEGO
+        val hud = when (menu.pantalla) {
+            Pantalla.JUEGO -> 1f
+            Pantalla.SALIENDO -> 1f - v
+            else -> 0f
         }
+        val subida = (1f - v) * alto * 0.5f
+        val centro = ancho / 2f
+        val enFin = menu.pantalla == Pantalla.FIN
+
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        formas.begin(ShapeRenderer.ShapeType.Filled)
+        if (enPanel && v > 0f) {
+            formas.setColor(FONDO, FONDO, FONDO, (if (enFin) 0.6f else 0.38f) * v)
+            formas.rect(0f, 0f, ancho, alto)
+        }
+        if (enPanel) {
+            lineaOndulada(centro - ancho * 0.22f, centro + ancho * 0.22f, alto * 0.775f + subida, 11, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, d)
+            for (i in 0 until cantidadDeBotones) {
+                val principal = botonId[i] == B_JUGAR || botonId[i] == B_OTRA_VEZ || botonId[i] == B_PERMISO || botonId[i] == B_AJUSTES || botonId[i] == B_REINTENTAR
+                val a = (if (botonOcupado[i]) 0.45f else 1f) * v
+                if (principal) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, VERDE_R, VERDE_G, VERDE_B, a, d)
+                else elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, TINTA_R, TINTA_G, TINTA_B, a, d)
+            }
+        }
+        if (hud > 0f) {
+            lineaOndulada(ancho - margenDerecho - 24f * d - 230f * d, ancho - margenDerecho - 24f * d, alto - margenSuperior - 34f * d, 5, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
+        }
+        formas.end()
+
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         lote.begin()
-        val izquierda = margenIzquierdo + 32f * d
-        val anchoUtil = ancho - margenIzquierdo - margenDerecho - 64f * d
-        val aviso = if (ciclo.estado == Estado.OYENDO && partida.fase == FaseDePartida.CALMA) {
-            TEXTO_BUSCANDO
-        } else {
-            mensaje(ciclo.estado)
+        if (enPanel && !enFin) {
+            fuenteTitulo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
+            fuenteTitulo.draw(lote, "Juego de ritmo", 0f, alto * 0.90f + subida, ancho, Align.center, false)
+            fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f * v)
+            fuentePequena.draw(lote, "Versión ${puente.versionActual}", 0f, alto * 0.745f + subida, ancho, Align.center, false)
+            fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
+            fuenteCuerpo.draw(lote, textoDeEstado, 0f, alto * 0.205f + subida, ancho, Align.center, false)
+            val aviso = puente.avisoDeActualizacion
+            if (aviso.isNotEmpty()) fuentePequena.draw(lote, aviso, 0f, alto * 0.13f + subida, ancho, Align.center, false)
+            val sugerencia = if (puente.oidoDisponible && ciclo.estado != Estado.OYENDO) mensaje(ciclo.estado) else ""
+            if (sugerencia.isNotEmpty()) {
+                fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.8f * v)
+                fuentePequena.draw(lote, sugerencia, 0f, alto * 0.095f + subida, ancho, Align.center, false)
+            }
         }
-        if (!terminada) {
-            fuenteCuerpo.setColor(1f, 1f, 1f, 1f)
-            fuenteCuerpo.draw(lote, aviso, izquierda, alto - margenSuperior - 24f * d, anchoUtil, Align.center, true)
-            fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.9f)
+        if (enFin) {
+            fuenteTitulo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
+            fuenteTitulo.draw(lote, "Se acabó", 0f, alto * 0.90f + subida, ancho, Align.center, false)
+            fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
+            fuenteCuerpo.draw(lote, textoDeTiempo, 0f, alto * 0.68f + subida, ancho, Align.center, false)
+            fuenteCuerpo.draw(lote, textoFinal, 0f, alto * 0.58f + subida, ancho, Align.center, false)
+        }
+        for (i in 0 until cantidadDeBotones) {
+            val fuente = if (botonGrande[i]) fuenteTitulo else fuenteCuerpo
+            val principal = botonId[i] == B_JUGAR || botonId[i] == B_OTRA_VEZ || botonId[i] == B_PERMISO || botonId[i] == B_AJUSTES || botonId[i] == B_REINTENTAR
+            val a = (if (botonOcupado[i]) 0.45f else 1f) * v
+            if (principal) fuente.setColor(VERDE_R, VERDE_G, VERDE_B, a) else fuente.setColor(TINTA_R, TINTA_G, TINTA_B, a)
+            fuente.draw(lote, botonTexto[i], botonX[i] - botonRx[i], botonY[i] + fuente.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+        }
+        if (hud > 0f) {
+            val aviso = if (ciclo.estado == Estado.OYENDO && partida.fase == FaseDePartida.CALMA) TEXTO_BUSCANDO else mensaje(ciclo.estado)
+            fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, hud)
+            fuenteCuerpo.draw(lote, aviso, margenIzquierdo + 32f * d, alto - margenSuperior - 24f * d, ancho - margenIzquierdo - margenDerecho - 64f * d, Align.center, true)
+            fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * hud)
             fuentePequena.draw(lote, textoDeRacha, 0f, alto - margenSuperior - 12f * d, ancho - margenDerecho - 24f * d, Align.right, false)
         }
-        fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.7f)
+        fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.6f)
         fuentePequena.draw(lote, ciclo.datos, 0f, 30f * d, ancho, Align.center, false)
-        if (terminada) {
-            fuenteTitulo.setColor(1f, 1f, 1f, 1f)
-            fuenteTitulo.draw(lote, "Se acabó", 0f, alto * 0.84f, ancho, Align.center, false)
-            fuenteCuerpo.setColor(1f, 1f, 1f, 1f)
-            fuenteCuerpo.draw(lote, textoDeTiempo, 0f, alto * 0.64f, ancho, Align.center, false)
-            fuenteCuerpo.draw(lote, textoFinal, 0f, alto * 0.54f, ancho, Align.center, false)
-            fuenteTitulo.setColor(VERDE_R, VERDE_G, VERDE_B, 1f)
-            fuenteTitulo.draw(lote, "Otra vez", 0f, alto * 0.30f, ancho, Align.center, false)
-        }
         lote.end()
+    }
+
+    private fun elipseAMano(cx: Float, cy: Float, rx: Float, ry: Float, semilla: Int, r: Float, g: Float, b: Float, a: Float, d: Float) {
+        val barrido = 2f * PI.toFloat() + TrazoAMano.SOLAPE_EN_RADIANES
+        var ax = 0f
+        var ay = 0f
+        for (k in 0..TrazoAMano.PUNTOS) {
+            val t = k.toFloat() / TrazoAMano.PUNTOS
+            val angulo = INICIO_DEL_TRAZO + t * barrido
+            val f = TrazoAMano.radio(angulo, semilla) * TrazoAMano.cierre(t)
+            val x = cx + cos(angulo) * rx * f
+            val y = cy + sin(angulo) * ry * f
+            if (k > 0) {
+                formas.setColor(r, g, b, a * 0.14f)
+                formas.rectLine(ax, ay, x, y, 7f * d)
+                formas.setColor(r, g, b, a)
+                formas.rectLine(ax, ay, x, y, 2.4f * d)
+            }
+            ax = x
+            ay = y
+        }
+    }
+
+    private fun lineaOndulada(x1: Float, x2: Float, y: Float, semilla: Int, r: Float, g: Float, b: Float, a: Float, d: Float) {
+        val paso = 20f * d
+        var x = x1
+        var ay = y + TrazoAMano.ondulacion(x / ancho * 3f, semilla) * 3f * d
+        formas.setColor(r, g, b, a)
+        while (x < x2) {
+            val siguiente = min(x2, x + paso)
+            val by = y + TrazoAMano.ondulacion(siguiente / ancho * 3f, semilla) * 3f * d
+            formas.rectLine(x, ay, siguiente, by, 2.2f * d)
+            x = siguiente
+            ay = by
+        }
     }
 
     override fun pause() {}
@@ -480,19 +674,35 @@ class JuegoGdx(
     }
 
     private companion object {
+        const val MAXIMO_DE_BOTONES = 5
+        const val B_JUGAR = 1
+        const val B_PERMISO = 2
+        const val B_AJUSTES = 3
+        const val B_REINTENTAR = 4
+        const val B_BUSCAR = 5
+        const val B_DESCARGAR = 6
+        const val B_INSTALAR = 7
+        const val B_OTRA_VEZ = 8
+        const val B_MENU = 9
+        const val INICIO_DEL_TRAZO = 0.6f
+        const val FONDO = 0.055f
+        const val TINTA_R = 0.93f
+        const val TINTA_G = 0.93f
+        const val TINTA_B = 0.89f
         const val TEXTO_BUSCANDO = "Buscando el ritmo…\nArrastra el dedo para moverte"
         const val CARACTERES_EXTRA = "áéíóúüñÁÉÍÓÚÜÑ¿¡…·–—«»"
-        const val TITULO_SP = 34f
-        const val CUERPO_SP = 19f
-        const val PEQUENO_SP = 12f
+        const val TITULO_SP = 46f
+        const val CUERPO_SP = 24f
+        const val PEQUENO_SP = 16f
         const val PUNTOS_DEL_CIRCULO = 14
         const val SEPARACION_DE_REJILLA = 0.1f
-        const val TAMANO_DEL_JUGADOR = 0.075f
+        const val TAMANO_DEL_JUGADOR = 0.06f
         const val GANANCIA_DEL_DEDO = 1.4f
         const val PROFUNDIDAD = 3f
         const val HORIZONTE = 0.64f
         const val PISO = 0.14f
         const val CARRETERA = 0.9f
+        const val R_JUGADOR_X_FP = Partida.R_JUGADOR * CARRETERA
         const val VIOLETA_R = 0.62f
         const val VIOLETA_G = 0.5f
         const val VIOLETA_B = 1f

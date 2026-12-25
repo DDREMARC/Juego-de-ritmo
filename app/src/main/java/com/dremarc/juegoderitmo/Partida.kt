@@ -58,6 +58,7 @@ class Partida(
     private val ids = IntArray(MAXIMO_DE_OBSTACULOS)
     private val ondas = IntArray(MAXIMO_DE_OBSTACULOS)
     private val exigentes = BooleanArray(MAXIMO_DE_OBSTACULOS)
+    private val avisos = FloatArray(MAXIMO_DE_OBSTACULOS)
 
     fun yDelObstaculo(i: Int) = ys[i]
 
@@ -79,7 +80,7 @@ class Partida(
 
     fun progresoDelAviso(i: Int): Float {
         val falta = segundosParaLlegar(i) * 1000f
-        val total = max(1f, leadActualMs().toFloat() - MS_SOLIDO)
+        val total = max(1f, avisos[i] - MS_SOLIDO)
         return (1f - (falta - MS_SOLIDO) / total).coerceIn(0f, 1f)
     }
 
@@ -134,8 +135,9 @@ class Partida(
 
         val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
         if (confiable) ajustarLlegadas()
-        if (!modo.transitando) crearOnda(confiable, golpe)
+        if (!modo.transitando && !modo.pendiente) crearOnda(confiable, golpe)
         resolver()
+        if (modo.pendiente && sinObstaculosSinResolver()) modo.comenzarCambio()
         limpiar()
     }
 
@@ -149,7 +151,7 @@ class Partida(
             if (resueltos[i] || llegadas[i] - tiempoMs <= periodo) continue
             val ajustada = predictor.golpeMasCercano(llegadas[i])
             if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
-            if (!separadaDeLasDemas(ajustada, MS_ENTRE_ONDAS, ondas[i])) continue
+            if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
             val vieja = llegadas[i]
             for (j in 0 until cantidadDeObstaculos) if (ondas[j] == ondas[i]) llegadas[j] = ajustada
             if (vieja == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
@@ -223,6 +225,7 @@ class Partida(
             ids[lugar] = siguienteId++
             ondas[lugar] = onda
             exigentes[lugar] = abs(y - jugadorY) < radio + R_JUGADOR
+            avisos[lugar] = (llegada - tiempoMs).toFloat()
             cantidadDeObstaculos++
             puestos++
         }
@@ -276,6 +279,11 @@ class Partida(
         }
     }
 
+    private fun sinObstaculosSinResolver(): Boolean {
+        for (i in 0 until cantidadDeObstaculos) if (!resueltos[i]) return false
+        return true
+    }
+
     private fun limpiar() {
         var escritos = 0
         for (i in 0 until cantidadDeObstaculos) {
@@ -288,6 +296,7 @@ class Partida(
                 ids[escritos] = ids[i]
                 ondas[escritos] = ondas[i]
                 exigentes[escritos] = exigentes[i]
+                avisos[escritos] = avisos[i]
             }
             escritos++
         }

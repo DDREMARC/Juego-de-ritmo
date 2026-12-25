@@ -23,16 +23,23 @@ class ModoDeVistaTest {
         assertFalse(m.enPrimeraPersona)
     }
 
-    @Test fun `un cambio fuerte de energia despues del minimo pasa a primera persona`() {
+    @Test fun `un cambio fuerte de energia despues del minimo queda pendiente hasta que se pueda`() {
         val m = ModoDeVista()
         repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
         var cuadros = 0
-        while (!m.transitando && cuadros < 60 * 5) {
+        while (!m.pendiente && cuadros < 60 * 5) {
             m.avanzar(CUADRO, 1f)
             cuadros++
         }
+        assertTrue(m.pendiente)
+        assertFalse(m.transitando)
+        assertFalse(m.enPrimeraPersona)
+        repeat(60 * 3) { m.avanzar(CUADRO, 1f) }
+        assertFalse(m.transitando)
+        m.comenzarCambio()
         assertTrue(m.transitando)
         assertTrue(m.enPrimeraPersona)
+        assertFalse(m.pendiente)
     }
 
     @Test fun `la transicion dura segundo y medio y la mezcla sube sin saltos`() {
@@ -53,21 +60,47 @@ class ModoDeVistaTest {
         assertEquals(1f, m.mezcla, 0f)
     }
 
-    @Test fun `sin cambios de energia igual cambia al llegar al maximo y vuelve`() {
+    @Test fun `sin cambios de energia nunca cambia solo por el paso del tiempo`() {
         val m = ModoDeVista()
+        repeat(60 * 600) { m.avanzar(CUADRO, 0.5f) }
+        assertFalse(m.enPrimeraPersona)
+        assertFalse(m.transitando)
+    }
+
+    @Test fun `un tema que sube y baja de fuerza lo lleva y lo trae`() {
+        val m = ModoDeVista()
+        repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
         var cuadros = 0
-        while (!m.enPrimeraPersona && cuadros < 60 * 90) {
-            m.avanzar(CUADRO, 0.5f)
+        while (!m.pendiente && cuadros < 60 * 10) {
+            m.avanzar(CUADRO, 1f)
             cuadros++
         }
+        m.comenzarCambio()
         assertTrue(m.enPrimeraPersona)
-        assertTrue(cuadros / 60f in ModoDeVista.MAXIMO_EN_EL_MODO - 1f..ModoDeVista.MAXIMO_EN_EL_MODO + 3f)
-        while (m.transitando) m.avanzar(CUADRO, 0.5f)
+        while (m.transitando) m.avanzar(CUADRO, 1f)
+        repeat(60 * 25) { m.avanzar(CUADRO, 1f) }
         cuadros = 0
-        while (m.enPrimeraPersona && cuadros < 60 * 90) {
-            m.avanzar(CUADRO, 0.5f)
+        while (!m.pendiente && cuadros < 60 * 10) {
+            m.avanzar(CUADRO, 0.05f)
             cuadros++
         }
+        assertTrue(m.pendiente)
+        val valores = ArrayList<Float>()
+        m.comenzarCambio()
+        while (m.transitando) {
+            m.avanzar(CUADRO, 0.05f)
+            valores.add(m.mezcla)
+        }
+        assertFalse(m.enPrimeraPersona)
+        for (i in 1 until valores.size) assertTrue(valores[i] <= valores[i - 1])
+        assertEquals(0f, m.mezcla, 0f)
+    }
+
+    @Test fun `una subida pequena de energia no cambia la vista`() {
+        val m = ModoDeVista()
+        repeat(60 * 30) { m.avanzar(CUADRO, 0.5f) }
+        repeat(60 * 30) { m.avanzar(CUADRO, 0.65f) }
+        assertFalse(m.transitando)
         assertFalse(m.enPrimeraPersona)
     }
 
@@ -80,6 +113,18 @@ class ModoDeVistaTest {
         m.reiniciar()
         assertFalse(m.enPrimeraPersona)
         assertFalse(m.transitando)
+        assertFalse(m.pendiente)
         assertEquals(0f, m.mezcla, 0f)
+    }
+
+    @Test fun `reiniciar a mitad del cambio deja todo en la vista de lado`() {
+        val m = ModoDeVista()
+        m.forzarCambio()
+        repeat(40) { m.avanzar(CUADRO, 0.5f) }
+        assertTrue(m.mezcla > 0f && m.mezcla < 1f)
+        m.reiniciar()
+        assertEquals(0f, m.mezcla, 0f)
+        repeat(60 * 3) { m.avanzar(CUADRO, 0.5f) }
+        assertFalse(m.transitando)
     }
 }

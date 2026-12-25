@@ -1,6 +1,7 @@
 package com.dremarc.juegoderitmo
 
 import kotlin.math.exp
+import kotlin.math.expm1
 import kotlin.math.max
 import kotlin.math.min
 
@@ -31,18 +32,19 @@ class IntensidadDeCancion {
         var maximo = 0f
         var total = 0f
         for (v in espectro) {
-            maximo = max(maximo, v)
-            total += v
+            val lineal = expm1(v.toDouble()).toFloat() / 10f
+            maximo = max(maximo, lineal)
+            total += lineal
         }
         var densidad = 0f
         var pesoDeGraves = 0f
         if (maximo > 1e-4f && total > 1e-4f) {
             var arriba = 0
-            for (v in espectro) if (v >= 0.45f * maximo) arriba++
+            for (v in espectro) if (expm1(v.toDouble()).toFloat() / 10f >= 0.45f * maximo) arriba++
             densidad = arriba.toFloat() / espectro.size
             val graves = min(3, espectro.size)
             var suma = 0f
-            for (i in 0 until graves) suma += espectro[i]
+            for (i in 0 until graves) suma += expm1(espectro[i].toDouble()).toFloat() / 10f
             pesoDeGraves = ((suma / total - 0.2f) / 0.4f).coerceIn(0f, 1f)
         }
         val tempo = if (bpm > 0) ((bpm - 70.0) / 110.0).coerceIn(0.0, 1.0).toFloat() else 0.3f

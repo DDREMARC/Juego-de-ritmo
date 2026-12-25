@@ -57,6 +57,15 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
     val llegadas: List<Double> get() = llegadasPorOnda.entries.sortedBy { it.key }.map { it.value }
 }
 
+private fun pedirCambio(m: ModoDeVista) {
+    repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
+    var c = 0
+    while (!m.pendiente && c < 600) {
+        m.avanzar(CUADRO, 1f)
+        c++
+    }
+}
+
 private fun esquivador(b: Banco) {
     val p = b.partida
     var mejor = p.jugadorY
@@ -316,6 +325,68 @@ class PartidaTest {
         assertEquals(vertices, b.partida.vertices)
         assertEquals(esquivadas, b.partida.esquivadas)
         assertEquals(1f, b.partida.modo.mezcla, 0f)
+    }
+
+    @Test fun `un cambio pendiente deja resolver las ondas que ya estaban y recien despues cambia`() {
+        val b = Banco(bpm = 120)
+        b.correr(14f, ::esquivador)
+        val esquivadas = b.partida.esquivadas
+        val ondasAntes = b.obstaculosPorOnda.size
+        b.partida.modo.avanzar(0f, 0f)
+        val enVuelo = (0 until b.partida.cantidadDeObstaculos).count { !b.partida.resueltoElObstaculo(it) }
+        assertTrue("en vuelo $enVuelo", enVuelo > 0)
+        pedirCambio(b.partida.modo)
+        var cuadros = 0
+        var empezoElCambio = false
+        while (cuadros < 60 * 10 && !empezoElCambio) {
+            b.cuadro()
+            esquivador(b)
+            cuadros++
+            if (b.partida.modo.transitando) empezoElCambio = true
+        }
+        assertTrue(empezoElCambio)
+        assertTrue("esquivadas ${b.partida.esquivadas} vs $esquivadas", b.partida.esquivadas > esquivadas)
+        assertTrue(b.obstaculosPorOnda.size - ondasAntes <= 1)
+    }
+
+    @Test fun `con un dedo que va a velocidad limitada tambien se esquiva todo`() {
+        val b = Banco(bpm = 120)
+        var objetivo = 0.5f
+        b.correr(120f) { banco ->
+            val p = banco.partida
+            var mejor = objetivo
+            var mejorDist = Float.MAX_VALUE
+            var y = 0.08f
+            while (y <= 0.92f) {
+                var libre = true
+                for (i in 0 until p.cantidadDeObstaculos) {
+                    if (p.resueltoElObstaculo(i) || p.segundosParaLlegar(i) > 1.6f) continue
+                    if (abs(p.yDelObstaculo(i) - y) < p.radioDelObstaculo(i) + Partida.R_JUGADOR + 0.015f) libre = false
+                }
+                if (libre && abs(y - objetivo) < mejorDist) {
+                    mejorDist = abs(y - objetivo)
+                    mejor = y
+                }
+                y += 0.02f
+            }
+            val paso = 0.9f * CUADRO
+            objetivo += (mejor - objetivo).coerceIn(-paso, paso)
+            p.mover(objetivo)
+        }
+        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+        assertEquals(Partida.VERTICES_INICIALES, minOf(b.partida.vertices, Partida.VERTICES_INICIALES))
+        assertTrue(b.partida.esquivadas >= 15)
+    }
+
+    @Test fun `reiniciar en pleno cambio de vista deja la vista de lado y sin ondas`() {
+        val b = Banco(bpm = 120)
+        b.correr(14f, ::esquivador)
+        b.partida.modo.forzarCambio()
+        repeat(40) { b.cuadro() }
+        b.partida.reiniciar()
+        assertEquals(0f, b.partida.modo.mezcla, 0f)
+        assertFalse(b.partida.modo.transitando)
+        assertEquals(0, b.partida.cantidadDeObstaculos)
     }
 
     @Test fun `mientras la vista cambia no nacen ondas nuevas`() {

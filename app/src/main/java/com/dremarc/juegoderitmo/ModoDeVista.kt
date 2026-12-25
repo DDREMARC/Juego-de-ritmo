@@ -11,6 +11,8 @@ class ModoDeVista {
         private set
     var transitando = false
         private set
+    var pendiente = false
+        private set
     var segundosEnElModo = 0f
         private set
 
@@ -23,6 +25,7 @@ class ModoDeVista {
         mezcla = 0f
         enPrimeraPersona = false
         transitando = false
+        pendiente = false
         segundosEnElModo = 0f
         avance = 0f
         corto = 0f
@@ -32,6 +35,12 @@ class ModoDeVista {
 
     fun forzarCambio() {
         if (transitando) return
+        comenzarCambio()
+    }
+
+    fun comenzarCambio() {
+        if (transitando) return
+        pendiente = false
         enPrimeraPersona = !enPrimeraPersona
         transitando = true
         segundosEnElModo = 0f
@@ -52,18 +61,18 @@ class ModoDeVista {
             }
             return
         }
+        if (pendiente) return
         segundosEnElModo += segundos
         corto += (energia - corto) * (1f - exp(-segundos / SEGUNDOS_CORTO))
         largo += (energia - largo) * (1f - exp(-segundos / SEGUNDOS_LARGO))
         sostenido = if (abs(corto - largo) >= DIFERENCIA_FUERTE) sostenido + segundos else 0f
         val porEnergia = segundosEnElModo >= MINIMO_EN_EL_MODO && sostenido >= SEGUNDOS_SOSTENIDOS
-        if (porEnergia || segundosEnElModo >= MAXIMO_EN_EL_MODO) forzarCambio()
+        if (porEnergia) pendiente = true
     }
 
     companion object {
         const val SEGUNDOS_DE_CAMBIO = 1.5f
         const val MINIMO_EN_EL_MODO = 20f
-        const val MAXIMO_EN_EL_MODO = 60f
         private const val SEGUNDOS_CORTO = 1f
         private const val SEGUNDOS_LARGO = 10f
         private const val DIFERENCIA_FUERTE = 0.3f
