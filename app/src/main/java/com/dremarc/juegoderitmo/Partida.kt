@@ -73,6 +73,18 @@ class Partida(
         private set
     private var saltoPendiente = false
     private var juegoActivo = true
+    private var ondasPorGolpe = 0
+    private var obstaculosExtra = 0
+    private var ultimaResolucionMs = Double.NEGATIVE_INFINITY
+    private var segundosDeUnaOndaPendiente = 0f
+    var golpesDeGravesRecibidos = 0
+        private set
+    var golpesDeGravesContados = 0
+        private set
+    var golpesDeGravesPerdidos = 0
+        private set
+    var seguidoresLlamados = 0
+        private set
     private var segundosDeAgudosFuertes = 0f
     private var segundosDeAvisoDeVuelco = 0f
     private var ultimoVuelcoMs = 0.0
@@ -216,6 +228,14 @@ class Partida(
         segundosDeAgudosFuertes = 0f
         puntos = 0
         puntosPendientes = 0f
+        ondasPorGolpe = 0
+        obstaculosExtra = 0
+        ultimaResolucionMs = Double.NEGATIVE_INFINITY
+        segundosDeUnaOndaPendiente = 0f
+        golpesDeGravesRecibidos = 0
+        golpesDeGravesContados = 0
+        golpesDeGravesPerdidos = 0
+        seguidoresLlamados = 0
         ultimaCuracionMs = Double.NEGATIVE_INFINITY
         carrilesActivos = CARRILES_AL_EMPEZAR
         segundosDeGravesFuertes = 0f
@@ -256,6 +276,7 @@ class Partida(
         golpe: Boolean,
         espectro: FloatArray,
         edadDelAudioMs: Float = 0f,
+        golpeDeGraves: Boolean = false,
     ) {
         juegoActivo = activo
         choqueAhora = false
@@ -316,12 +337,10 @@ class Partida(
 
         val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
         if (confiable) ajustarLlegadas()
-        val seguidorBloquea = seguidor.fase == FaseDelSeguidor.AVISO || seguidor.fase == FaseDelSeguidor.FIJO ||
-            (seguidor.fase == FaseDelSeguidor.SIGUIENDO && seguidor.segundosEnLaFase > SEGUNDOS_ANTES_DE_DEJAR_PASAR_AL_SEGUIDOR)
-        if (!modo.transitando && !modo.pendiente && !seguidorBloquea) crearOnda(confiable, golpe)
+        if (!modo.transitando && !modo.pendiente) crearOnda(confiable, golpe)
         resolver()
         if (fase == FaseDePartida.TERMINADA) return
-        avanzarElSeguidor(segundos, golpe)
+        avanzarElSeguidor(segundos, golpeDeGraves)
         if (fase == FaseDePartida.TERMINADA) return
         avanzarLasNotas(segundos)
         if (fase == FaseDePartida.TERMINADA) return
@@ -472,6 +491,10 @@ class Partida(
         hayPortal = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
         seguidor.deshacerse(nivelGraves)
+        golpesDeGravesPerdidos += ondasPorGolpe + obstaculosExtra
+        ondasPorGolpe = 0
+        obstaculosExtra = 0
+        segundosDeUnaOndaPendiente = 0f
         escenaAnterior = escena
     }
 
@@ -605,12 +628,12 @@ class Partida(
 
     fun xDelPincho(i: Int): Float = MundoLateral.X_JUGADOR + ((pinchos.llegada(i) - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
 
-    private fun avanzarElSeguidor(segundos: Float, golpe: Boolean) {
+    private fun avanzarElSeguidor(segundos: Float, golpeDeGraves: Boolean) {
         val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla && !modo.enMonigote
-        if (puede && golpe && nivelGraves >= UMBRAL_DE_GRAVES_PARA_LLAMAR) seguidor.llamar()
+        if (puede) atenderUnGolpeDeGraves(segundos, golpeDeGraves)
         seguidor.avanzar(
             segundos, aspecto, MundoLateral.X_JUGADOR, jugadorY, nivelGraves, nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS, puede,
-            puedeFijar = !hayOndaCerca(MS_SIN_ONDAS_ANTES_DE_FIJAR),
+            puedeFijar = elCruceEstaLibre(),
             factorDeVelocidad = velocidadCancion.factor,
         )
         if (modo.transitando && seguidor.fase != FaseDelSeguidor.AUSENTE) seguidor.deshacerse(nivelGraves)
@@ -620,12 +643,43 @@ class Partida(
         }
     }
 
-    private fun hayOndaCerca(ventanaMs: Double): Boolean {
-        for (i in 0 until cantidadDeObstaculos) {
-            if (!resueltos[i] && llegadas[i] - tiempoMs < ventanaMs) return true
-        }
-        return false
+    private fun cruceDelSeguidorMs(): Double {
+        val segundosDelCruce = seguidor.segundosParaCruzar(MundoLateral.X_JUGADOR, aspecto, nivelGraves, velocidadCancion.factor)
+        return if (segundosDelCruce.isInfinite()) Double.NaN else tiempoMs + segundosDelCruce * 1000.0
     }
+
+    private fun elCruceEstaLibre(): Boolean {
+        val cruce = cruceDelSeguidorMs()
+        if (cruce.isNaN()) return true
+        return !hayObstaculoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) && cruce - ultimaResolucionMs >= MS_LIBRES_ALREDEDOR_DEL_CRUCE
+    }
+
+    private fun atenderUnGolpeDeGraves(segundos: Float, golpeDeGraves: Boolean) {
+        if (ondasPorGolpe > 0 || obstaculosExtra > 0) {
+            segundosDeUnaOndaPendiente += segundos
+            if (segundosDeUnaOndaPendiente >= SEGUNDOS_DE_VIDA_DE_UN_GOLPE) {
+                if (obstaculosExtra > 0) obstaculosExtra-- else ondasPorGolpe--
+                golpesDeGravesPerdidos++
+                segundosDeUnaOndaPendiente = 0f
+            }
+        } else {
+            segundosDeUnaOndaPendiente = 0f
+        }
+        if (!golpeDeGraves) return
+        golpesDeGravesRecibidos++
+        if (seguidor.fase == FaseDelSeguidor.AUSENTE) {
+            seguidor.llamar()
+            golpesDeGravesContados++
+            seguidoresLlamados++
+        } else if (ondasPorGolpe < MAXIMO_DE_ONDAS_POR_GOLPE) {
+            ondasPorGolpe++
+        } else if (obstaculosExtra < MAXIMO_DE_OBSTACULOS_EXTRA) {
+            obstaculosExtra++
+        } else {
+            golpesDeGravesPerdidos++
+        }
+    }
+
 
     private fun avanzarLasNotas(segundos: Float) {
         if (!(modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO)) return
@@ -683,6 +737,8 @@ class Partida(
             if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
             if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
             if (hayPortal && abs(ajustada - portalLlegadaMs) < PORTAL_SEPARACION_MS) continue
+            val cruce = cruceDelSeguidorMs()
+            if (!cruce.isNaN() && abs(ajustada - cruce) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) continue
             val vieja = llegadas[i]
             for (j in 0 until cantidadDeObstaculos) if (ondas[j] == ondas[i]) llegadas[j] = ajustada
             if (vieja == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
@@ -698,7 +754,8 @@ class Partida(
 
     private fun crearOnda(confiable: Boolean, golpe: Boolean) {
         val lead = leadActualMs()
-        val maximoPorOnda = 1 + Math.round(4f * nivelAgudos)
+        val extra = min(obstaculosExtra, MAXIMO_EXTRA_POR_ONDA)
+        val maximoPorOnda = 1 + Math.round(4f * nivelAgudos) + extra
         if (cantidadDeObstaculos + maximoPorOnda > MAXIMO_DE_OBSTACULOS) return
         var llegada: Double
         if (confiable) {
@@ -706,7 +763,7 @@ class Partida(
             if (ultimaLlegadaMs.isNaN()) {
                 llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             } else {
-                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + tiemposEntreOndas() * periodo - retrasoMs) + retrasoMs
+                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + (if (ondasPorGolpe > 0) 1 else tiemposEntreOndas()) * periodo - retrasoMs) + retrasoMs
                 if (llegada - tiempoMs > lead) return
                 if (llegada < tiempoMs + lead * 0.7) llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             }
@@ -715,20 +772,38 @@ class Partida(
             if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
             if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < max(MS_ENTRE_ONDAS, periodo)) return
         } else {
-            if (!golpe) return
-            if (!ultimaLlegadaMs.isNaN() && tiempoMs + lead - ultimaLlegadaMs < MS_SIN_RITMO) return
+            if (!golpe && ondasPorGolpe == 0 && obstaculosExtra == 0) return
             llegada = tiempoMs + lead
+            val separacion = max(MS_ENTRE_ONDAS, MS_SIN_RITMO_SUAVE - (MS_SIN_RITMO_SUAVE - MS_SIN_RITMO_DURO) * nivelAgudos)
+            if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < separacion) return
             if (!separadaDeLasDemas(llegada, MS_ENTRE_ONDAS, -1)) return
             if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
         }
+        val cruce = cruceDelSeguidorMs()
+        if (!cruce.isNaN() && abs(llegada - cruce) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return
+        val antes = cantidadDeObstaculos
         poblarOnda(llegada, maximoPorOnda)
+        val colocados = cantidadDeObstaculos - antes
+        if (colocados > 0) {
+            if (ondasPorGolpe > 0) {
+                ondasPorGolpe--
+                golpesDeGravesContados++
+                segundosDeUnaOndaPendiente = 0f
+            }
+            val usados = (colocados - (maximoPorOnda - extra)).coerceIn(0, extra)
+            if (usados > 0) {
+                obstaculosExtra -= usados
+                golpesDeGravesContados += usados
+                segundosDeUnaOndaPendiente = 0f
+            }
+        }
     }
 
     private fun poblarOnda(llegada: Double, cuantos: Int) {
         val mitad = MITAD_SUAVE + (MITAD_DURA - MITAD_SUAVE) * intensidad.valor
         val radioBase = RADIO_SUAVE + (RADIO_DURO - RADIO_SUAVE) * (0.3f * intensidad.valor + 0.7f * nivelAgudos)
         val dt = if (ultimaLlegadaMs.isNaN()) 2.0 else ((llegada - ultimaLlegadaMs) / 1000.0).coerceIn(0.2, 4.0)
-        val alcance = (VELOCIDAD_JUSTA * dt).toFloat()
+        val alcance = (VELOCIDAD_JUSTA * dt - mitad).toFloat().coerceAtLeast(ALCANCE_MINIMO)
         val minimo = max(mitad + 0.05f, corredorAnterior - alcance)
         val maximo = min(1f - mitad - 0.05f, corredorAnterior + alcance)
         var corredor = if (maximo > minimo) minimo + azar() * (maximo - minimo) else corredorAnterior
@@ -784,6 +859,7 @@ class Partida(
             for (j in 0 until cantidadDeObstaculos) {
                 if (ondas[j] != onda || resueltos[j]) continue
                 resueltos[j] = true
+                ultimaResolucionMs = tiempoMs
                 if (abs(ys[j] - jugadorY) < radios[j] + R_JUGADOR) choca = true
                 if (exigentes[j]) exigia = true
             }
@@ -853,7 +929,6 @@ class Partida(
         const val LEAD_SUAVE_MS = 1500.0
         const val LEAD_DURO_MS = 1000.0
         const val MS_ENTRE_ONDAS = 300.0
-        private const val MS_SIN_ONDAS_ANTES_DE_FIJAR = 2600.0
         private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
@@ -868,7 +943,12 @@ class Partida(
         private const val GIRO_MIN = 16f
         private const val GIRO_EXTRA = 10f
         private const val MS_DE_GRACIA_AL_GIRAR = 900.0
-        private const val UMBRAL_DE_GRAVES_PARA_LLAMAR = 0.55f
+        private const val MS_LIBRES_ALREDEDOR_DEL_CRUCE = 1000.0
+        private const val ALCANCE_MINIMO = 0.1f
+        private const val MAXIMO_DE_ONDAS_POR_GOLPE = 2
+        private const val MAXIMO_DE_OBSTACULOS_EXTRA = 4
+        private const val MAXIMO_EXTRA_POR_ONDA = 2
+        private const val SEGUNDOS_DE_VIDA_DE_UN_GOLPE = 1.6f
         const val UMBRAL_DE_AGUDOS_PARA_VOLTEAR = 0.75f
         const val SEGUNDOS_DE_AGUDOS_PARA_VOLTEAR = 1f
         const val SEGUNDOS_DE_AVISO_DEL_VUELCO = 1.2f
@@ -884,7 +964,6 @@ class Partida(
         const val PORTAL_ALCANCE_EN_MONIGOTE = 0.15f
         private const val MARGEN_DEL_PORTAL_EN_OLA = 0.03f
         private const val MS_ENTRE_CURACIONES = 8000.0
-        private const val SEGUNDOS_ANTES_DE_DEJAR_PASAR_AL_SEGUIDOR = 0.6f
         private const val SEPARACION_CON_DOS_CARRILES_MS = 280.0
         private const val SEPARACION_DE_NOTAS_MS = 100.0
         const val PORTAL_RADIO = 0.055f
@@ -911,6 +990,8 @@ class Partida(
         private const val CALMA_MINIMA = 4f
         private const val CALMA_MAXIMA = 12f
         private const val MS_SIN_RITMO = 3500.0
+        private const val MS_SIN_RITMO_SUAVE = 700.0
+        private const val MS_SIN_RITMO_DURO = 400.0
         private const val MS_DE_INVULNERABILIDAD = 1500.0
         private const val VELOCIDAD_JUSTA = 1.1
         private const val MITAD_SUAVE = 0.17f

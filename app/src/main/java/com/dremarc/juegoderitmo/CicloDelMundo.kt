@@ -19,6 +19,8 @@ class CicloDelMundo(
         private set
     var golpeAhora = false
         private set
+    var golpeDeGravesAhora = false
+        private set
     var datos = ""
         private set
 
@@ -50,7 +52,9 @@ class CicloDelMundo(
         val capturaNueva = capturaActual == 0L || capturaActual != capturaAnterior
         capturaAnterior = capturaActual
         val edad = oido.edadDelAudioMs().toDouble()
-        golpeAhora = muestras != null && capturaNueva && golpes.procesar(muestras, horaMs - edad)
+        val procesada = muestras != null && capturaNueva
+        golpeAhora = procesada && golpes.procesar(muestras!!, horaMs - edad)
+        golpeDeGravesAhora = procesada && golpes.golpeDeGraves
         if (golpeAhora) totalGolpes++
 
         segundosSinPreguntar += segundos
@@ -80,7 +84,7 @@ class CicloDelMundo(
         if (jugando) {
             partida.avanzar(
                 segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
-                edad.toFloat(),
+                edad.toFloat(), golpeDeGravesAhora,
             )
         } else {
             partida.animarVista(segundos)

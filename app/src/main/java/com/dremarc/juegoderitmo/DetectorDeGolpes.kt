@@ -33,6 +33,15 @@ class DetectorDeGolpes(
     var ultimaSubida = 0.0
         private set
 
+    var golpeDeGraves = false
+        private set
+
+    private val horasDeGraves = DoubleArray(CAPACIDAD)
+    private val subidasDeGraves = DoubleArray(CAPACIDAD)
+    private var primeroDeGraves = 0
+    private var cantidadDeGraves = 0
+    private var horaDelUltimoGolpeDeGraves = Double.NEGATIVE_INFINITY
+
     // Lo que valía cada banda en la lectura anterior.
     private val anterior = DoubleArray(bandas.size)
 
@@ -65,6 +74,7 @@ class DetectorDeGolpes(
      * Devuelve true si en esta lectura hubo un golpe.
      */
     fun procesar(muestras: IntArray, hora: Double): Boolean {
+        golpeDeGraves = false
         val n = potenciaDeDosHasta(muestras.size)
         if (n < 8) return false
         preparar(n)
@@ -77,11 +87,13 @@ class DetectorDeGolpes(
         fft(n)
 
         var suma = 0.0
+        var subidaDeGraves = 0.0
         for ((k, banda) in bandas.withIndex()) {
             val ahora = valorDeBanda(banda, n)
             // «Solo sube»: lo que baja se descarta.
             val subida = ahora - anterior[k]
             if (subida > 0) suma += banda.peso * subida
+            if (k == 0 && subida > 0) subidaDeGraves = subida
             anterior[k] = ahora
             niveles[k] = ahora.toFloat()
         }
@@ -93,6 +105,11 @@ class DetectorDeGolpes(
             hora - horaDelUltimoGolpe >= msEntreGolpes
         if (golpe) horaDelUltimoGolpe = hora
         recordar(hora, suma)
+        golpeDeGraves = subidaDeGraves > SUBIDA_MINIMA_DE_GRAVES &&
+            subidaDeGraves > promedioDeGraves() + desviacionesSobreElPromedio * desviacionDeGraves() &&
+            hora - horaDelUltimoGolpeDeGraves >= MS_ENTRE_GOLPES_DE_GRAVES
+        if (golpeDeGraves) horaDelUltimoGolpeDeGraves = hora
+        recordarGraves(hora, subidaDeGraves)
         return golpe
     }
 
@@ -122,6 +139,39 @@ class DetectorDeGolpes(
         horas[lugar] = hora
         subidas[lugar] = valor
         cantidad++
+    }
+
+    private fun recordarGraves(hora: Double, valor: Double) {
+        while (cantidadDeGraves > 0 && hora - horasDeGraves[primeroDeGraves] > msDeMemoria) {
+            primeroDeGraves = (primeroDeGraves + 1) % CAPACIDAD
+            cantidadDeGraves--
+        }
+        if (cantidadDeGraves == CAPACIDAD) {
+            primeroDeGraves = (primeroDeGraves + 1) % CAPACIDAD
+            cantidadDeGraves--
+        }
+        val lugar = (primeroDeGraves + cantidadDeGraves) % CAPACIDAD
+        horasDeGraves[lugar] = hora
+        subidasDeGraves[lugar] = valor
+        cantidadDeGraves++
+    }
+
+    private fun promedioDeGraves(): Double {
+        if (cantidadDeGraves == 0) return 0.0
+        var suma = 0.0
+        for (i in 0 until cantidadDeGraves) suma += subidasDeGraves[(primeroDeGraves + i) % CAPACIDAD]
+        return suma / cantidadDeGraves
+    }
+
+    private fun desviacionDeGraves(): Double {
+        if (cantidadDeGraves == 0) return 0.0
+        val media = promedioDeGraves()
+        var suma = 0.0
+        for (i in 0 until cantidadDeGraves) {
+            val d = subidasDeGraves[(primeroDeGraves + i) % CAPACIDAD] - media
+            suma += d * d
+        }
+        return sqrt(suma / cantidadDeGraves)
     }
 
     private fun promedio(): Double {
@@ -206,6 +256,8 @@ class DetectorDeGolpes(
         // Alcanza de sobra para un segundo de lecturas, incluso a 240 por segundo.
         private const val CAPACIDAD = 512
         const val PUNTOS_DE_ESPECTRO = 8
+        private const val SUBIDA_MINIMA_DE_GRAVES = 0.04
+        private const val MS_ENTRE_GOLPES_DE_GRAVES = 120.0
         private const val ESPECTRO_DESDE_HZ = 40.0
         private const val ESPECTRO_HASTA_HZ = 10000.0
     }
