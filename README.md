@@ -2,14 +2,14 @@
 
 Un juego para Android que sigue la música que suena en tu teléfono.
 
-**Hoy es solo la primera prueba:** un círculo que late con el sonido interno del teléfono, sea una canción, un video o un audio. No abre el micrófono, no usa internet y no graba nada.
+**Hoy es solo la primera prueba:** un círculo que late con el sonido interno del teléfono, sea una canción, un video o un audio, y un contador de golpes. No abre el micrófono, no usa internet y no graba nada.
 
 ## Instalarla en tu teléfono
 
 1. En el teléfono, abre [Releases](https://github.com/DDREMARC/Juego-de-ritmo/releases) y toca el archivo `.apk` de la versión más nueva.
 2. Abre el archivo descargado y acepta instalar apps de esa fuente.
 
-Si ya tenías una versión y no deja instalar la nueva, desinstala la anterior. No pierdes nada, porque la app no guarda datos.
+Si ya tenías una versión, desinstálala primero: cada versión de prueba lleva una firma distinta. No pierdes nada, porque la app no guarda datos.
 
 ## Probarla
 
@@ -33,6 +33,7 @@ Todo está en `app/src/main/java/com/dremarc/juegoderitmo/`.
 | `FuenteDeAudio.kt` | Lo que debe saber hacer cualquier «oído» |
 | `OidoSimple.kt` | El oído de hoy: escucha la mezcla final del teléfono |
 | `Latido.kt` | Calcula la fuerza del sonido y la vuelve un latido |
+| `DetectorDeGolpes.kt` | Separa graves, medios y agudos, y avisa cuando hay un golpe |
 | `DetectorDeSilencio.kt` | Distingue «no suena nada» de «no me dejan oírlo» |
 | `PantallaCirculo.kt` | Dibuja el círculo y los mensajes |
 | `MainActivity.kt` | Pide el permiso y abre o cierra el oído |
