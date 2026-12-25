@@ -6,10 +6,8 @@ Un juego para Android que sigue la música que suena en tu teléfono.
 
 ## Instalarla en tu teléfono
 
-1. En el navegador del teléfono, entra a este repositorio con tu cuenta de GitHub y abre **Actions**.
-2. Toca la última ejecución con visto verde.
-3. Baja hasta **Artifacts** y descarga `juego-de-ritmo-apk`. Es un ZIP.
-4. Ábrelo, toca `app-debug.apk` y acepta instalar apps de esa fuente.
+1. En el teléfono, abre [Releases](https://github.com/DDREMARC/Juego-de-ritmo/releases) y toca el archivo `.apk` de la versión más nueva.
+2. Abre el archivo descargado y acepta instalar apps de esa fuente.
 
 Si ya tenías una versión y no deja instalar la nueva, desinstala la anterior. No pierdes nada, porque la app no guarda datos.
 
