@@ -37,6 +37,10 @@ class JuegoGdx(
 
     private var ancho = 1f
     private var alto = 1f
+
+    @Volatile private var margenIzquierdo = 0f
+    @Volatile private var margenDerecho = 0f
+    @Volatile private var margenSuperior = 0f
     private var cosenos = Array(0) { FloatArray(0) }
     private var senos = Array(0) { FloatArray(0) }
 
@@ -58,6 +62,12 @@ class JuegoGdx(
         partida = ciclo.partida
         cosenos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { cos(-PI / 2 + 2 * PI * it / n).toFloat() } }
         senos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { sin(-PI / 2 + 2 * PI * it / n).toFloat() } }
+    }
+
+    fun margenes(izquierdo: Float, superior: Float, derecho: Float) {
+        margenIzquierdo = izquierdo
+        margenSuperior = superior
+        margenDerecho = derecho
     }
 
     private fun crearBrillo() {
@@ -173,13 +183,14 @@ class JuegoGdx(
             formas.rectLine(0f, alto * j / 4f, ancho, alto * j / 4f, d)
         }
 
+        fondo(mundo.medio, d)
         hilo(mundo.inferior, VERDE_R, VERDE_G, VERDE_B, 1f, d)
         hilo(mundo.superior, CIAN_R, CIAN_G, CIAN_B, 1f, d)
 
         val n = partida.vertices
         val centroX = centroX()
         val centroY = partida.alturaDelJugador() * alto
-        val tamano = min(ancho, alto) * 0.09f
+        val tamano = alto * TAMANO_DEL_JUGADOR
         val alfa = alfaDelJugador()
         for (i in 0 until n) {
             val j = (i + 1) % n
@@ -189,11 +200,21 @@ class JuegoGdx(
             val yi = centroY + senos[n][i] * ri
             val xj = centroX + cosenos[n][j] * rj
             val yj = centroY + senos[n][j] * rj
-            segmento(xi, yi, xj, yj, VERDE_R, VERDE_G, VERDE_B, (0.6f + 0.4f * mundo.pulso) * alfa, d)
-            formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.25f * alfa)
+            formas.setColor(VERDE_R, VERDE_G, VERDE_B, (0.25f + 0.2f * mundo.pulso) * alfa)
+            formas.rectLine(xi, yi, xj, yj, 10f * d)
+            formas.setColor(1f, 1f, 1f, alfa)
+            formas.rectLine(xi, yi, xj, yj, 2.2f * d)
+            formas.setColor(1f, 1f, 1f, 0.18f * alfa)
             formas.rectLine(centroX, centroY, xi, yi, d)
         }
         formas.end()
+    }
+
+    private fun fondo(hilo: Hilo, d: Float) {
+        formas.setColor(VIOLETA_R, VIOLETA_G, VIOLETA_B, 0.30f)
+        for (i in 0 until hilo.cantidad - 1) {
+            formas.rectLine(hilo.x(i) * ancho, hilo.y(i) * alto, hilo.x(i + 1) * ancho, hilo.y(i + 1) * alto, 1.2f * d)
+        }
     }
 
     private fun alfaDelJugador(): Float =
@@ -210,10 +231,8 @@ class JuegoGdx(
     }
 
     private fun segmento(x1: Float, y1: Float, x2: Float, y2: Float, r: Float, g: Float, b: Float, a: Float, d: Float) {
-        formas.setColor(r, g, b, 0.10f * a)
-        formas.rectLine(x1, y1, x2, y2, 12f * d)
-        formas.setColor(r, g, b, 0.22f * a)
-        formas.rectLine(x1, y1, x2, y2, 5f * d)
+        formas.setColor(r, g, b, 0.16f * a)
+        formas.rectLine(x1, y1, x2, y2, 9f * d)
         formas.setColor(r, g, b, a)
         formas.rectLine(x1, y1, x2, y2, 1.6f * d)
     }
@@ -221,7 +240,7 @@ class JuegoGdx(
     private fun dibujarObstaculos() {
         if (partida.cantidadDeObstaculos == 0) return
         val d = Gdx.graphics.density
-        val lado = min(ancho, alto) * 0.07f
+        val lado = alto * TAMANO_DE_OBSTACULO
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         formas.begin(ShapeRenderer.ShapeType.Filled)
         for (i in 0 until partida.cantidadDeObstaculos) {
@@ -264,7 +283,7 @@ class JuegoGdx(
         val n = partida.vertices
         val centroX = centroX()
         val centroY = partida.alturaDelJugador() * alto
-        val tamano = min(ancho, alto) * 0.09f
+        val tamano = alto * TAMANO_DEL_JUGADOR
         val alfa = alfaDelJugador()
         for (i in 0 until n) {
             val r = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
@@ -318,30 +337,30 @@ class JuegoGdx(
         }
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         lote.begin()
-        fuente.data.setScale(1.3f * d)
+        fuente.data.setScale(CUERPO * d)
         fuente.setColor(1f, 1f, 1f, 1f)
         val aviso = if (ciclo.estado == Estado.OYENDO && partida.fase == FaseDePartida.CALMA) {
             TEXTO_BUSCANDO
         } else {
             mensaje(ciclo.estado)
         }
-        if (!terminada) fuente.draw(lote, aviso, 32f * d, alto - 96f * d, ancho - 64f * d, Align.center, true)
-        fuente.data.setScale(0.9f * d)
+        if (!terminada) fuente.draw(lote, aviso, margenIzquierdo + 32f * d, alto - margenSuperior - 24f * d, ancho - margenIzquierdo - margenDerecho - 64f * d, Align.center, true)
+        fuente.data.setScale(PEQUENO * d)
         fuente.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f)
-        if (!terminada) fuente.draw(lote, textoDeRacha, 0f, alto - 40f * d, ancho - 24f * d, Align.right, false)
-        fuente.data.setScale(0.8f * d)
+        if (!terminada) fuente.draw(lote, textoDeRacha, 0f, alto - margenSuperior - 12f * d, ancho - margenDerecho - 24f * d, Align.right, false)
+        fuente.data.setScale(PEQUENO * d)
         fuente.setColor(VERDE_R, VERDE_G, VERDE_B, 0.7f)
-        fuente.draw(lote, ciclo.datos, 0f, 56f * d, ancho, Align.center, false)
+        fuente.draw(lote, ciclo.datos, 0f, 36f * d, ancho, Align.center, false)
         if (terminada) {
-            fuente.data.setScale(2.2f * d)
+            fuente.data.setScale(TITULO * d)
             fuente.setColor(1f, 1f, 1f, 1f)
-            fuente.draw(lote, "Se acabó", 0f, alto * 0.72f, ancho, Align.center, false)
-            fuente.data.setScale(1.5f * d)
-            fuente.draw(lote, textoDeTiempo, 0f, alto * 0.60f, ancho, Align.center, false)
-            fuente.draw(lote, textoFinal, 0f, alto * 0.54f, ancho, Align.center, false)
+            fuente.draw(lote, "Se acabó", 0f, alto * 0.84f, ancho, Align.center, false)
+            fuente.data.setScale(CUERPO * d)
+            fuente.draw(lote, textoDeTiempo, 0f, alto * 0.66f, ancho, Align.center, false)
+            fuente.draw(lote, textoFinal, 0f, alto * 0.58f, ancho, Align.center, false)
             fuente.setColor(VERDE_R, VERDE_G, VERDE_B, 1f)
-            fuente.data.setScale(2f * d)
-            fuente.draw(lote, "Otra vez", 0f, alto * 0.32f, ancho, Align.center, false)
+            fuente.data.setScale(TITULO * d)
+            fuente.draw(lote, "Otra vez", 0f, alto * 0.28f, ancho, Align.center, false)
         }
         lote.end()
     }
@@ -359,8 +378,16 @@ class JuegoGdx(
     }
 
     private companion object {
+        const val TITULO = 2f
+        const val CUERPO = 1.3f
+        const val PEQUENO = 0.85f
         const val TEXTO_BUSCANDO = "Buscando el ritmo…"
         const val SEPARACION_DE_REJILLA = 0.1f
+        const val TAMANO_DEL_JUGADOR = 0.075f
+        const val TAMANO_DE_OBSTACULO = 0.07f
+        const val VIOLETA_R = 0.62f
+        const val VIOLETA_G = 0.5f
+        const val VIOLETA_B = 1f
         const val VERDE_R = 0.239f
         const val VERDE_G = 1f
         const val VERDE_B = 0.635f

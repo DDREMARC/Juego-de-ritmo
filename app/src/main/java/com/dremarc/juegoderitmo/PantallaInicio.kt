@@ -3,6 +3,10 @@ package com.dremarc.juegoderitmo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -20,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -84,35 +89,48 @@ fun PantallaInicio(actualizador: Actualizador, enSegundoPlano: Boolean, alJugar:
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(Fondo).padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val actual = estado
+    val texto = when (actual) {
+        EstadoDeActualizacion.Nada -> ""
+        EstadoDeActualizacion.Buscando -> "Buscando actualización…"
+        EstadoDeActualizacion.AlDia -> "Ya tienes la última versión."
+        is EstadoDeActualizacion.Disponible -> "Hay una versión nueva: ${actual.lanzamiento.version}"
+        is EstadoDeActualizacion.Descargando -> "Descargando… ${actual.porcentaje} %"
+        is EstadoDeActualizacion.ListoParaInstalar -> "Descargada y comprobada. Lista para instalar."
+        is EstadoDeActualizacion.Fallo -> actual.mensaje
+    }
+    val ocupado = estado is EstadoDeActualizacion.Buscando || estado is EstadoDeActualizacion.Descargando
+
+    Row(
+        modifier = Modifier.fillMaxSize().background(Fondo).safeDrawingPadding().padding(horizontal = 32.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Juego de ritmo", color = Color.White)
-        Text("Versión $versionActual", color = Verde.copy(alpha = 0.7f))
-        Button(onClick = alJugar) { Text("Jugar") }
-
-        val ocupado = estado is EstadoDeActualizacion.Buscando || estado is EstadoDeActualizacion.Descargando
-        OutlinedButton(onClick = { buscar(enSilencio = false) }, enabled = !ocupado) { Text("Buscar actualización") }
-
-        val actual = estado
-        val texto = when (actual) {
-            EstadoDeActualizacion.Nada -> ""
-            EstadoDeActualizacion.Buscando -> "Buscando actualización…"
-            EstadoDeActualizacion.AlDia -> "Ya tienes la última versión."
-            is EstadoDeActualizacion.Disponible -> "Hay una versión nueva: ${actual.lanzamiento.version}"
-            is EstadoDeActualizacion.Descargando -> "Descargando… ${actual.porcentaje} %"
-            is EstadoDeActualizacion.ListoParaInstalar -> "Descargada y comprobada. Lista para instalar."
-            is EstadoDeActualizacion.Fallo -> actual.mensaje
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Juego de ritmo", color = Color.White, fontSize = 32.sp, textAlign = TextAlign.Center)
+            Text("Versión $versionActual", color = Verde.copy(alpha = 0.7f), fontSize = 14.sp)
+            if (texto.isNotEmpty()) Text(texto, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
+            if (aviso.isNotEmpty()) Text(aviso, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
         }
-        if (texto.isNotEmpty()) Text(texto, color = Color.White, textAlign = TextAlign.Center)
-        if (aviso.isNotEmpty()) Text(aviso, color = Color.White, textAlign = TextAlign.Center)
-        if (actual is EstadoDeActualizacion.Disponible) {
-            Button(onClick = { descargar(actual.lanzamiento) }) { Text("Descargar") }
-        }
-        if (actual is EstadoDeActualizacion.ListoParaInstalar) {
-            Button(onClick = { instalar(actual.archivo) }) { Text("Instalar") }
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Button(onClick = alJugar) { Text("Jugar", fontSize = 18.sp) }
+            OutlinedButton(onClick = { buscar(enSilencio = false) }, enabled = !ocupado) {
+                Text("Buscar actualización", fontSize = 16.sp)
+            }
+            if (actual is EstadoDeActualizacion.Disponible) {
+                Button(onClick = { descargar(actual.lanzamiento) }) { Text("Descargar", fontSize = 16.sp) }
+            }
+            if (actual is EstadoDeActualizacion.ListoParaInstalar) {
+                Button(onClick = { instalar(actual.archivo) }) { Text("Instalar", fontSize = 16.sp) }
+            }
         }
     }
 }

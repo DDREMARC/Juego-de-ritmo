@@ -17,6 +17,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true) {
     private var proximoPulso = 0.0
     var graves = 1f
     var agudos = 0.05f
+    var medios = 0f
     var vistos = ArrayList<Double>()
 
     fun cuadro(activo: Boolean = true, golpeExtra: Boolean = false) {
@@ -27,7 +28,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true) {
             golpe = true
             proximoPulso += periodo
         }
-        mundo.avanzar(CUADRO, activo, 40f, graves, agudos, PLANO, golpe)
+        mundo.avanzar(CUADRO, activo, 40f, graves, agudos, PLANO, golpe, medios)
         partida.avanzar(CUADRO, activo, subida, golpe)
         for (i in 0 until partida.cantidadDeObstaculos) {
             val l = partida.llegadaDelObstaculo(i)
@@ -215,6 +216,29 @@ class PartidaTest {
             for (i in 0 until p.cantidadDeObstaculos) hilos.add(p.hiloDelObstaculo(i))
         }
         assertEquals(setOf(0, 1), hilos)
+    }
+
+    @Test fun `cuando mandan los medios los obstaculos alternan de hilo`() {
+        val b = Banco(bpm = 120)
+        b.graves = 1f
+        b.agudos = 1f
+        b.medios = 1f
+        b.correr(1f)
+        b.graves = 0.05f
+        b.agudos = 0.05f
+        val hilos = ArrayList<Int>()
+        b.correr(60f) { banco ->
+            banco.esquivador()(banco)
+            val p = banco.partida
+            for (i in 0 until p.cantidadDeObstaculos) {
+                if (p.resueltoElObstaculo(i) && hilos.size < 200) {
+                    val l = p.llegadaDelObstaculo(i)
+                    if (banco.vistos.indexOfFirst { kotlin.math.abs(it - l) < 200.0 } == hilos.size) hilos.add(p.hiloDelObstaculo(i))
+                }
+            }
+        }
+        assertTrue("obstaculos ${hilos.size}", hilos.size >= 8)
+        for (i in 1 until 8) assertTrue("seguidos iguales en $i: $hilos", hilos[i] != hilos[i - 1])
     }
 
     @Test fun `terminada no avanza y reiniciar la deja como nueva`() {

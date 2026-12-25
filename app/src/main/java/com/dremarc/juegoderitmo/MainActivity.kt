@@ -12,6 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -25,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private enum class Paso { PEDIR_PERMISO, IR_A_AJUSTES, LISTO, SIN_OIDO }
 
@@ -109,11 +113,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Aviso(texto: String, boton: String, alTocar: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Fondo).padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        modifier = Modifier.fillMaxSize().background(Fondo).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(texto, color = Color.White, textAlign = TextAlign.Center)
-        Button(onClick = alTocar) { Text(boton) }
+        Text(texto, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
+        Button(onClick = alTocar) { Text(boton, fontSize = 16.sp) }
     }
 }

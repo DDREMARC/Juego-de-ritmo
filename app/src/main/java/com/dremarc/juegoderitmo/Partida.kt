@@ -48,6 +48,8 @@ class Partida(
     private var ultimaCreacionMs = Double.NEGATIVE_INFINITY
     private var energiaGraves = 0f
     private var energiaAgudos = 0f
+    private var energiaMedios = 0f
+    private var alturaSuavizada = Float.NaN
     private var ultimoHilo = -1
     private var repetidos = 0
 
@@ -63,7 +65,9 @@ class Partida(
 
     fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + ((llegadas[i] - tiempoMs) / 1000.0).toFloat() * MundoLateral.VELOCIDAD
 
-    fun alturaDelJugador(): Float {
+    fun alturaDelJugador(): Float = if (alturaSuavizada.isNaN()) objetivoDeAltura() else alturaSuavizada
+
+    private fun objetivoDeAltura(): Float {
         val t = jugador * jugador * (3f - 2f * jugador)
         val abajo = mundo.inferior.alturaSuave(MundoLateral.X_JUGADOR)
         val arriba = mundo.superior.alturaSuave(MundoLateral.X_JUGADOR)
@@ -94,6 +98,7 @@ class Partida(
         repetidos = 0
         destino = 0
         jugador = 0f
+        alturaSuavizada = Float.NaN
     }
 
     fun avanzar(segundos: Float, activo: Boolean, subida: Float, golpe: Boolean) {
@@ -116,6 +121,9 @@ class Partida(
         val mezcla = 1f - exp(-segundos / ventana)
         energiaGraves += (mundo.alturaGraves - energiaGraves) * mezcla
         energiaAgudos += (mundo.alturaAgudos - energiaAgudos) * mezcla
+        energiaMedios += (mundo.alturaMedios - energiaMedios) * mezcla
+        val objetivo = objetivoDeAltura()
+        alturaSuavizada = if (alturaSuavizada.isNaN()) objetivo else alturaSuavizada + (objetivo - alturaSuavizada) * (1f - exp(-segundos / SEGUNDOS_DE_ALTURA))
 
         if (fase == FaseDePartida.CALMA) {
             segundosEnCalma += segundos
@@ -172,7 +180,11 @@ class Partida(
     }
 
     private fun crear(llegada: Double) {
-        var hilo = if (energiaGraves >= energiaAgudos) 0 else 1
+        var hilo = when {
+            energiaMedios > energiaGraves && energiaMedios > energiaAgudos -> if (ultimoHilo == 0) 1 else 0
+            energiaGraves >= energiaAgudos -> 0
+            else -> 1
+        }
         if (hilo == ultimoHilo && repetidos >= 2) hilo = 1 - hilo
         repetidos = if (hilo == ultimoHilo) repetidos + 1 else 1
         ultimoHilo = hilo
@@ -232,6 +244,7 @@ class Partida(
         const val TIEMPOS_ENTRE_OBSTACULOS = 4
         private const val MAXIMO_DE_OBSTACULOS = 12
         private const val SEGUNDOS_DE_SALTO = 0.12f
+        private const val SEGUNDOS_DE_ALTURA = 0.06f
         private const val CALMA_MINIMA = 4f
         private const val CALMA_MAXIMA = 12f
         private const val MS_ENTRE_TOQUES = 300.0

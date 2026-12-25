@@ -48,6 +48,7 @@ class CicloDelMundo(
             agudos = golpes.niveles[golpes.niveles.size - 1],
             espectro = golpes.espectro,
             golpe = golpeAhora,
+            medios = golpes.niveles[1],
         )
         partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora)
 
