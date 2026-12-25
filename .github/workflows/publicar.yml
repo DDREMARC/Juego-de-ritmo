@@ -1,0 +1,41 @@
+name: Publicar una versión
+# Se lanza a mano desde la pestaña Actions. Arma el APK y lo pone en Releases,
+# donde cualquiera puede descargarlo. Antes, escribe .github/notas/<version>.md
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Etiqueta de la versión, por ejemplo v0.1.0'
+        required: true
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Revisar que la versión coincida
+        run: |
+          test -f ".github/notas/$VERSION.md"
+          grep -q "versionName = \"${VERSION#v}\"" app/build.gradle.kts
+      - run: sh ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug
+      - name: Revisar el APK
+        run: |
+          corta="${VERSION#v}"
+          cp app/build/outputs/apk/debug/app-debug.apk "juego-de-ritmo-${corta%.0}.apk"
+          herramientas="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$herramientas/apksigner" verify --verbose juego-de-ritmo-*.apk
+          "$herramientas/aapt" dump badging juego-de-ritmo-*.apk | grep -E 'package:|sdkVersion|targetSdk|uses-permission|launchable'
+          sha256sum juego-de-ritmo-*.apk
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" juego-de-ritmo-*.apk --target "$GITHUB_SHA" --prerelease \
+            --title "Juego de ritmo ${VERSION#v} (prueba)" --notes-file ".github/notas/$VERSION.md"
