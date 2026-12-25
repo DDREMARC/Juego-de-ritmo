@@ -180,6 +180,7 @@ class GolpesDeGravesTest {
     @Test fun `el golpe de graves dura una sola lectura`() {
         val audio = musicaFalsa(60, 8, true)
         val golpes = escucharGraves(audio, 0.8)
+        assertTrue(golpes.size >= 5)
         for (i in 1 until golpes.size) assertTrue(golpes[i] - golpes[i - 1] >= 100.0)
     }
 }

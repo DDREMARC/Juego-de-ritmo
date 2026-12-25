@@ -75,6 +75,7 @@ class Partida(
     private var juegoActivo = true
     private var ondasPorGolpe = 0
     private var obstaculosExtra = 0
+    private var ultimaResolucionMs = Double.NEGATIVE_INFINITY
     private var segundosDeUnaOndaPendiente = 0f
     var golpesDeGravesRecibidos = 0
         private set
@@ -229,6 +230,7 @@ class Partida(
         puntosPendientes = 0f
         ondasPorGolpe = 0
         obstaculosExtra = 0
+        ultimaResolucionMs = Double.NEGATIVE_INFINITY
         segundosDeUnaOndaPendiente = 0f
         golpesDeGravesRecibidos = 0
         golpesDeGravesContados = 0
@@ -489,6 +491,10 @@ class Partida(
         hayPortal = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
         seguidor.deshacerse(nivelGraves)
+        golpesDeGravesPerdidos += ondasPorGolpe + obstaculosExtra
+        ondasPorGolpe = 0
+        obstaculosExtra = 0
+        segundosDeUnaOndaPendiente = 0f
         escenaAnterior = escena
     }
 
@@ -645,7 +651,7 @@ class Partida(
     private fun elCruceEstaLibre(): Boolean {
         val cruce = cruceDelSeguidorMs()
         if (cruce.isNaN()) return true
-        return !hayObstaculoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE)
+        return !hayObstaculoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) && cruce - ultimaResolucionMs >= MS_LIBRES_ALREDEDOR_DEL_CRUCE
     }
 
     private fun atenderUnGolpeDeGraves(segundos: Float, golpeDeGraves: Boolean) {
@@ -674,12 +680,6 @@ class Partida(
         }
     }
 
-    private fun hayOndaCerca(ventanaMs: Double): Boolean {
-        for (i in 0 until cantidadDeObstaculos) {
-            if (!resueltos[i] && llegadas[i] - tiempoMs < ventanaMs) return true
-        }
-        return false
-    }
 
     private fun avanzarLasNotas(segundos: Float) {
         if (!(modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO)) return
@@ -737,6 +737,8 @@ class Partida(
             if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
             if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
             if (hayPortal && abs(ajustada - portalLlegadaMs) < PORTAL_SEPARACION_MS) continue
+            val cruce = cruceDelSeguidorMs()
+            if (!cruce.isNaN() && abs(ajustada - cruce) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) continue
             val vieja = llegadas[i]
             for (j in 0 until cantidadDeObstaculos) if (ondas[j] == ondas[i]) llegadas[j] = ajustada
             if (vieja == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
@@ -781,15 +783,17 @@ class Partida(
         if (!cruce.isNaN() && abs(llegada - cruce) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return
         val antes = cantidadDeObstaculos
         poblarOnda(llegada, maximoPorOnda)
-        if (cantidadDeObstaculos > antes) {
+        val colocados = cantidadDeObstaculos - antes
+        if (colocados > 0) {
             if (ondasPorGolpe > 0) {
                 ondasPorGolpe--
                 golpesDeGravesContados++
                 segundosDeUnaOndaPendiente = 0f
             }
-            if (extra > 0) {
-                obstaculosExtra -= extra
-                golpesDeGravesContados += extra
+            val usados = (colocados - (maximoPorOnda - extra)).coerceIn(0, extra)
+            if (usados > 0) {
+                obstaculosExtra -= usados
+                golpesDeGravesContados += usados
                 segundosDeUnaOndaPendiente = 0f
             }
         }
@@ -855,6 +859,7 @@ class Partida(
             for (j in 0 until cantidadDeObstaculos) {
                 if (ondas[j] != onda || resueltos[j]) continue
                 resueltos[j] = true
+                ultimaResolucionMs = tiempoMs
                 if (abs(ys[j] - jugadorY) < radios[j] + R_JUGADOR) choca = true
                 if (exigentes[j]) exigia = true
             }

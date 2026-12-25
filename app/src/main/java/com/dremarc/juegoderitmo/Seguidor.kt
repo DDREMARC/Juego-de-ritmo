@@ -28,6 +28,7 @@ class Seguidor {
         get() = (fase == FaseDelSeguidor.AVISO || fase == FaseDelSeguidor.FIJO) && y <= 1.0f && x >= -0.02f && x <= 1.02f
 
     private var espera = 0.6f
+    private var rapidezFija = 0f
     private var travieso = false
     private var segundosParaParar = 0f
     private var segundosQuieto = 0f
@@ -94,29 +95,30 @@ class Seguidor {
                 val enEspera = !puedeFijar
                 val cerca = distancia < DISTANCIA_PARA_FIJAR + 0.15f
                 val apunta = abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR
-                val freno = if (cerca && (enEspera || !apunta)) 0f else if (enEspera) 0.5f else 1f
+                val freno = if (cerca && (enEspera || !apunta || distancia < DISTANCIA_MINIMA_PARA_FIJAR)) 0f else if (enEspera) 0.5f else 1f
                 if (segundosQuieto > 0f) {
                     segundosQuieto = max(0f, segundosQuieto - segundos)
                 } else {
                     avanzarRecto(segundos, rapidez * freno, aspecto)
                 }
                 val listo = segundosEnLaFase >= SEGUNDOS_PARA_FIJAR || distancia <= DISTANCIA_PARA_FIJAR
-                if (puedeFijar && segundosQuieto <= 0f && y <= 1f && listo && abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR) {
+                if (puedeFijar && segundosQuieto <= 0f && y <= 1f && listo && distancia >= DISTANCIA_MINIMA_PARA_FIJAR && abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR) {
                     fase = FaseDelSeguidor.AVISO
                     segundosEnLaFase = 0f
+                    rapidezFija = rapidez
                 } else if (segundosEnLaFase >= SEGUNDOS_PARA_RENDIRSE) {
                     deshacerse(dureza)
                 }
             }
             FaseDelSeguidor.AVISO -> {
-                avanzarRecto(segundos, rapidez * 0.5f, aspecto)
+                avanzarRecto(segundos, rapidezFija * 0.5f, aspecto)
                 if (segundosEnLaFase >= SEGUNDOS_DE_AVISO) {
                     fase = FaseDelSeguidor.FIJO
                     segundosEnLaFase = 0f
                 }
             }
             FaseDelSeguidor.FIJO -> {
-                avanzarRecto(segundos, rapidez, aspecto)
+                avanzarRecto(segundos, rapidezFija, aspecto)
                 val xa = x * aspecto
                 if (xa < -0.3f || xa > aspecto + 0.3f || y < -0.3f || y > 1.4f) deshacerse(dureza)
             }
@@ -127,7 +129,11 @@ class Seguidor {
     fun segundosParaCruzar(jugadorX: Float, aspecto: Float, intensidad: Float, factorDeVelocidad: Float): Float {
         if (fase == FaseDelSeguidor.AUSENTE) return Float.POSITIVE_INFINITY
         val dureza = intensidad.coerceIn(0f, 1f)
-        val rapidez = (RAPIDEZ_SUAVE + (RAPIDEZ_DURA - RAPIDEZ_SUAVE) * dureza) * factorDeVelocidad.coerceIn(0.5f, 1.5f)
+        val rapidez = if (fase == FaseDelSeguidor.SIGUIENDO) {
+            (RAPIDEZ_SUAVE + (RAPIDEZ_DURA - RAPIDEZ_SUAVE) * dureza) * factorDeVelocidad.coerceIn(0.5f, 1.5f)
+        } else {
+            rapidezFija
+        }
         val dx = (jugadorX - x) * aspecto
         val vx = cos(angulo) * rapidez
         if (dx * vx <= 0f) return Float.POSITIVE_INFINITY
@@ -188,6 +194,7 @@ class Seguidor {
         const val GIRO_MAXIMO = 1.5f
         const val SEGUNDOS_PARA_FIJAR = 1.7f
         const val DISTANCIA_PARA_FIJAR = 0.55f
+        const val DISTANCIA_MINIMA_PARA_FIJAR = 0.3f
         const val SEGUNDOS_DE_AVISO = 0.4f
         const val DISTANCIA_MINIMA_AL_APARECER = 0.45f
         const val COSENO_MINIMO_PARA_FIJAR = 0.3f

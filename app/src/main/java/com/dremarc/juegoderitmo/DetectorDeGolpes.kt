@@ -33,7 +33,6 @@ class DetectorDeGolpes(
     var ultimaSubida = 0.0
         private set
 
-    /** Verdadero solo en la lectura donde los graves dieron su propio golpe, sin importar las otras bandas. */
     var golpeDeGraves = false
         private set
 
@@ -75,6 +74,7 @@ class DetectorDeGolpes(
      * Devuelve true si en esta lectura hubo un golpe.
      */
     fun procesar(muestras: IntArray, hora: Double): Boolean {
+        golpeDeGraves = false
         val n = potenciaDeDosHasta(muestras.size)
         if (n < 8) return false
         preparar(n)
