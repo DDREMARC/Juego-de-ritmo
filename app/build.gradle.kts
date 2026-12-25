@@ -36,21 +36,19 @@ android {
 val gdxVersion = "1.12.1"
 val nativos by configurations.creating
 
-val copiarNativos = tasks.register("copiarNativos") {
-    val salida = layout.buildDirectory.dir("gdx-nativos")
-    inputs.files(nativos)
-    outputs.dir(salida)
-    doLast {
-        nativos.files.forEach { jar ->
-            val abi = Regex("natives-(.+)\\.jar").find(jar.name)!!.groupValues[1]
-            copy {
-                from(zipTree(jar))
-                into(salida.get().dir(abi))
-                include("*.so")
-            }
+val abisNativos = listOf("arm64-v8a", "armeabi-v7a")
+
+val copiarNativos = tasks.register<Sync>("copiarNativos") {
+    into(layout.buildDirectory.dir("gdx-nativos"))
+    abisNativos.forEach { abi ->
+        from({ zipTree(nativos.files.first { it.name.endsWith("natives-$abi.jar") }) }) {
+            include("*.so")
+            into(abi)
         }
     }
 }
+
+tasks.named("preBuild") { dependsOn(copiarNativos) }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
     dependsOn(copiarNativos)

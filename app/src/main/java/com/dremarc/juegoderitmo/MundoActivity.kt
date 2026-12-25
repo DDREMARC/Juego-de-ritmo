@@ -39,7 +39,7 @@ class MundoActivity : AndroidApplication() {
         val abierto = tengoPermiso && oido.abrir()
         super.onResume()
         if (!abierto) {
-            setResult(RESULT_FIRST_USER)
+            setResult(if (tengoPermiso) SIN_OIDO else SIN_PERMISO)
             finish()
         }
     }
@@ -47,5 +47,10 @@ class MundoActivity : AndroidApplication() {
     override fun onPause() {
         super.onPause()
         oido.cerrar()
+    }
+
+    companion object {
+        const val SIN_OIDO = RESULT_FIRST_USER
+        const val SIN_PERMISO = RESULT_FIRST_USER + 1
     }
 }

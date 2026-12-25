@@ -39,11 +39,16 @@ class MainActivity : ComponentActivity() {
 
     private val volverDelJuego =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { resultado ->
-            paso = if (resultado.resultCode == RESULT_FIRST_USER) Paso.SIN_OIDO else Paso.LISTO
+            paso = when (resultado.resultCode) {
+                MundoActivity.SIN_OIDO -> Paso.SIN_OIDO
+                MundoActivity.SIN_PERMISO -> Paso.IR_A_AJUSTES
+                else -> Paso.LISTO
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getInt(CLAVE_PASO)?.let { paso = Paso.entries[it] }
 
         setContent {
             when (paso) {
@@ -66,6 +71,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(salida: Bundle) {
+        super.onSaveInstanceState(salida)
+        salida.putInt(CLAVE_PASO, paso.ordinal)
+    }
+
     override fun onStart() {
         super.onStart()
         val tengoPermiso =
@@ -76,6 +86,10 @@ class MainActivity : ComponentActivity() {
     private fun jugar() {
         paso = Paso.LISTO
         volverDelJuego.launch(Intent(this, MundoActivity::class.java))
+    }
+
+    private companion object {
+        const val CLAVE_PASO = "paso"
     }
 
     private fun abrirAjustes() {

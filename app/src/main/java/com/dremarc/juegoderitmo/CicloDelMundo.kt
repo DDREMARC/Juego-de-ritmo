@@ -18,6 +18,9 @@ class CicloDelMundo(
 
     private val golpes = DetectorDeGolpes(oido.tasaDeMuestreoHz)
     private val silencio = DetectorDeSilencio()
+    private var suena = false
+    private var volumenActual = 0
+    private var segundosSinPreguntar = SEGUNDOS_ENTRE_PREGUNTAS
     private var cuadros = 0
     private var reloj = 0f
 
@@ -27,8 +30,13 @@ class CicloDelMundo(
         golpeAhora = muestras != null && golpes.procesar(muestras, horaMs)
         if (golpeAhora) totalGolpes++
 
-        val suena = hayMusica()
-        estado = silencio.revisar(muestras, segundos, suena, volumen())
+        segundosSinPreguntar += segundos
+        if (segundosSinPreguntar >= SEGUNDOS_ENTRE_PREGUNTAS) {
+            suena = hayMusica()
+            volumenActual = volumen()
+            segundosSinPreguntar = 0f
+        }
+        estado = silencio.revisar(muestras, segundos, suena, volumenActual)
 
         mundo.avanzar(
             segundos = segundos,
@@ -49,5 +57,9 @@ class CicloDelMundo(
             cuadros = 0
             reloj = 0f
         }
+    }
+
+    private companion object {
+        const val SEGUNDOS_ENTRE_PREGUNTAS = 0.25f
     }
 }
