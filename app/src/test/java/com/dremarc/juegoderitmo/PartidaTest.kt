@@ -561,7 +561,7 @@ class PartidaTest {
         assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
     }
 
-    @Test fun `sin ritmo claro sale de la calma y separa las ondas usando los golpes`() {
+    @Test fun `sin ritmo claro cada golpe saca una onda y se pueden pasar todas`() {
         val b = Banco(conRitmo = false)
         var cuadros = 0
         repeat(60 * 60) {
@@ -571,8 +571,9 @@ class PartidaTest {
         }
         assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
         val ll = b.llegadas.sorted()
-        assertTrue(ll.isNotEmpty())
-        for (i in 1 until ll.size) assertTrue(ll[i] - ll[i - 1] >= 3500.0)
+        assertTrue("ondas ${ll.size}", ll.size >= 30)
+        for (i in 1 until ll.size) assertTrue(ll[i] - ll[i - 1] >= 400.0)
+        assertEquals(Partida.VERTICES_INICIALES, minOf(b.partida.vertices, Partida.VERTICES_INICIALES))
     }
 
     @Test fun `terminada no avanza ni deja moverse y reiniciar la deja como nueva`() {

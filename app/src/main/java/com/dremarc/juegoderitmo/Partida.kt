@@ -770,9 +770,10 @@ class Partida(
             if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
             if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < max(MS_ENTRE_ONDAS, periodo)) return
         } else {
-            if (!golpe) return
-            if (!ultimaLlegadaMs.isNaN() && tiempoMs + lead - ultimaLlegadaMs < MS_SIN_RITMO) return
+            if (!golpe && ondasPorGolpe == 0 && obstaculosExtra == 0) return
             llegada = tiempoMs + lead
+            val separacion = max(MS_ENTRE_ONDAS, MS_SIN_RITMO_SUAVE - (MS_SIN_RITMO_SUAVE - MS_SIN_RITMO_DURO) * nivelAgudos)
+            if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < separacion) return
             if (!separadaDeLasDemas(llegada, MS_ENTRE_ONDAS, -1)) return
             if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
         }
@@ -984,6 +985,8 @@ class Partida(
         private const val CALMA_MINIMA = 4f
         private const val CALMA_MAXIMA = 12f
         private const val MS_SIN_RITMO = 3500.0
+        private const val MS_SIN_RITMO_SUAVE = 700.0
+        private const val MS_SIN_RITMO_DURO = 400.0
         private const val MS_DE_INVULNERABILIDAD = 1500.0
         private const val VELOCIDAD_JUSTA = 1.1
         private const val MITAD_SUAVE = 0.17f

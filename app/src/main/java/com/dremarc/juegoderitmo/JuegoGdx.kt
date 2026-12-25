@@ -255,8 +255,8 @@ class JuegoGdx(
     private fun trazo(x1: Float, y1: Float, x2: Float, y2: Float, grosor: Float) {
         formas.rectLine(x1, y1, x2, y2, grosor)
         if (grosor < 1.5f || formas.color.a < 0.6f) return
-        formas.circle(x1, y1, grosor / 2f, 8)
-        formas.circle(x2, y2, grosor / 2f, 8)
+        formas.circle(x1, y1, grosor / 2f, 6)
+        formas.circle(x2, y2, grosor / 2f, 6)
     }
 
     private fun empezarFormas() {
@@ -628,7 +628,7 @@ class JuegoGdx(
             formas.setColor(r, g, b, 0.09f)
             formas.rectLine(ax, ay, px, py, 7f * d * escala)
             formas.setColor(r, g, b, 1f)
-            trazo(ax, ay, px, py, max(0.9f, 1.6f * d * escala))
+            formas.rectLine(ax, ay, px, py, max(0.9f, 1.6f * d * escala))
             ax = px
             ay = py
             sa = pesc
@@ -707,7 +707,7 @@ class JuegoGdx(
             val f = TrazoAMano.radio(k * 6.2831855f / PUNTOS_DEL_CIRCULO, semilla, variante, amplitud)
             val x = cx + cosenosDelCirculo[k] * rx * f
             val y = cy + senosDelCirculo[k] * ry * f
-            if (k > 0) trazo(ax, ay, x, y, max(0.8f, grosor))
+            if (k > 0) formas.rectLine(ax, ay, x, y, max(0.8f, grosor))
             ax = x
             ay = y
         }
@@ -836,7 +836,7 @@ class JuegoGdx(
                 val x = cx + cos(angulo) * radio * ancha - sin(angulo) * desvio
                 val y = cy + sin(angulo) * radio + cos(angulo) * desvio
                 formas.setColor(1f, 1f, 1f, 0.95f * a)
-                trazo(ax, ay, x, y, 1.8f * d)
+                formas.rectLine(ax, ay, x, y, 1.8f * d)
                 formas.setColor(ROJO_R, ROJO_G, ROJO_B, 0.4f * a)
                 formas.rectLine(ax, ay, x, y, 5f * d)
                 ax = x
@@ -887,7 +887,7 @@ class JuegoGdx(
                 formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.24f * a)
                 formas.rectLine(ax, ay, x, y, 6f * d)
                 formas.setColor(0.85f, 1f, 0.93f, a)
-                trazo(ax, ay, x, y, 1.8f * d)
+                formas.rectLine(ax, ay, x, y, 1.8f * d)
             }
             ax = x
             ay = y
@@ -921,7 +921,7 @@ class JuegoGdx(
             formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.25f * fade * a)
             formas.rectLine(ax, ay, x, y, 9f * d)
             formas.setColor(0.8f, 1f, 1f, 0.95f * fade * a)
-            trazo(ax, ay, x, y, 2.4f * d)
+            formas.rectLine(ax, ay, x, y, 2.4f * d)
             ax = x
             ay = y
         }
@@ -1191,7 +1191,7 @@ class JuegoGdx(
             formas.setColor(VIOLETA_R, VIOLETA_G, VIOLETA_B, 0.18f + 0.12f * sobre)
             formas.rectLine(ax, ay, px, py, grosor * 5f)
             formas.setColor(1f, 1f, 1f, 0.55f + 0.35f * sobre)
-            trazo(ax, ay, px, py, grosor * 1.6f)
+            formas.rectLine(ax, ay, px, py, grosor * 1.6f)
         }
         formas.end()
     }
@@ -1372,7 +1372,7 @@ class JuegoGdx(
                 formas.setColor(r, g, b, a * 0.14f)
                 formas.rectLine(ax, ay, x, y, 7f * d)
                 formas.setColor(r, g, b, a)
-                trazo(ax, ay, x, y, 2.4f * d)
+                formas.rectLine(ax, ay, x, y, 2.4f * d)
             }
             ax = x
             ay = y
@@ -1387,7 +1387,7 @@ class JuegoGdx(
         while (x < x2) {
             val siguiente = min(x2, x + paso)
             val by = y + TrazoAMano.ondulacion(siguiente / ancho * 3f, semilla, variante) * 3f * d * amplitud
-            trazo(x, ay, siguiente, by, 2.2f * d)
+            formas.rectLine(x, ay, siguiente, by, 2.2f * d)
             x = siguiente
             ay = by
         }
