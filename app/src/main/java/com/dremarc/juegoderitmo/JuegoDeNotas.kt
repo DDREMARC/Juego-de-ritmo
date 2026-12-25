@@ -1,0 +1,123 @@
+package com.dremarc.juegoderitmo
+
+import kotlin.math.abs
+
+enum class Acierto { NADA, BIEN, PERFECTO }
+
+class JuegoDeNotas {
+    var cantidad = 0
+        private set
+    var aciertos = 0
+        private set
+    var fallos = 0
+        private set
+    var racha = 0
+        private set
+    var mejorRacha = 0
+        private set
+    var falloAhora = false
+        private set
+    var aciertoAhora = Acierto.NADA
+        private set
+    var carrilDelAcierto = -1
+        private set
+
+    private val carriles = IntArray(CAPACIDAD)
+    private val tiempos = DoubleArray(CAPACIDAD)
+    private val estados = IntArray(CAPACIDAD)
+
+    fun carril(i: Int) = carriles[i]
+
+    fun tiempo(i: Int) = tiempos[i]
+
+    fun estado(i: Int) = estados[i]
+
+    fun reiniciar() {
+        cantidad = 0
+        aciertos = 0
+        fallos = 0
+        racha = 0
+        mejorRacha = 0
+    }
+
+    fun limpiar() {
+        cantidad = 0
+    }
+
+    fun agregar(carril: Int, tMs: Double): Boolean {
+        if (cantidad >= CAPACIDAD) return false
+        for (i in 0 until cantidad) if (carriles[i] == carril && abs(tiempos[i] - tMs) < 100.0) return false
+        carriles[cantidad] = carril
+        tiempos[cantidad] = tMs
+        estados[cantidad] = PENDIENTE
+        cantidad++
+        return true
+    }
+
+    fun tocar(carril: Int, tMs: Double): Acierto {
+        var mejor = -1
+        var mejorDistancia = Double.MAX_VALUE
+        for (i in 0 until cantidad) {
+            if (estados[i] != PENDIENTE || carriles[i] != carril) continue
+            val d = abs(tiempos[i] - tMs)
+            if (d <= VENTANA_BIEN_MS && d < mejorDistancia) {
+                mejorDistancia = d
+                mejor = i
+            }
+        }
+        if (mejor < 0) {
+            racha = 0
+            return Acierto.NADA
+        }
+        estados[mejor] = ACERTADA
+        aciertos++
+        racha++
+        if (racha > mejorRacha) mejorRacha = racha
+        val resultado = if (mejorDistancia <= VENTANA_PERFECTO_MS) Acierto.PERFECTO else Acierto.BIEN
+        aciertoAhora = resultado
+        carrilDelAcierto = carril
+        return resultado
+    }
+
+    fun avanzar(tMs: Double) {
+        falloAhora = false
+        aciertoAhora = Acierto.NADA
+        carrilDelAcierto = -1
+        for (i in 0 until cantidad) {
+            if (estados[i] == PENDIENTE && tMs - tiempos[i] > VENTANA_BIEN_MS + MS_DE_GRACIA) {
+                estados[i] = FALLADA
+                fallos++
+                racha = 0
+                falloAhora = true
+            }
+        }
+        var escritos = 0
+        for (i in 0 until cantidad) {
+            if (estados[i] != PENDIENTE && tMs - tiempos[i] > MS_EN_PANTALLA_DESPUES) continue
+            if (escritos != i) {
+                carriles[escritos] = carriles[i]
+                tiempos[escritos] = tiempos[i]
+                estados[escritos] = estados[i]
+            }
+            escritos++
+        }
+        cantidad = escritos
+    }
+
+    fun avanzarSinResultados() {
+        aciertoAhora = Acierto.NADA
+        carrilDelAcierto = -1
+        falloAhora = false
+    }
+
+    companion object {
+        const val PENDIENTE = 0
+        const val ACERTADA = 1
+        const val FALLADA = 2
+        const val VENTANA_PERFECTO_MS = 60.0
+        const val VENTANA_BIEN_MS = 150.0
+        private const val CAPACIDAD = 24
+        private const val MS_DE_GRACIA = 20.0
+        private const val MS_EN_PANTALLA_DESPUES = 500.0
+    }
+}

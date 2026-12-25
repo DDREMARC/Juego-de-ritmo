@@ -66,13 +66,27 @@ private fun pedirCambio(m: ModoDeVista) {
     }
 }
 
+private fun libreDelSeguidor(p: Partida, y: Float): Boolean {
+    val s = p.seguidor
+    if (s.fase != FaseDelSeguidor.AVISO && s.fase != FaseDelSeguidor.FIJO) return true
+    val c = kotlin.math.cos(s.angulo)
+    val sn = kotlin.math.sin(s.angulo)
+    val dx = MundoLateral.X_JUGADOR * p.aspecto - s.x * p.aspecto
+    val distancia = abs(dx * sn - (y - s.y) * c)
+    return distancia >= Seguidor.RADIO + Partida.R_JUGADOR + 0.04f
+}
+
 private fun esquivador(b: Banco) {
     val p = b.partida
+    if (p.modo.enOla && !p.modo.transitando) {
+        seguirElPasillo(b)
+        return
+    }
     var mejor = p.jugadorY
     var mejorDist = Float.MAX_VALUE
     var y = 0.08f
     while (y <= 0.92f) {
-        var libre = true
+        var libre = libreDelSeguidor(p, y)
         for (i in 0 until p.cantidadDeObstaculos) {
             if (p.resueltoElObstaculo(i) || p.segundosParaLlegar(i) > 1.6f) continue
             if (abs(p.yDelObstaculo(i) - y) < p.radioDelObstaculo(i) + Partida.R_JUGADOR + 0.01f) libre = false
@@ -84,6 +98,13 @@ private fun esquivador(b: Banco) {
         y += 0.02f
     }
     p.mover(mejor)
+}
+
+private fun seguirElPasillo(b: Banco) {
+    val p = b.partida
+    val xMira = MundoLateral.X_JUGADOR + 0.03f
+    val objetivo = (b.mundo.perfil.sueloEn(xMira) + b.mundo.perfil.techoEn(xMira)) / 2f
+    p.sostenido = p.ola.y < objetivo
 }
 
 class PartidaTest {
@@ -358,7 +379,7 @@ class PartidaTest {
             var mejorDist = Float.MAX_VALUE
             var y = 0.08f
             while (y <= 0.92f) {
-                var libre = true
+                var libre = libreDelSeguidor(p, y)
                 for (i in 0 until p.cantidadDeObstaculos) {
                     if (p.resueltoElObstaculo(i) || p.segundosParaLlegar(i) > 1.6f) continue
                     if (abs(p.yDelObstaculo(i) - y) < p.radioDelObstaculo(i) + Partida.R_JUGADOR + 0.015f) libre = false
@@ -500,5 +521,187 @@ class PartidaTest {
         assertEquals(0, b.partida.cantidadDeObstaculos)
         assertEquals(0f, b.partida.intensidad.valor, 0f)
         assertFalse(b.partida.modo.enPrimeraPersona)
+    }
+
+    private fun irAEscena(b: Banco, escena: Escena) {
+        var vueltas = 0
+        while (b.partida.modo.escena != escena && vueltas < 3) {
+            b.partida.modo.forzarCambio()
+            var c = 0
+            while (b.partida.modo.transitando && c < 60 * 4) {
+                b.cuadro()
+                esquivador(b)
+                c++
+            }
+            vueltas++
+        }
+        assertEquals(escena, b.partida.modo.escena)
+    }
+
+    private fun jugarHastaEstarJugando(b: Banco) {
+        var c = 0
+        while (b.partida.fase != FaseDePartida.JUGANDO && c < 60 * 30) {
+            b.cuadro()
+            c++
+        }
+        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+    }
+
+    @Test fun `el seguidor casi siempre esta en escena y viene de arriba`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        var presentes = 0
+        var cuadros = 0
+        var desdeArriba = true
+        b.correr(120f) { banco ->
+            esquivador(banco)
+            val s = banco.partida.seguidor
+            cuadros++
+            if (s.fase != FaseDelSeguidor.AUSENTE) presentes++
+            if (s.fase == FaseDelSeguidor.SIGUIENDO && s.segundosEnLaFase < 0.05f && s.y < 1.05f) desdeArriba = false
+        }
+        assertTrue("presente ${presentes.toDouble() / cuadros}", presentes.toDouble() / cuadros >= 0.45)
+        assertTrue(desdeArriba)
+        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+    }
+
+    @Test fun `en la ola no hay obstaculos ni seguidor y el terreno se puede seguir`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        val vertices = b.partida.vertices
+        var obstaculos = 0
+        var seguidores = 0
+        b.correr(90f) { banco ->
+            esquivador(banco)
+            obstaculos += banco.partida.cantidadDeObstaculos
+            if (banco.partida.seguidor.fase != FaseDelSeguidor.AUSENTE) seguidores++
+        }
+        assertEquals(0, obstaculos)
+        assertEquals(0, seguidores)
+        assertEquals(vertices, b.partida.vertices)
+        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+        assertTrue(b.partida.modo.enOla)
+    }
+
+    @Test fun `en la ola chocar con el terreno quita un vertice, deja invulnerable y recoloca la ola`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        repeat(60 * 3) { b.cuadro() }
+        var choques = 0
+        var ultimaY = 0f
+        repeat(60 * 12) {
+            b.partida.sostenido = true
+            b.cuadro()
+            if (b.partida.choqueAhora) {
+                choques++
+                ultimaY = b.partida.ola.y
+                val suelo = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
+                val techo = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+                assertTrue(ultimaY > suelo && ultimaY < techo)
+                assertTrue(b.partida.invulnerable)
+            }
+        }
+        assertTrue("choques $choques", choques >= 1)
+        assertTrue(b.partida.vertices < Partida.VERTICES_INICIALES || b.partida.fase == FaseDePartida.TERMINADA)
+    }
+
+    @Test fun `al entrar a la ola la ola nace dentro del pasillo y hay un momento de gracia`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        b.partida.mover(0.92f)
+        repeat(60) { b.cuadro() }
+        irAEscena(b, Escena.OLA)
+        val suelo = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
+        val techo = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+        assertTrue(b.partida.ola.y in suelo..techo)
+        assertEquals(Partida.VERTICES_INICIALES, b.partida.vertices.coerceAtMost(Partida.VERTICES_INICIALES))
+    }
+
+    @Test fun `al salir de la ola el orbe sigue desde la altura de la ola`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        repeat(60 * 5) {
+            b.cuadro()
+            esquivador(b)
+        }
+        val yOla = b.partida.ola.y
+        b.partida.modo.forzarCambio()
+        b.cuadro()
+        assertEquals(Escena.ORBE, b.partida.modo.escena)
+        assertEquals(yOla, b.partida.jugadorY, 0.05f)
+    }
+
+    @Test fun `las notas solo cuentan en primera persona y un toque justo acierta`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        assertEquals(Acierto.NADA, b.partida.tocarNota(0))
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var aciertos = 0
+        var notasVistas = 0
+        val vertices = b.partida.vertices
+        b.correr(40f) { banco ->
+            esquivador(banco)
+            val n = banco.partida.notas
+            for (i in 0 until n.cantidad) {
+                if (n.estado(i) == JuegoDeNotas.PENDIENTE && abs(n.tiempo(i) - banco.partida.tiempoMs) < 8.0) {
+                    notasVistas++
+                    if (banco.partida.tocarNota(n.carril(i)) != Acierto.NADA) aciertos++
+                }
+            }
+        }
+        assertTrue("notas vistas $notasVistas", notasVistas >= 10)
+        assertTrue("aciertos $aciertos de $notasVistas", aciertos >= notasVistas * 0.8)
+        assertEquals(aciertos, b.partida.notas.aciertos)
+        assertTrue(b.partida.vertices >= vertices)
+    }
+
+    @Test fun `cada nota fallada agrieta al jugador y la tercera cuesta un vertice`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        val inicio = b.partida.vertices
+        val vistas = ArrayList<Pair<Int, Int>>()
+        var c = 0
+        while (b.partida.notas.fallos < Partida.GRIETAS_POR_VERTICE && c < 60 * 120 && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            esquivador(b)
+            if (b.partida.falloDeNotaAhora) vistas.add(b.partida.notas.fallos to b.partida.grietas)
+            c++
+        }
+        assertTrue("fallos ${b.partida.notas.fallos}", b.partida.notas.fallos >= Partida.GRIETAS_POR_VERTICE)
+        assertEquals(1 to 1, vistas[0])
+        assertEquals(2 to 2, vistas[1])
+        assertEquals(3 to 0, vistas[2])
+        assertEquals(0, b.partida.notas.racha)
+        assertEquals(inicio - 1, b.partida.vertices.coerceAtMost(inicio))
+    }
+
+    @Test fun `una nota acertada no agrieta`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        b.correr(30f) { banco ->
+            esquivador(banco)
+            val n = banco.partida.notas
+            for (i in 0 until n.cantidad) {
+                if (n.estado(i) == JuegoDeNotas.PENDIENTE && abs(n.tiempo(i) - banco.partida.tiempoMs) < 8.0) banco.partida.tocarNota(n.carril(i))
+            }
+        }
+        assertTrue(b.partida.notas.aciertos >= 8)
+        assertEquals(b.partida.notas.fallos % Partida.GRIETAS_POR_VERTICE, b.partida.grietas)
+        assertTrue(b.partida.notas.fallos <= 2)
+    }
+
+    @Test fun `al salir de primera persona las notas desaparecen`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        b.correr(10f) { esquivador(it) }
+        assertTrue(b.partida.notas.cantidad > 0)
+        irAEscena(b, Escena.ORBE)
+        assertEquals(0, b.partida.notas.cantidad)
     }
 }

@@ -1,0 +1,189 @@
+package com.dremarc.juegoderitmo
+
+import kotlin.math.abs
+import kotlin.math.hypot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val CUADRO = 1f / 60f
+private const val ASPECTO = 2.2f
+private const val JX = MundoLateral.X_JUGADOR
+
+private fun lugarSeguro(s: Seguidor, yActual: Float): Float {
+    val c = kotlin.math.cos(s.angulo)
+    val sn = kotlin.math.sin(s.angulo)
+    val dx = JX * ASPECTO - s.x * ASPECTO
+    val margen = Seguidor.RADIO + Partida.R_JUGADOR + 0.05f
+    var mejor = yActual
+    var mejorDist = Float.MAX_VALUE
+    var y = 0.08f
+    while (y <= 0.92f) {
+        val distancia = abs(dx * sn - (y - s.y) * c)
+        if (distancia >= margen && abs(y - yActual) < mejorDist) {
+            mejorDist = abs(y - yActual)
+            mejor = y
+        }
+        y += 0.01f
+    }
+    return mejor
+}
+
+class SeguidorTest {
+    @Test fun `aparece solo despues de esperar y cae desde arriba por una orilla`() {
+        val s = Seguidor()
+        s.reiniciar(1f)
+        repeat(30) { s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, true) }
+        assertEquals(FaseDelSeguidor.AUSENTE, s.fase)
+        repeat(60) { s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, true) }
+        assertEquals(FaseDelSeguidor.SIGUIENDO, s.fase)
+        assertTrue(s.y > 0.9f)
+        assertFalse(s.peligroso && s.y > 1f)
+    }
+
+    @Test fun `puede venir de lejos o de atras segun lo que se pida`() {
+        val lejos = Seguidor().apply { reiniciar(0f) }
+        lejos.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, true)
+        assertTrue("x lejos ${lejos.x}", lejos.x > 0.8f)
+        val atras = Seguidor().apply { reiniciar(0f) }
+        atras.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, true, true)
+        assertTrue("x atras ${atras.x}", atras.x < 0.15f)
+    }
+
+    @Test fun `no aparece si no se le deja aparecer`() {
+        val s = Seguidor()
+        s.reiniciar(0f)
+        repeat(600) { s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, false) }
+        assertEquals(FaseDelSeguidor.AUSENTE, s.fase)
+    }
+
+    @Test fun `gira con limite y ajusta el rumbo hacia el jugador`() {
+        val s = Seguidor()
+        s.reiniciar(0f)
+        s.avanzar(CUADRO, ASPECTO, JX, 0.2f, 0f, false, true)
+        var anterior = s.angulo
+        var giroMaximo = 0f
+        repeat(60) {
+            s.avanzar(CUADRO, ASPECTO, JX, 0.2f, 0f, false, true)
+            if (s.fase == FaseDelSeguidor.SIGUIENDO) {
+                giroMaximo = maxOf(giroMaximo, abs(s.angulo - anterior))
+                anterior = s.angulo
+            }
+        }
+        assertTrue("giro $giroMaximo", giroMaximo <= Seguidor.GIRO_MAXIMO * CUADRO + 1e-4f)
+        assertTrue(giroMaximo > 0f)
+    }
+
+    @Test fun `avisa antes de fijar su camino y despues va recto`() {
+        val s = Seguidor()
+        s.reiniciar(0f)
+        var fases = ArrayList<FaseDelSeguidor>()
+        var anguloEnAviso = Float.NaN
+        var cambioDeRumbo = false
+        var terminado = false
+        repeat(60 * 10) {
+            s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0.3f, false, true)
+            if (terminado) return@repeat
+            if (fases.isEmpty() || fases.last() != s.fase) fases.add(s.fase)
+            if (s.fase == FaseDelSeguidor.AVISO && anguloEnAviso.isNaN()) anguloEnAviso = s.angulo
+            if ((s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) && abs(s.angulo - anguloEnAviso) > 1e-4f) cambioDeRumbo = true
+            if (s.fase == FaseDelSeguidor.AUSENTE && fases.contains(FaseDelSeguidor.FIJO)) terminado = true
+        }
+        assertTrue("fases $fases", fases.containsAll(listOf(FaseDelSeguidor.SIGUIENDO, FaseDelSeguidor.AVISO, FaseDelSeguidor.FIJO)))
+        assertTrue(fases.indexOf(FaseDelSeguidor.AVISO) < fases.indexOf(FaseDelSeguidor.FIJO))
+        assertFalse(cambioDeRumbo)
+    }
+
+    @Test fun `si el jugador se queda quieto lo alcanza`() {
+        for (intensidad in listOf(0f, 0.5f, 1f)) {
+            val s = Seguidor()
+            s.reiniciar(0f)
+            var golpe = false
+            var cuadros = 0
+            while (!golpe && cuadros < 60 * 12) {
+                s.avanzar(CUADRO, ASPECTO, JX, 0.5f, intensidad, false, true)
+                golpe = s.golpeo(JX, 0.5f, ASPECTO, Partida.R_JUGADOR)
+                cuadros++
+            }
+            assertTrue("intensidad $intensidad", golpe)
+        }
+    }
+
+    @Test fun `un jugador que se aparta a tiempo siempre lo esquiva`() {
+        for (intensidad in listOf(0f, 0.5f, 1f)) {
+            for (altura in listOf(0.15f, 0.5f, 0.85f)) {
+                for (atras in listOf(false, true)) {
+                    val s = Seguidor()
+                    s.reiniciar(0f)
+                    var y = altura
+                    var meta = altura
+                    var golpes = 0
+                    var avisos = 0
+                    repeat(60 * 60) {
+                        s.avanzar(CUADRO, ASPECTO, JX, y, intensidad, atras, true)
+                        if (s.fase == FaseDelSeguidor.AVISO && s.segundosEnLaFase < CUADRO * 1.5f) {
+                            avisos++
+                            meta = lugarSeguro(s, y)
+                        }
+                        if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
+                            val paso = 0.9f * CUADRO
+                            y = (y + (meta - y).coerceIn(-paso, paso)).coerceIn(0.08f, 0.92f)
+                        }
+                        if (s.golpeo(JX, y, ASPECTO, Partida.R_JUGADOR)) {
+                            golpes++
+                            s.deshacerse(intensidad)
+                        }
+                    }
+                    assertTrue("sin avisos con intensidad $intensidad", avisos > 0)
+                    assertEquals("intensidad $intensidad altura $altura atras $atras", 0, golpes)
+                }
+            }
+        }
+    }
+
+    @Test fun `siempre hay un seguidor en escena y vuelve pronto despues de irse`() {
+        val s = Seguidor()
+        s.reiniciar(0f)
+        var cuadrosAusente = 0
+        var maximoAusente = 0
+        var salidas = 0
+        var estabaPresente = false
+        repeat(60 * 120) {
+            s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0.4f, it % 2 == 0, true)
+            if (s.golpeo(JX, 0.5f, ASPECTO, Partida.R_JUGADOR)) s.deshacerse(0.4f)
+            if (s.fase == FaseDelSeguidor.AUSENTE) {
+                cuadrosAusente++
+                if (estabaPresente) salidas++
+                estabaPresente = false
+            } else {
+                maximoAusente = maxOf(maximoAusente, cuadrosAusente)
+                cuadrosAusente = 0
+                estabaPresente = true
+            }
+        }
+        assertTrue("salidas $salidas", salidas >= 8)
+        assertTrue("maximo ausente ${maximoAusente / 60f} s", maximoAusente / 60f <= Seguidor.ESPERA_SUAVE + 0.2f)
+    }
+
+    @Test fun `no es peligroso mientras sigue fuera de la pantalla`() {
+        val s = Seguidor()
+        s.reiniciar(0f)
+        s.avanzar(CUADRO, ASPECTO, 0.9f, 1.05f, 0f, false, true)
+        assertTrue(s.y > 1f)
+        assertFalse(s.golpeo(0.9f, 1.05f, ASPECTO, Partida.R_JUGADOR))
+    }
+
+    @Test fun `la rapidez crece con la intensidad pero tiene tope`() {
+        fun recorrido(intensidad: Float): Float {
+            val s = Seguidor()
+            s.reiniciar(0f)
+            s.avanzar(CUADRO, ASPECTO, JX, 0.5f, intensidad, false, true)
+            val y0 = s.y
+            repeat(30) { s.avanzar(CUADRO, ASPECTO, JX, 0.5f, intensidad, false, true) }
+            return hypot(0f, y0 - s.y)
+        }
+        assertTrue(recorrido(1f) > recorrido(0f))
+        assertTrue(recorrido(5f) <= recorrido(1f) * 1.8f)
+    }
+}

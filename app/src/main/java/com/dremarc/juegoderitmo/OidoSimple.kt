@@ -1,63 +1,129 @@
 package com.dremarc.juegoderitmo
 
 import android.media.audiofx.Visualizer
+import android.os.Process
 
-/**
- * Escucha la mezcla final que sale del teléfono: una canción, un anuncio, un audio.
- * No abre el micrófono y no guarda nada: cada lectura pisa la anterior.
- */
 class OidoSimple : FuenteDeAudio {
 
     private var visualizer: Visualizer? = null
     private var bytes = ByteArray(0)
-    private var muestras = IntArray(0)
+    private var anteriores = ByteArray(0)
+    private var captura = IntArray(0)
+    private var lectura = IntArray(0)
+    private var capturaNs = 0L
+    private var contador = 0L
+    private var contadorLeido = 0L
+    private var edadLeida = 0f
+    private var hilo: Thread? = null
 
-    // Visualizer da la tasa en milihercios (44100000 = 44100 Hz). Si falla, se asume 44100.
+    @Volatile private var escuchando = false
+
     override var tasaDeMuestreoHz = 44100
         private set
+
+    override val capturas: Long
+        get() = synchronized(this) { contadorLeido }
 
     @Synchronized
     override fun abrir(): Boolean {
         if (visualizer != null) return true
         try {
-            // 0 = «todo lo que suena», no una canción en particular.
             val nuevo = Visualizer(0)
             visualizer = nuevo
-            nuevo.enabled = false // los ajustes solo se pueden cambiar apagado
-            nuevo.captureSize = Visualizer.getCaptureSizeRange()[1] // el pedazo más grande
-            // Importante: el otro modo (NORMALIZED) aplana los golpes.
+            nuevo.enabled = false
+            nuevo.captureSize = Visualizer.getCaptureSizeRange()[1]
             nuevo.scalingMode = Visualizer.SCALING_MODE_AS_PLAYED
             bytes = ByteArray(nuevo.captureSize)
-            muestras = IntArray(bytes.size)
+            anteriores = ByteArray(bytes.size)
+            captura = IntArray(bytes.size)
+            lectura = IntArray(bytes.size)
+            contador = 0L
+            contadorLeido = 0L
             val tasa = nuevo.samplingRate / 1000
             if (tasa > 0) tasaDeMuestreoHz = tasa
             nuevo.enabled = true
-            if (nuevo.enabled) return true
+            if (nuevo.enabled) {
+                arrancarElHilo()
+                return true
+            }
         } catch (e: RuntimeException) {
-            // Algunos teléfonos no dejan crear este oído.
         }
         cerrar()
         return false
     }
 
-    @Synchronized
-    override fun leer(): IntArray? {
-        val actual = visualizer ?: return null
-        val resultado = try {
-            actual.getWaveForm(bytes)
-        } catch (e: IllegalStateException) {
-            return null
+    private fun arrancarElHilo() {
+        if (hilo != null) return
+        escuchando = true
+        val nuevo = Thread({ sondear() }, "oido")
+        hilo = nuevo
+        nuevo.start()
+    }
+
+    private fun sondear() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        var privado = ByteArray(0)
+        while (escuchando) {
+            val actual = synchronized(this) { visualizer }
+            if (actual != null) {
+                if (privado.size != bytes.size) privado = ByteArray(bytes.size)
+                val resultado = try {
+                    actual.getWaveForm(privado)
+                } catch (e: RuntimeException) {
+                    Visualizer.ERROR
+                }
+                if (resultado == Visualizer.SUCCESS) publicar(privado)
+            }
+            try {
+                Thread.sleep(PAUSA_ENTRE_LECTURAS_MS)
+            } catch (e: InterruptedException) {
+                return
+            }
         }
-        if (resultado != Visualizer.SUCCESS) return null
-        // Android manda números de 0 a 255 donde 128 es silencio.
-        // «and 0xFF» quita el signo del byte; luego restamos 128.
-        for (i in bytes.indices) muestras[i] = (bytes[i].toInt() and 0xFF) - 128
-        return muestras
+    }
+
+    private fun publicar(privado: ByteArray) {
+        val ahora = System.nanoTime()
+        synchronized(this) {
+            if (visualizer == null || privado.size != anteriores.size) return
+            if (privado.contentEquals(anteriores)) return
+            System.arraycopy(privado, 0, anteriores, 0, privado.size)
+            for (i in privado.indices) captura[i] = (privado[i].toInt() and 0xFF) - 128
+            capturaNs = ahora
+            contador++
+        }
     }
 
     @Synchronized
+    override fun leer(): IntArray? {
+        if (visualizer == null || contador == 0L) return null
+        System.arraycopy(captura, 0, lectura, 0, captura.size)
+        contadorLeido = contador
+        edadLeida = (System.nanoTime() - capturaNs) / 1_000_000f
+        return lectura
+    }
+
+    @Synchronized
+    override fun edadDelAudioMs(): Float = edadLeida
+
     override fun cerrar() {
-        visualizer?.release()
-        visualizer = null
+        escuchando = false
+        val viejo = synchronized(this) {
+            val h = hilo
+            hilo = null
+            h
+        }
+        viejo?.interrupt()
+        synchronized(this) {
+            visualizer?.release()
+            visualizer = null
+            contador = 0L
+            contadorLeido = 0L
+            edadLeida = 0f
+        }
+    }
+
+    private companion object {
+        const val PAUSA_ENTRE_LECTURAS_MS = 4L
     }
 }

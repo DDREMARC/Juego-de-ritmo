@@ -1,0 +1,97 @@
+package com.dremarc.juegoderitmo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class JuegoDeNotasTest {
+    @Test fun `un toque justo es perfecto y uno cerca es bien`() {
+        val j = JuegoDeNotas()
+        j.agregar(1, 1000.0)
+        j.agregar(2, 2000.0)
+        assertEquals(Acierto.PERFECTO, j.tocar(1, 1030.0))
+        assertEquals(Acierto.BIEN, j.tocar(2, 2100.0))
+        assertEquals(2, j.aciertos)
+        assertEquals(2, j.racha)
+    }
+
+    @Test fun `un toque lejos o en otro carril no cuenta`() {
+        val j = JuegoDeNotas()
+        j.agregar(1, 1000.0)
+        assertEquals(Acierto.NADA, j.tocar(1, 1200.0))
+        assertEquals(Acierto.NADA, j.tocar(0, 1000.0))
+        assertEquals(0, j.aciertos)
+    }
+
+    @Test fun `un toque sin nota rompe la racha`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        j.agregar(0, 2000.0)
+        assertEquals(Acierto.PERFECTO, j.tocar(0, 1000.0))
+        assertEquals(1, j.racha)
+        assertEquals(Acierto.NADA, j.tocar(3, 1500.0))
+        assertEquals(0, j.racha)
+        assertEquals(1, j.mejorRacha)
+    }
+
+    @Test fun `una nota se acierta una sola vez`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        assertEquals(Acierto.PERFECTO, j.tocar(0, 1000.0))
+        assertEquals(Acierto.NADA, j.tocar(0, 1005.0))
+        assertEquals(1, j.aciertos)
+    }
+
+    @Test fun `una nota que se deja pasar rompe la racha sin otro costo`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        j.agregar(1, 2000.0)
+        j.tocar(0, 1000.0)
+        assertEquals(1, j.racha)
+        j.avanzar(2300.0)
+        assertTrue(j.falloAhora)
+        assertEquals(1, j.fallos)
+        assertEquals(0, j.racha)
+        assertEquals(1, j.mejorRacha)
+    }
+
+    @Test fun `el fallo se avisa un solo cuadro`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        j.avanzar(1300.0)
+        assertTrue(j.falloAhora)
+        j.avanzar(1316.0)
+        assertFalse(j.falloAhora)
+    }
+
+    @Test fun `no se repiten notas del mismo carril casi al mismo tiempo ni se pasa de la capacidad`() {
+        val j = JuegoDeNotas()
+        assertTrue(j.agregar(0, 1000.0))
+        assertFalse(j.agregar(0, 1050.0))
+        for (i in 0 until 60) j.agregar(i % 4, 2000.0 + i * 200.0)
+        assertTrue(j.cantidad <= 24)
+    }
+
+    @Test fun `las notas viejas salen de la lista`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        j.tocar(0, 1000.0)
+        j.avanzar(1100.0)
+        assertEquals(1, j.cantidad)
+        j.avanzar(2000.0)
+        assertEquals(0, j.cantidad)
+    }
+
+    @Test fun `con dos notas cercanas elige la mas cercana al toque`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        j.agregar(0, 1200.0)
+        assertEquals(Acierto.BIEN, j.tocar(0, 1110.0))
+        j.avanzar(1110.0)
+        var pendientes = 0
+        for (i in 0 until j.cantidad) if (j.estado(i) == JuegoDeNotas.PENDIENTE) pendientes++
+        assertEquals(1, pendientes)
+        assertEquals(1000.0, (0 until j.cantidad).first { j.estado(it) == JuegoDeNotas.PENDIENTE }.let { j.tiempo(it) }, 0.1)
+    }
+}

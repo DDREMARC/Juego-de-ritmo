@@ -9,6 +9,7 @@ class CicloDelMundo(
 ) {
     val mundo = MundoLateral()
     val partida = Partida(mundo)
+    val onda = OndaCircular()
 
     var jugando = false
 
@@ -25,12 +26,14 @@ class CicloDelMundo(
     private var golpes = DetectorDeGolpes(tasaUsada)
     private val silencio = DetectorDeSilencio()
     private val espectroTranquilo = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO)
-    private var suena = false
+    var suena = false
+        private set
     private var volumenActual = 0
     private var segundosSinPreguntar = SEGUNDOS_ENTRE_PREGUNTAS
     private var cuadros = 0
     private var reloj = 0f
     private var segundosTranquilos = 0f
+    private var capturaAnterior = -1L
 
     fun empezarPartida() {
         partida.reiniciar()
@@ -43,7 +46,11 @@ class CicloDelMundo(
         }
         val muestras = oido.leer()
         val fuerza = if (muestras == null) 0f else calcularFuerza(muestras)
-        golpeAhora = muestras != null && golpes.procesar(muestras, horaMs)
+        val capturaActual = oido.capturas
+        val capturaNueva = capturaActual == 0L || capturaActual != capturaAnterior
+        capturaAnterior = capturaActual
+        val edad = oido.edadDelAudioMs().toDouble()
+        golpeAhora = muestras != null && capturaNueva && golpes.procesar(muestras, horaMs - edad)
         if (golpeAhora) totalGolpes++
 
         segundosSinPreguntar += segundos
@@ -55,6 +62,7 @@ class CicloDelMundo(
         estado = silencio.revisar(muestras, segundos, suena, volumenActual)
 
         val activo = estado == Estado.OYENDO && suena && muestras != null
+        onda.avanzar(segundos, if (activo) muestras else null)
         if (activo || jugando) {
             mundo.avanzar(
                 segundos = segundos,
@@ -70,7 +78,10 @@ class CicloDelMundo(
             avanzarTranquilo(segundos)
         }
         if (jugando) {
-            partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora, golpes.espectro)
+            partida.avanzar(
+                segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
+                edad.toFloat(),
+            )
         } else {
             partida.animarVista(segundos)
         }

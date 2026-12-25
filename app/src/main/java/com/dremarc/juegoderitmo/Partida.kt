@@ -12,6 +12,11 @@ class Partida(
     val predictor: PredictorDeRitmo = PredictorDeRitmo(),
     val intensidad: IntensidadDeCancion = IntensidadDeCancion(),
     val modo: ModoDeVista = ModoDeVista(),
+    val seguidor: Seguidor = Seguidor(),
+    val ola: Ola = Ola(),
+    val notas: JuegoDeNotas = JuegoDeNotas(),
+    val patron: PatronDeNotas = PatronDeNotas(),
+    val velocidadCancion: VelocidadDeLaCancion = VelocidadDeLaCancion(),
 ) {
     var fase = FaseDePartida.CALMA
         private set
@@ -35,6 +40,27 @@ class Partida(
         private set
     var tiempoMs = 0.0
         private set
+    var aciertoDeNotaAhora = Acierto.NADA
+        private set
+    var falloDeNotaAhora = false
+        private set
+    var grietas = 0
+        private set
+    var aspecto = 2.2f
+    var sostenido = false
+    var retrasoMs = 0.0
+    var carrilDelAciertoAhora = -1
+        private set
+    private var carrilPendiente = -1
+
+    val yDelJugador: Float
+        get() = jugadorY + (ola.y - jugadorY) * modo.mezclaOla
+
+    val velocidadDeLaOla: Float
+        get() = mundo.velocidad * aspecto
+
+    val anticipoDeNotasMs: Double
+        get() = ANTICIPO_DE_NOTAS_MS / velocidadCancion.factor.coerceIn(0.8f, 1.4f)
 
     val invulnerable: Boolean
         get() = tiempoMs < invulnerableHastaMs
@@ -50,6 +76,9 @@ class Partida(
     private var semilla = 0x1F2E3D4C
     private var siguienteId = 0
     private var siguienteOnda = 0
+    private var escenaAnterior = Escena.ORBE
+    private var olaActiva = false
+    private var acierroPendiente = Acierto.NADA
 
     private val ys = FloatArray(MAXIMO_DE_OBSTACULOS)
     private val radios = FloatArray(MAXIMO_DE_OBSTACULOS)
@@ -74,7 +103,7 @@ class Partida(
 
     fun segundosParaLlegar(i: Int) = ((llegadas[i] - tiempoMs) / 1000.0).toFloat()
 
-    fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + segundosParaLlegar(i) * MundoLateral.VELOCIDAD
+    fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + segundosParaLlegar(i) * mundo.velocidad
 
     fun solidoElObstaculo(i: Int) = segundosParaLlegar(i) * 1000f <= MS_SOLIDO
 
@@ -107,15 +136,46 @@ class Partida(
         predictor.reiniciar()
         intensidad.reiniciar()
         modo.volverDeLado()
+        seguidor.reiniciar(1.5f)
+        velocidadCancion.reiniciar()
+        ola.y = 0.5f
+        sostenido = false
+        notas.reiniciar()
+        patron.reiniciar()
+        grietas = 0
+        acierroPendiente = Acierto.NADA
+        escenaAnterior = modo.escena
+        olaActiva = false
+    }
+
+    fun tocarNota(carril: Int): Acierto {
+        if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
+        val resultado = notas.tocar(carril, tiempoMs)
+        if (resultado != Acierto.NADA) {
+            acierroPendiente = resultado
+            carrilPendiente = carril
+        }
+        return resultado
     }
 
     fun animarVista(segundos: Float) {
         modo.animar(segundos)
     }
 
-    fun avanzar(segundos: Float, activo: Boolean, subida: Float, golpe: Boolean, espectro: FloatArray) {
+    fun avanzar(
+        segundos: Float,
+        activo: Boolean,
+        subida: Float,
+        golpe: Boolean,
+        espectro: FloatArray,
+        edadDelAudioMs: Float = 0f,
+    ) {
         choqueAhora = false
         esquivaAhora = false
+        falloDeNotaAhora = false
+        aciertoDeNotaAhora = acierroPendiente
+        carrilDelAciertoAhora = if (acierroPendiente != Acierto.NADA) carrilPendiente else -1
+        acierroPendiente = Acierto.NADA
         if (fase == FaseDePartida.TERMINADA) {
             segundosDesdeElFinal += segundos
             return
@@ -124,11 +184,21 @@ class Partida(
 
         tiempoMs += segundos * 1000.0
         segundosJugados += segundos
-        predictor.agregar(subida, tiempoMs)
+        val tiempoDelAudio = max(0.0, tiempoMs - edadDelAudioMs.coerceIn(0f, 80f))
+        predictor.agregar(subida, tiempoDelAudio)
         intensidad.avanzar(segundos, tiempoMs, golpe, espectro, predictor.bpm)
+        mundo.intensidad = intensidad.valor
+        velocidadCancion.avanzar(segundos, predictor.bpm, intensidad.valor)
+        mundo.factorDeVelocidad = velocidadCancion.factor
+        mundo.aspecto = aspecto
+        patron.avanzar(segundos, tiempoDelAudio, espectro)
         modo.avanzar(segundos, mundo.elevacion)
+        seguirLaEscena()
 
-        jugadorY += (objetivoY - jugadorY) * (1f - exp(-segundos / SEGUNDOS_DE_SEGUIMIENTO))
+        if (!(modo.enOla && !modo.transitando)) {
+            olaActiva = false
+            jugadorY += (objetivoY - jugadorY) * (1f - exp(-segundos / SEGUNDOS_DE_SEGUIMIENTO))
+        }
 
         if (fase == FaseDePartida.CALMA) {
             segundosEnCalma += segundos
@@ -137,12 +207,125 @@ class Partida(
             return
         }
 
+        if (modo.enOla && !modo.transitando) {
+            avanzarLaOla(segundos)
+            return
+        }
+
         val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
         if (confiable) ajustarLlegadas()
-        if (!modo.transitando && !modo.pendiente) crearOnda(confiable, golpe)
+        val seguidorBloquea = seguidor.fase == FaseDelSeguidor.AVISO || seguidor.fase == FaseDelSeguidor.FIJO
+        if (!modo.transitando && !modo.pendiente && !seguidorBloquea) crearOnda(confiable, golpe)
         resolver()
-        if (modo.pendiente && sinObstaculosSinResolver()) modo.comenzarCambio()
+        if (fase == FaseDePartida.TERMINADA) return
+        avanzarElSeguidor(segundos)
+        if (fase == FaseDePartida.TERMINADA) return
+        avanzarLasNotas(segundos)
+        if (fase == FaseDePartida.TERMINADA) return
+        if (modo.pendiente && sinObstaculosSinResolver() && seguidor.fase == FaseDelSeguidor.AUSENTE) modo.comenzarCambio()
         limpiar()
+    }
+
+    private fun seguirLaEscena() {
+        val escena = modo.escena
+        if (escena == escenaAnterior) {
+            if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(jugadorY)
+            return
+        }
+        if (escena == Escena.OLA) {
+            ola.y = dentroDelPasillo(jugadorY)
+        } else if (escenaAnterior == Escena.OLA) {
+            jugadorY = ola.y
+            objetivoY = ola.y
+        }
+        if (escena != Escena.PRIMERA_PERSONA) notas.limpiar()
+        seguidor.deshacerse(intensidad.valor)
+        escenaAnterior = escena
+    }
+
+    private fun dentroDelPasillo(y: Float): Float {
+        if (mundo.perfil.cantidad < 2) return y
+        val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR) + MARGEN_AL_ENTRAR_EN_OLA
+        val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR) - MARGEN_AL_ENTRAR_EN_OLA
+        return if (techo > suelo) y.coerceIn(suelo, techo) else y
+    }
+
+    private fun avanzarLaOla(segundos: Float) {
+        if (!olaActiva) {
+            olaActiva = true
+            invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_ENTRAR_EN_OLA)
+        }
+        ola.avanzar(segundos, sostenido, velocidadDeLaOla)
+        val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
+        val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+        val choca = mundo.perfil.cantidad > 1 && (ola.y - Ola.RADIO < suelo || ola.y + Ola.RADIO > techo)
+        if (choca) {
+            if (!invulnerable) {
+                recibirDano()
+                if (fase == FaseDePartida.TERMINADA) return
+            }
+            ola.y = ((suelo + techo) / 2f).coerceIn(0f, 1f)
+        }
+        jugadorY = ola.y
+        objetivoY = ola.y
+        if (modo.pendiente) modo.comenzarCambio()
+        cantidadDeObstaculos = 0
+        notas.limpiar()
+    }
+
+    private fun avanzarElSeguidor(segundos: Float) {
+        val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla
+        seguidor.avanzar(
+            segundos, aspecto, MundoLateral.X_JUGADOR, jugadorY, intensidad.valor, intensidad.valor >= 0.55f, puede,
+            puedeFijar = !hayOndaCerca(MS_SIN_ONDAS_ANTES_DE_FIJAR),
+            factorDeVelocidad = velocidadCancion.factor,
+        )
+        if (modo.transitando && seguidor.fase != FaseDelSeguidor.AUSENTE) seguidor.deshacerse(intensidad.valor)
+        if (seguidor.golpeo(MundoLateral.X_JUGADOR, jugadorY, aspecto, R_JUGADOR)) {
+            seguidor.deshacerse(intensidad.valor)
+            if (!invulnerable && !modo.transitando) recibirDano()
+        }
+    }
+
+    private fun hayOndaCerca(ventanaMs: Double): Boolean {
+        for (i in 0 until cantidadDeObstaculos) {
+            if (!resueltos[i] && llegadas[i] - tiempoMs < ventanaMs) return true
+        }
+        return false
+    }
+
+    private fun avanzarLasNotas(segundos: Float) {
+        if (!(modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO)) return
+        patron.generar(predictor, tiempoMs - retrasoMs, anticipoDeNotasMs, intensidad.valor)
+        for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i], patron.tiemposPrevistos[i] + retrasoMs)
+        notas.avanzar(tiempoMs)
+        if (notas.falloAhora) {
+            falloDeNotaAhora = true
+            agrietar()
+        }
+    }
+
+    private fun agrietar() {
+        grietas++
+        if (grietas >= GRIETAS_POR_VERTICE) {
+            grietas = 0
+            if (!invulnerable) recibirDano()
+        }
+    }
+
+    private fun recibirDano() {
+        vertices--
+        choqueAhora = true
+        rachaActual = 0
+        invulnerableHastaMs = tiempoMs + if (predictor.periodoMs > 0.0) {
+            min(MS_DE_INVULNERABILIDAD, 3 * predictor.periodoMs)
+        } else {
+            MS_DE_INVULNERABILIDAD
+        }
+        if (vertices <= VERTICES_PARA_PERDER) {
+            fase = FaseDePartida.TERMINADA
+            segundosDesdeElFinal = 0f
+        }
     }
 
     private fun leadActualMs(): Double = LEAD_SUAVE_MS + (LEAD_DURO_MS - LEAD_SUAVE_MS) * intensidad.valor
@@ -153,7 +336,7 @@ class Partida(
         val periodo = predictor.periodoMs
         for (i in 0 until cantidadDeObstaculos) {
             if (resueltos[i] || llegadas[i] - tiempoMs <= periodo) continue
-            val ajustada = predictor.golpeMasCercano(llegadas[i])
+            val ajustada = predictor.golpeMasCercano(llegadas[i] - retrasoMs) + retrasoMs
             if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
             if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
             val vieja = llegadas[i]
@@ -177,11 +360,11 @@ class Partida(
         if (confiable) {
             val periodo = predictor.periodoMs
             if (ultimaLlegadaMs.isNaN()) {
-                llegada = predictor.proximoGolpe(tiempoMs + lead)
+                llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             } else {
-                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + tiemposEntreOndas() * periodo)
+                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + tiemposEntreOndas() * periodo - retrasoMs) + retrasoMs
                 if (llegada - tiempoMs > lead) return
-                if (llegada < tiempoMs + lead * 0.7) llegada = predictor.proximoGolpe(tiempoMs + lead)
+                if (llegada < tiempoMs + lead * 0.7) llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             }
             if (llegada.isNaN()) return
             if (!separadaDeLasDemas(llegada, max(MS_ENTRE_ONDAS, periodo), -1)) return
@@ -258,19 +441,8 @@ class Partida(
             }
             if (choca) {
                 if (!invulnerable) {
-                    vertices--
-                    choqueAhora = true
-                    rachaActual = 0
-                    invulnerableHastaMs = tiempoMs + if (predictor.periodoMs > 0.0) {
-                        min(MS_DE_INVULNERABILIDAD, 3 * predictor.periodoMs)
-                    } else {
-                        MS_DE_INVULNERABILIDAD
-                    }
-                    if (vertices <= VERTICES_PARA_PERDER) {
-                        fase = FaseDePartida.TERMINADA
-                        segundosDesdeElFinal = 0f
-                        return
-                    }
+                    recibirDano()
+                    if (fase == FaseDePartida.TERMINADA) return
                 }
             } else {
                 esquivadas++
@@ -325,6 +497,11 @@ class Partida(
         const val LEAD_SUAVE_MS = 1500.0
         const val LEAD_DURO_MS = 1000.0
         const val MS_ENTRE_ONDAS = 300.0
+        private const val MS_SIN_ONDAS_ANTES_DE_FIJAR = 2600.0
+        private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
+        private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
+        const val ANTICIPO_DE_NOTAS_MS = 1800.0
+        const val GRIETAS_POR_VERTICE = 3
         private const val MAXIMO_DE_OBSTACULOS = 24
         private const val SEGUNDOS_DE_SEGUIMIENTO = 0.05f
         private const val CALMA_MINIMA = 4f
