@@ -33,6 +33,7 @@ class CicloDelMundo(
     private var cuadros = 0
     private var reloj = 0f
     private var segundosTranquilos = 0f
+    private var capturaAnterior = -1L
 
     fun empezarPartida() {
         partida.reiniciar()
@@ -45,7 +46,11 @@ class CicloDelMundo(
         }
         val muestras = oido.leer()
         val fuerza = if (muestras == null) 0f else calcularFuerza(muestras)
-        golpeAhora = muestras != null && golpes.procesar(muestras, horaMs)
+        val capturaActual = oido.capturas
+        val capturaNueva = capturaActual == 0L || capturaActual != capturaAnterior
+        capturaAnterior = capturaActual
+        val edad = oido.edadDelAudioMs().toDouble()
+        golpeAhora = muestras != null && capturaNueva && golpes.procesar(muestras, horaMs - edad)
         if (golpeAhora) totalGolpes++
 
         segundosSinPreguntar += segundos
@@ -73,7 +78,10 @@ class CicloDelMundo(
             avanzarTranquilo(segundos)
         }
         if (jugando) {
-            partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora, golpes.espectro)
+            partida.avanzar(
+                segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
+                edad.toFloat(),
+            )
         } else {
             partida.animarVista(segundos)
         }

@@ -67,8 +67,7 @@ class PredictorDeRitmoTest {
         val golpes = alimentar(predictor, cancion, 12000.0, ruido)
         val periodo = 60000.0 / bpm
         val relacion = predictor.periodoMs / periodo
-        val octava = bpm > 150 && abs(relacion - 2.0) < 0.06
-        assertTrue("bpm=$bpm estimo ${predictor.bpm}", abs(relacion - 1.0) < 0.03 || octava)
+        assertTrue("bpm=$bpm estimo ${predictor.bpm}", abs(relacion - 1.0) < 0.03)
         assertTrue("confianza ${predictor.confianza}", predictor.confianza > 0.5f)
         val proximo = predictor.proximoGolpe(12000.0)
         var cerca = Double.MAX_VALUE
@@ -155,5 +154,13 @@ class PredictorDeRitmoTest {
         val g = predictor.golpeMasCercano(15030.0)
         assertEquals(0.0, ((g - predictor.faseMs) / predictor.periodoMs).let { it - it.roundToInt() }, 1e-6)
         assertTrue(abs(g - 15030.0) <= predictor.periodoMs / 2 + 1e-6)
+    }
+
+    @Test fun `una hora negativa no rompe nada`() {
+        val predictor = PredictorDeRitmo()
+        predictor.agregar(1f, -12.0)
+        predictor.agregar(1f, -0.5)
+        predictor.agregar(1f, 0.0)
+        assertEquals(0f, predictor.confianza, 0f)
     }
 }

@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
@@ -28,6 +30,20 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private var trabajo: Job? = null
     private var yaBusco = false
     private var ultimaOferta: Lanzamiento? = null
+    private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
+    private var rutaDeSalida = "cable"
+    private var latenciaBaseMs = LATENCIA_DEL_CABLE_MS
+    private val alCambiarLaSalida = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(agregados: Array<out AudioDeviceInfo>?) = detectarLaSalida()
+
+        override fun onAudioDevicesRemoved(quitados: Array<out AudioDeviceInfo>?) = detectarLaSalida()
+    }
+
+    @Volatile override var latenciaDeSalidaMs = LATENCIA_DEL_CABLE_MS
+        private set
+
+    @Volatile override var etiquetaDeSincronia = ""
+        private set
 
     @Volatile override var oidoDisponible = false
         private set
@@ -73,6 +89,8 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     }
 
     override fun onResume() {
+        detectarLaSalida()
+        getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(alCambiarLaSalida, null)
         oidoDisponible = tienePermiso && oido.abrir()
         if (tienePermiso) permisoDenegado = false
         super.onResume()
@@ -81,6 +99,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     override fun onPause() {
         super.onPause()
+        getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(alCambiarLaSalida)
         oido.cerrar()
         oidoDisponible = false
         cancelarTrabajo()
@@ -207,6 +226,33 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         }
     }
 
+    override fun ajustarSincronia(deltaMs: Int) {
+        val actual = preferencias.getInt(CLAVE_AJUSTE + rutaDeSalida, 0)
+        preferencias.edit().putInt(CLAVE_AJUSTE + rutaDeSalida, (actual + deltaMs).coerceIn(-AJUSTE_MAXIMO_MS, AJUSTE_MAXIMO_MS)).apply()
+        calcularLaLatencia()
+    }
+
+    private fun detectarLaSalida() {
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        var bluetooth = false
+        for (salida in audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            when (salida.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_BROADCAST -> bluetooth = true
+            }
+        }
+        rutaDeSalida = if (bluetooth) "bluetooth" else "cable"
+        latenciaBaseMs = if (bluetooth) LATENCIA_DEL_BLUETOOTH_MS else LATENCIA_DEL_CABLE_MS
+        calcularLaLatencia()
+    }
+
+    private fun calcularLaLatencia() {
+        val ajuste = preferencias.getInt(CLAVE_AJUSTE + rutaDeSalida, 0)
+        val total = (latenciaBaseMs + ajuste).coerceIn(0, LATENCIA_MAXIMA_MS)
+        latenciaDeSalidaMs = total
+        etiquetaDeSincronia = "Sincronía $total ms (${if (rutaDeSalida == "bluetooth") "Bluetooth" else "cable o altavoz"})"
+    }
+
     override fun alEmpezarAJugar() {
         runOnUiThread { cancelarTrabajo() }
     }
@@ -230,5 +276,10 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     private companion object {
         const val PEDIR_AUDIO = 7
+        const val LATENCIA_DEL_CABLE_MS = 30
+        const val LATENCIA_DEL_BLUETOOTH_MS = 180
+        const val LATENCIA_MAXIMA_MS = 600
+        const val AJUSTE_MAXIMO_MS = 300
+        const val CLAVE_AJUSTE = "ajuste_"
     }
 }

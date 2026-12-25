@@ -7,6 +7,8 @@ interface PuenteConLaApp {
     val versionActual: String
     val estadoDeActualizacion: EstadoDeActualizacion
     val avisoDeActualizacion: String
+    val latenciaDeSalidaMs: Int
+    val etiquetaDeSincronia: String
 
     fun pedirPermiso()
     fun abrirAjustes()
@@ -16,4 +18,5 @@ interface PuenteConLaApp {
     fun instalar()
     fun alEmpezarAJugar()
     fun controlDeMusica(boton: Int)
+    fun ajustarSincronia(deltaMs: Int)
 }

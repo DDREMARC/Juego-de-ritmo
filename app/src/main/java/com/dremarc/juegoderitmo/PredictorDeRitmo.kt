@@ -28,6 +28,7 @@ class PredictorDeRitmo {
     private var tieneEstimacion = false
     private var fallosSeguidos = 0
     private var ultimoCuadro = 0f
+    private var votosDelDoble = 0
 
     fun reiniciar() {
         senal.fill(0f)
@@ -37,6 +38,7 @@ class PredictorDeRitmo {
         tieneEstimacion = false
         fallosSeguidos = 0
         ultimoCuadro = 0f
+        votosDelDoble = 0
         periodoMs = 0.0
         faseMs = 0.0
         confianza = 0f
@@ -54,6 +56,7 @@ class PredictorDeRitmo {
     }
 
     fun agregar(subida: Float, tMs: Double) {
+        if (tMs < 0.0) return
         val bin = floor(tMs / MS_POR_BIN).toLong()
         if (binActual == Long.MIN_VALUE) {
             binActual = bin
@@ -129,6 +132,14 @@ class PredictorDeRitmo {
             }
         }
         if (mejorLag < 0) return
+        val mitad = mejorLag / 2
+        val fuerteALaMitad = mitad >= LAG_MINIMO && r[mitad] >= RAZON_DEL_DOBLE * r[mejorLag] &&
+            60000.0 / (mitad * MS_POR_BIN) <= BPM_MAXIMO_AL_DOBLAR
+        votosDelDoble = if (fuerteALaMitad) votosDelDoble + 1 else 0
+        if (fuerteALaMitad && (!tieneEstimacion || votosDelDoble >= VOTOS_PARA_DOBLAR)) {
+            mejorLag = mitad
+            votosDelDoble = 0
+        }
 
         val base = if (cuantos > 0) sumaR / cuantos else 0f
         val confianzaNueva = ((r[mejorLag] - base - 0.1f) * 2.5f).coerceIn(0f, 1f)
@@ -205,5 +216,8 @@ class PredictorDeRitmo {
         const val CORRECCION = 0.2
         const val FALLOS_PARA_REINICIAR = 3
         const val CONFIANZA_PARA_CORREGIR = 0.15f
+        const val RAZON_DEL_DOBLE = 0.7f
+        const val BPM_MAXIMO_AL_DOBLAR = 182.0
+        const val VOTOS_PARA_DOBLAR = 2
     }
 }

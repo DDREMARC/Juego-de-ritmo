@@ -74,6 +74,16 @@ class JuegoGdx(
     private lateinit var destello: Texture
     private lateinit var pixmapDelDestello: Pixmap
     private var textoDeNotas = ""
+    private var reloj = 0f
+    private var variante = 0
+    private var amplitud = 1f
+    private var apretado = 0f
+    private var gradoTexto = ""
+    private var gradoTiempo = 0f
+    private var gradoX = 0f
+    private var gradoColor = 0
+    private var sincroX = 0f
+    private var sincroY = 0f
     private var notasMostradas = -1
     private var rachaDeNotasMostrada = -1
     private var tocando = false
@@ -188,6 +198,12 @@ class JuegoGdx(
         menu.avanzar(segundos, partida.fase)
         ciclo.jugando = menu.jugando
         partida.aspecto = ancho / alto
+        partida.retrasoMs = puente.latenciaDeSalidaMs.toDouble()
+        reloj += segundos
+        variante = TrazoAMano.variante(reloj)
+        amplitud = 1f + 0.6f * ciclo.mundo.pulso
+        apretado = max(0f, apretado - segundos / 0.3f)
+        gradoTiempo = max(0f, gradoTiempo - segundos)
         construirBotones()
         atenderToques()
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
@@ -208,6 +224,11 @@ class JuegoGdx(
         dibujarBrillos()
         dibujarPanel()
         dibujarMusica()
+    }
+
+    private fun empezarFormas() {
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        formas.begin(ShapeRenderer.ShapeType.Filled)
     }
 
     private fun proyectar(xLado: Float, y: Float, e: Float) {
@@ -248,6 +269,8 @@ class JuegoGdx(
             partida.fase != FaseDePartida.TERMINADA
         ruta.configurarPanel(ancho, alto, margenDerecho, margenSuperior, Gdx.graphics.density)
         val modo = partida.modo
+        if (!enJuego) dedoDeArrastre = -1
+        if (modo.enOla || !enJuego || dedoDeArrastre < 0) objetivoDelDedo = partida.jugadorY
         val conNotas = enJuego && modo.enPrimeraPersona && !modo.transitando && modo.mezcla > 0.6f &&
             partida.fase == FaseDePartida.JUGANDO
         for (dedo in 0 until MAXIMO_DE_DEDOS) {
@@ -311,6 +334,8 @@ class JuegoGdx(
                 B_DESCARGAR -> puente.descargar()
                 B_INSTALAR -> puente.instalar()
                 B_MENU -> volverAlMenu()
+                B_SINCRO_MENOS -> puente.ajustarSincronia(-10)
+                B_SINCRO_MAS -> puente.ajustarSincronia(10)
             }
             return
         }
@@ -376,6 +401,25 @@ class JuegoGdx(
                     botonX[deBuscar] = centro - total / 2f + botonRx[deBuscar]
                     botonX[extra] = botonX[deBuscar] + botonRx[deBuscar] + hueco + botonRx[extra]
                 }
+                val etiqueta = puente.etiquetaDeSincronia
+                if (etiqueta.isNotEmpty()) {
+                    val d = Gdx.graphics.density
+                    val ySincro = alto * 0.11f + subida
+                    agregarBoton(B_SINCRO_MENOS, "-", margenIzquierdo + 24f * d, ySincro, false)
+                    val menos = cantidadDeBotones - 1
+                    botonX[menos] = margenIzquierdo + 24f * d + botonRx[menos]
+                    var anchoDeLaEtiqueta = anchoPorTexto[etiqueta]
+                    if (anchoDeLaEtiqueta == null) {
+                        medida.setText(fuentePequena, etiqueta)
+                        anchoDeLaEtiqueta = medida.width
+                        anchoPorTexto[etiqueta] = anchoDeLaEtiqueta
+                    }
+                    sincroX = botonX[menos] + botonRx[menos] + 14f * d
+                    sincroY = ySincro
+                    agregarBoton(B_SINCRO_MAS, "+", 0f, ySincro, false)
+                    val mas = cantidadDeBotones - 1
+                    botonX[mas] = sincroX + anchoDeLaEtiqueta + 14f * d + botonRx[mas]
+                }
             }
             Pantalla.FIN -> {
                 agregarBoton(B_OTRA_VEZ, "Otra vez", centro - ancho * 0.14f, alto * 0.26f + subida, true)
@@ -397,6 +441,18 @@ class JuegoGdx(
             particulas.emitir(24, jx, jy, 320f * d)
         }
         if (partida.esquivaAhora) particulas.emitir(8, jx, jy, 200f * d)
+        if (partida.choqueAhora || partida.esquivaAhora) apretado = 1f
+        if (partida.aciertoDeNotaAhora != Acierto.NADA) {
+            gradoTexto = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) TEXTO_PERFECTO else TEXTO_BIEN
+            gradoColor = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) 0 else 1
+            gradoX = RutaDeToques.centroDeCarril(partida.carrilDelAciertoAhora.coerceAtLeast(0), ancho)
+            gradoTiempo = GRADO_SEGUNDOS
+        } else if (partida.falloDeNotaAhora) {
+            gradoTexto = TEXTO_FALLO
+            gradoColor = 2
+            gradoX = ancho * (RutaDeToques.NOTAS_DESDE + RutaDeToques.NOTAS_HASTA) / 2f
+            gradoTiempo = GRADO_SEGUNDOS
+        }
     }
 
     private fun actualizarTextos() {
@@ -439,7 +495,7 @@ class JuegoGdx(
         val d = Gdx.graphics.density
         val e = partida.modo.mezcla
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
 
         val fase = mundo.desplazamiento % SEPARACION_DE_REJILLA
         var k = 0
@@ -553,7 +609,7 @@ class JuegoGdx(
         val d = Gdx.graphics.density
         val e = partida.modo.mezcla
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         for (i in partida.cantidadDeObstaculos - 1 downTo 0) {
             val xn = partida.xDelObstaculo(i)
             if (xn > 1.15f) continue
@@ -567,30 +623,33 @@ class JuegoGdx(
             if (!partida.solidoElObstaculo(i)) {
                 val p = partida.progresoDelAviso(i)
                 val escala = 0.35f + 0.65f * p
-                aro(cx, cy, rx * escala, ry * escala, ROJO_R, ROJO_G, ROJO_B, (0.25f + 0.6f * p) * desvanecer, 2f * d * pesc)
-                aro(cx, cy, rx, ry, ROJO_R, ROJO_G, ROJO_B, 0.18f * desvanecer, 1.2f * d * pesc)
+                aro(cx, cy, rx * escala, ry * escala, ROJO_R, ROJO_G, ROJO_B, (0.25f + 0.6f * p) * desvanecer, 2f * d * pesc, partida.idDelObstaculo(i))
+                aro(cx, cy, rx, ry, ROJO_R, ROJO_G, ROJO_B, 0.18f * desvanecer, 1.2f * d * pesc, partida.idDelObstaculo(i) + 50)
             } else {
-                aro(cx, cy, rx * 1.25f, ry * 1.25f, ROJO_R, ROJO_G, ROJO_B, 0.2f * desvanecer, 8f * d * pesc)
+                aro(cx, cy, rx * 1.25f, ry * 1.25f, ROJO_R, ROJO_G, ROJO_B, 0.2f * desvanecer, 8f * d * pesc, partida.idDelObstaculo(i))
                 formas.setColor(ROJO_R, ROJO_G, ROJO_B, 0.9f * desvanecer)
                 formas.triangle(cx, cy + ry, cx - rx, cy, cx + rx, cy)
                 formas.triangle(cx, cy - ry, cx - rx, cy, cx + rx, cy)
                 formas.setColor(1f, 0.85f, 0.75f, 0.9f * desvanecer)
                 formas.triangle(cx, cy + ry * 0.45f, cx - rx * 0.45f, cy, cx + rx * 0.45f, cy)
                 formas.triangle(cx, cy - ry * 0.45f, cx - rx * 0.45f, cy, cx + rx * 0.45f, cy)
-                aro(cx, cy, rx, ry, 1f, 0.7f, 0.6f, 0.9f * desvanecer, 1.6f * d * pesc)
+                aro(cx, cy, rx, ry, 1f, 0.7f, 0.6f, 0.9f * desvanecer, 1.6f * d * pesc, partida.idDelObstaculo(i) + 90)
             }
         }
         formas.end()
     }
 
-    private fun aro(cx: Float, cy: Float, rx: Float, ry: Float, r: Float, g: Float, b: Float, a: Float, grosor: Float) {
+    private fun aro(cx: Float, cy: Float, rx: Float, ry: Float, r: Float, g: Float, b: Float, a: Float, grosor: Float, semilla: Int = 0) {
         formas.setColor(r, g, b, a)
-        for (k in 0 until PUNTOS_DEL_CIRCULO) {
-            formas.rectLine(
-                cx + cosenosDelCirculo[k] * rx, cy + senosDelCirculo[k] * ry,
-                cx + cosenosDelCirculo[k + 1] * rx, cy + senosDelCirculo[k + 1] * ry,
-                max(0.8f, grosor),
-            )
+        var ax = 0f
+        var ay = 0f
+        for (k in 0..PUNTOS_DEL_CIRCULO) {
+            val f = TrazoAMano.radio(k * 6.2831855f / PUNTOS_DEL_CIRCULO, semilla, variante, amplitud)
+            val x = cx + cosenosDelCirculo[k] * rx * f
+            val y = cy + senosDelCirculo[k] * ry * f
+            if (k > 0) formas.rectLine(ax, ay, x, y, max(0.8f, grosor))
+            ax = x
+            ay = y
         }
     }
 
@@ -683,17 +742,20 @@ class JuegoGdx(
         val mundo = ciclo.mundo
         val n = partida.vertices
         val tamano = alto * TAMANO_DEL_JUGADOR
-        val ancha = 1f + (R_JUGADOR_X_FP * ancho / (alto * TAMANO_DEL_JUGADOR * 0.8f) - 1f) * e
+        val aplastado = apretado * apretado
+        val ancha = (1f + (R_JUGADOR_X_FP * ancho / (alto * TAMANO_DEL_JUGADOR * 0.8f) - 1f) * e) * (1f + 0.22f * aplastado)
+        val alta = 1f - 0.18f * aplastado
+        val temblor = tamano * 0.035f * amplitud
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         for (i in 0 until n) {
             val j = (i + 1) % n
             val ri = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
             val rj = mundo.radio(j * mundo.puntosDelPoligono / n) * tamano
-            val xi = cx + cosenos[n][i] * ri * ancha
-            val yi = cy + senos[n][i] * ri
-            val xj = cx + cosenos[n][j] * rj * ancha
-            val yj = cy + senos[n][j] * rj
+            val xi = cx + cosenos[n][i] * ri * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, variante) * temblor
+            val yi = cy + senos[n][i] * ri * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, variante) * temblor
+            val xj = cx + cosenos[n][j] * rj * ancha + TrazoAMano.ondulacion(j * 0.9f, 31, variante) * temblor
+            val yj = cy + senos[n][j] * rj * alta + TrazoAMano.ondulacion(j * 0.9f + 7f, 32, variante) * temblor
             formas.setColor(VERDE_R, VERDE_G, VERDE_B, (0.25f + 0.2f * mundo.pulso) * a)
             formas.rectLine(xi, yi, xj, yj, 10f * d)
             formas.setColor(1f, 1f, 1f, a)
@@ -724,8 +786,8 @@ class JuegoGdx(
         lote.begin()
         for (i in 0 until n) {
             val r = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
-            val x = cx + cosenos[n][i] * r * ancha
-            val y = cy + senos[n][i] * r
+            val x = cx + cosenos[n][i] * r * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, variante) * temblor
+            val y = cy + senos[n][i] * r * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, variante) * temblor
             val halo = 28f * d
             lote.setColor(VERDE_R, VERDE_G, VERDE_B, 0.45f * a)
             lote.draw(brillo, x - halo / 2f, y - halo / 2f, halo, halo)
@@ -749,13 +811,13 @@ class JuegoGdx(
         val nucleo = radio * 0.36f
         val anillo = radio * (0.66f + 0.05f * mundo.pulso)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         var ax = 0f
         var ay = 0f
         for (i in 0..n) {
             val k = i % n
             val angulo = (2.0 * PI * k / n - PI / 2).toFloat()
-            val r = anillo * (1f + 0.38f * onda.amplitud(k))
+            val r = anillo * (1f + 0.38f * onda.amplitud(k) + 0.025f * amplitud * TrazoAMano.ondulacion(k * 0.25f, 120, variante))
             val x = cx + cos(angulo) * r
             val y = cy + sin(angulo) * r
             if (i > 0) {
@@ -780,14 +842,14 @@ class JuegoGdx(
     private fun dibujarTriangulo(cx: Float, cy: Float, a: Float, d: Float) {
         val tam = alto * 0.04f
         val subiendo = partida.ola.subiendo
-        val angulo = atan2((if (subiendo) 1f else -1f) * partida.velocidadDeLaOla * alto, MundoLateral.VELOCIDAD * ancho)
+        val angulo = atan2((if (subiendo) 1f else -1f) * partida.velocidadDeLaOla * alto, ciclo.mundo.velocidad * ancho)
         val ca = cos(angulo)
         val sa = sin(angulo)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         var ax = cx
         var ay = cy
-        val paso = PASO_DEL_RASTRO * MundoLateral.VELOCIDAD * ancho
+        val paso = PASO_DEL_RASTRO * ciclo.mundo.velocidad * ancho
         for (i in 0 until rastroListo) {
             val x = cx - (i + relojDelRastro / PASO_DEL_RASTRO) * paso
             val y = rastro[i] * alto
@@ -832,7 +894,7 @@ class JuegoGdx(
         val ry = Seguidor.RADIO * alto * pesc
         val reloj = (partida.tiempoMs / 1000.0).toFloat()
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
             val largo = 0.7f
             val destinoX = s.x + cos(s.angulo) * largo / partida.aspecto
@@ -879,7 +941,7 @@ class JuegoGdx(
         val arriba = alto * RutaDeToques.NOTAS_ARRIBA
         val linea = alto * (RutaDeToques.NOTAS_ABAJO + 0.09f)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         formas.setColor(FONDO, FONDO, FONDO, 0.55f * a)
         formas.rect(ancho0, alto * RutaDeToques.NOTAS_ABAJO, ancho1 - ancho0, arriba - alto * RutaDeToques.NOTAS_ABAJO)
         for (c in 0..RutaDeToques.CARRILES) {
@@ -889,7 +951,7 @@ class JuegoGdx(
         for (i in 0 until notas.cantidad) {
             val c = notas.carril(i)
             val tau = (notas.tiempo(i) - partida.tiempoMs).toFloat()
-            val progreso = tau / Partida.ANTICIPO_DE_NOTAS_MS.toFloat()
+            val progreso = tau / partida.anticipoDeNotasMs.toFloat()
             if (progreso > 1.02f || progreso < -0.35f) continue
             val x = ancho0 + carril * (c + 0.5f)
             val y = linea + progreso.coerceAtLeast(-0.1f) * (arriba - linea)
@@ -943,7 +1005,7 @@ class JuegoGdx(
         val a = (if (enJuego) 0.55f else 0.9f) * (if (menu.pantalla == Pantalla.SALIENDO) 0.55f + 0.45f * menu.visibilidad else 1f)
         val radio = ruta.botonR
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         for (i in 0 until 3) {
             val cx = ruta.xDelBoton(i)
             val cy = ruta.yDelBoton()
@@ -988,7 +1050,7 @@ class JuegoGdx(
         val enFin = menu.pantalla == Pantalla.FIN
 
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
-        formas.begin(ShapeRenderer.ShapeType.Filled)
+        empezarFormas()
         if (enPanel && v > 0f) {
             formas.setColor(FONDO, FONDO, FONDO, (if (enFin) 0.6f else 0.38f) * v)
             formas.rect(0f, 0f, ancho, alto)
@@ -998,8 +1060,8 @@ class JuegoGdx(
             for (i in 0 until cantidadDeBotones) {
                 val principal = botonId[i] == B_JUGAR || botonId[i] == B_OTRA_VEZ || botonId[i] == B_PERMISO || botonId[i] == B_AJUSTES || botonId[i] == B_REINTENTAR
                 val a = (if (botonOcupado[i]) 0.45f else 1f) * v
-                if (principal) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, VERDE_R, VERDE_G, VERDE_B, a, d)
-                else elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, TINTA_R, TINTA_G, TINTA_B, a, d)
+                if (principal) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, VERDE_R, VERDE_G, VERDE_B, a, d, v)
+                else elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, TINTA_R, TINTA_G, TINTA_B, a, d, v)
             }
         }
         if (hud > 0f) {
@@ -1017,6 +1079,10 @@ class JuegoGdx(
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
             val aviso = puente.avisoDeActualizacion
             val sugerencia = if (puente.oidoDisponible && ciclo.estado != Estado.OYENDO) mensaje(ciclo.estado) else ""
+            if (puente.etiquetaDeSincronia.isNotEmpty()) {
+                fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.85f * v)
+                fuentePequena.draw(lote, puente.etiquetaDeSincronia, sincroX, sincroY + fuentePequena.capHeight / 2f, ancho, Align.left, false)
+            }
             val yDelTexto = alto * 0.20f
             fuenteCuerpo.draw(lote, textoDeEstado, 0f, yDelTexto + subida, ancho, Align.center, false)
             if (aviso.isNotEmpty()) fuentePequena.draw(lote, aviso, 0f, yDelTexto - alto * 0.07f + subida, ancho, Align.center, false)
@@ -1055,19 +1121,30 @@ class JuegoGdx(
             if (!partida.modo.enOla) fuentePequena.draw(lote, textoDeRacha, margenIzquierdo + 24f * d, alto - margenSuperior - 12f * d, ancho, Align.left, false)
             if (partida.modo.enPrimeraPersona) fuentePequena.draw(lote, textoDeNotas, margenIzquierdo + 24f * d, alto - margenSuperior - 38f * d, ancho, Align.left, false)
         }
+        if (gradoTiempo > 0f) {
+            val t = 1f - gradoTiempo / GRADO_SEGUNDOS
+            when (gradoColor) {
+                0 -> fuenteCuerpo.setColor(1f, 0.85f, 0.35f, min(1f, gradoTiempo / 0.3f))
+                1 -> fuenteCuerpo.setColor(CIAN_R, CIAN_G, CIAN_B, min(1f, gradoTiempo / 0.3f))
+                else -> fuenteCuerpo.setColor(ROJO_R, ROJO_G, ROJO_B, min(1f, gradoTiempo / 0.3f))
+            }
+            val ancho0 = 220f * d
+            fuenteCuerpo.draw(lote, gradoTexto, gradoX - ancho0 / 2f, alto * (RutaDeToques.NOTAS_ABAJO + 0.16f) + t * alto * 0.14f, ancho0, Align.center, false)
+        }
         fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.6f)
         fuentePequena.draw(lote, ciclo.datos, 0f, 30f * d, ancho, Align.center, false)
         lote.end()
     }
 
-    private fun elipseAMano(cx: Float, cy: Float, rx: Float, ry: Float, semilla: Int, r: Float, g: Float, b: Float, a: Float, d: Float) {
+    private fun elipseAMano(cx: Float, cy: Float, rx: Float, ry: Float, semilla: Int, r: Float, g: Float, b: Float, a: Float, d: Float, progreso: Float = 1f) {
         val barrido = 2f * PI.toFloat() + TrazoAMano.SOLAPE_EN_RADIANES
         var ax = 0f
         var ay = 0f
-        for (k in 0..TrazoAMano.PUNTOS) {
+        val hasta = (progreso.coerceIn(0f, 1f) * TrazoAMano.PUNTOS).toInt()
+        for (k in 0..hasta) {
             val t = k.toFloat() / TrazoAMano.PUNTOS
             val angulo = INICIO_DEL_TRAZO + t * barrido
-            val f = TrazoAMano.radio(angulo, semilla) * TrazoAMano.cierre(t)
+            val f = TrazoAMano.radio(angulo, semilla, variante, amplitud) * TrazoAMano.cierre(t)
             val x = cx + cos(angulo) * rx * f
             val y = cy + sin(angulo) * ry * f
             if (k > 0) {
@@ -1084,11 +1161,11 @@ class JuegoGdx(
     private fun lineaOndulada(x1: Float, x2: Float, y: Float, semilla: Int, r: Float, g: Float, b: Float, a: Float, d: Float) {
         val paso = 20f * d
         var x = x1
-        var ay = y + TrazoAMano.ondulacion(x / ancho * 3f, semilla) * 3f * d
+        var ay = y + TrazoAMano.ondulacion(x / ancho * 3f, semilla, variante) * 3f * d * amplitud
         formas.setColor(r, g, b, a)
         while (x < x2) {
             val siguiente = min(x2, x + paso)
-            val by = y + TrazoAMano.ondulacion(siguiente / ancho * 3f, semilla) * 3f * d
+            val by = y + TrazoAMano.ondulacion(siguiente / ancho * 3f, semilla, variante) * 3f * d * amplitud
             formas.rectLine(x, ay, siguiente, by, 2.2f * d)
             x = siguiente
             ay = by
@@ -1123,6 +1200,12 @@ class JuegoGdx(
 
     private companion object {
         const val MAXIMO_DE_DEDOS = 6
+        const val B_SINCRO_MENOS = 10
+        const val B_SINCRO_MAS = 11
+        const val TEXTO_PERFECTO = "¡Perfecto!"
+        const val TEXTO_BIEN = "¡Bien!"
+        const val TEXTO_FALLO = "¡Fallo!"
+        const val GRADO_SEGUNDOS = 0.8f
         const val PUNTOS_DEL_RASTRO = 28
         const val PASO_DEL_RASTRO = 0.03f
         const val RADIO_DEL_NUCLEO = 0.042f

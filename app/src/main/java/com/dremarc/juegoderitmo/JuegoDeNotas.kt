@@ -65,7 +65,10 @@ class JuegoDeNotas {
                 mejor = i
             }
         }
-        if (mejor < 0) return Acierto.NADA
+        if (mejor < 0) {
+            racha = 0
+            return Acierto.NADA
+        }
         estados[mejor] = ACERTADA
         aciertos++
         racha++
@@ -111,8 +114,8 @@ class JuegoDeNotas {
         const val PENDIENTE = 0
         const val ACERTADA = 1
         const val FALLADA = 2
-        const val VENTANA_PERFECTO_MS = 55.0
-        const val VENTANA_BIEN_MS = 130.0
+        const val VENTANA_PERFECTO_MS = 60.0
+        const val VENTANA_BIEN_MS = 150.0
         private const val CAPACIDAD = 24
         private const val MS_DE_GRACIA = 20.0
         private const val MS_EN_PANTALLA_DESPUES = 500.0

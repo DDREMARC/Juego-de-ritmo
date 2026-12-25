@@ -140,7 +140,7 @@ class PatronDeNotas {
             val lista = tiempos[c]
             for (i in 0 until cuentas[c]) if (ahoraMs - lista[i] <= 2 * compas) recientes++
         }
-        return recientes >= 6 && cantidadPrevista > 0
+        return recientes >= 6
     }
 
     private fun agregarPrevista(carril: Int, t: Double) {

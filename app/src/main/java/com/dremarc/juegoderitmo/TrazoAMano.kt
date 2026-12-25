@@ -6,6 +6,12 @@ object TrazoAMano {
     const val SOLAPE_EN_RADIANES = 0.5f
     const val PUNTOS = 44
 
+    fun variante(segundos: Float, cuadrosPorSegundo: Float = 7f, cuantas: Int = 3): Int =
+        ((segundos * cuadrosPorSegundo).toInt() % cuantas + cuantas) % cuantas
+
+    fun radio(angulo: Float, semilla: Int, variante: Int, amplitud: Float): Float =
+        1f + (radio(angulo, semilla * 7 + variante * 131 + 5) - 1f) * amplitud
+
     fun radio(angulo: Float, semilla: Int): Float {
         val a = fase(semilla, 1)
         val b = fase(semilla, 2)
@@ -14,6 +20,8 @@ object TrazoAMano {
     }
 
     fun cierre(progreso: Float): Float = 1f - 0.16f * progreso
+
+    fun ondulacion(x: Float, semilla: Int, variante: Int): Float = ondulacion(x, semilla * 7 + variante * 131 + 5)
 
     fun ondulacion(x: Float, semilla: Int): Float {
         val a = fase(semilla, 4)

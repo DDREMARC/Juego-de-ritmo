@@ -50,6 +50,7 @@ class Seguidor {
         desdeAtras: Boolean,
         puedeAparecer: Boolean,
         puedeFijar: Boolean = true,
+        factorDeVelocidad: Float = 1f,
     ) {
         if (segundos <= 0f) return
         if (fase == FaseDelSeguidor.AUSENTE) {
@@ -60,7 +61,7 @@ class Seguidor {
         }
         segundosEnLaFase += segundos
         val dureza = intensidad.coerceIn(0f, 1f)
-        val rapidez = RAPIDEZ_SUAVE + (RAPIDEZ_DURA - RAPIDEZ_SUAVE) * dureza
+        val rapidez = (RAPIDEZ_SUAVE + (RAPIDEZ_DURA - RAPIDEZ_SUAVE) * dureza) * factorDeVelocidad.coerceIn(0.5f, 1.5f)
         val xh = x * aspecto
         val dx = jugadorX * aspecto - xh
         val dy = jugadorY - y

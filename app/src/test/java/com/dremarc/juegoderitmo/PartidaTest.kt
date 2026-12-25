@@ -676,7 +676,7 @@ class PartidaTest {
         assertEquals(2 to 2, vistas[1])
         assertEquals(3 to 0, vistas[2])
         assertEquals(0, b.partida.notas.racha)
-        assertTrue(b.partida.vertices <= inicio - 1 || b.partida.invulnerable)
+        assertEquals(inicio - 1, b.partida.vertices.coerceAtMost(inicio))
     }
 
     @Test fun `una nota acertada no agrieta`() {
@@ -691,7 +691,8 @@ class PartidaTest {
             }
         }
         assertTrue(b.partida.notas.aciertos >= 8)
-        assertTrue(b.partida.grietas <= 1)
+        assertEquals(b.partida.notas.fallos % Partida.GRIETAS_POR_VERTICE, b.partida.grietas)
+        assertTrue(b.partida.notas.fallos <= 2)
     }
 
     @Test fun `al salir de primera persona las notas desaparecen`() {

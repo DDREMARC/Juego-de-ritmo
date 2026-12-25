@@ -16,6 +16,7 @@ class Partida(
     val ola: Ola = Ola(),
     val notas: JuegoDeNotas = JuegoDeNotas(),
     val patron: PatronDeNotas = PatronDeNotas(),
+    val velocidadCancion: VelocidadDeLaCancion = VelocidadDeLaCancion(),
 ) {
     var fase = FaseDePartida.CALMA
         private set
@@ -47,12 +48,19 @@ class Partida(
         private set
     var aspecto = 2.2f
     var sostenido = false
+    var retrasoMs = 0.0
+    var carrilDelAciertoAhora = -1
+        private set
+    private var carrilPendiente = -1
 
     val yDelJugador: Float
         get() = jugadorY + (ola.y - jugadorY) * modo.mezclaOla
 
     val velocidadDeLaOla: Float
-        get() = MundoLateral.VELOCIDAD * aspecto
+        get() = mundo.velocidad * aspecto
+
+    val anticipoDeNotasMs: Double
+        get() = ANTICIPO_DE_NOTAS_MS / velocidadCancion.factor.coerceIn(0.8f, 1.4f)
 
     val invulnerable: Boolean
         get() = tiempoMs < invulnerableHastaMs
@@ -95,7 +103,7 @@ class Partida(
 
     fun segundosParaLlegar(i: Int) = ((llegadas[i] - tiempoMs) / 1000.0).toFloat()
 
-    fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + segundosParaLlegar(i) * MundoLateral.VELOCIDAD
+    fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + segundosParaLlegar(i) * mundo.velocidad
 
     fun solidoElObstaculo(i: Int) = segundosParaLlegar(i) * 1000f <= MS_SOLIDO
 
@@ -129,6 +137,7 @@ class Partida(
         intensidad.reiniciar()
         modo.volverDeLado()
         seguidor.reiniciar(1.5f)
+        velocidadCancion.reiniciar()
         ola.y = 0.5f
         sostenido = false
         notas.reiniciar()
@@ -142,7 +151,10 @@ class Partida(
     fun tocarNota(carril: Int): Acierto {
         if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
         val resultado = notas.tocar(carril, tiempoMs)
-        if (resultado != Acierto.NADA) acierroPendiente = resultado
+        if (resultado != Acierto.NADA) {
+            acierroPendiente = resultado
+            carrilPendiente = carril
+        }
         return resultado
     }
 
@@ -150,11 +162,19 @@ class Partida(
         modo.animar(segundos)
     }
 
-    fun avanzar(segundos: Float, activo: Boolean, subida: Float, golpe: Boolean, espectro: FloatArray) {
+    fun avanzar(
+        segundos: Float,
+        activo: Boolean,
+        subida: Float,
+        golpe: Boolean,
+        espectro: FloatArray,
+        edadDelAudioMs: Float = 0f,
+    ) {
         choqueAhora = false
         esquivaAhora = false
         falloDeNotaAhora = false
         aciertoDeNotaAhora = acierroPendiente
+        carrilDelAciertoAhora = if (acierroPendiente != Acierto.NADA) carrilPendiente else -1
         acierroPendiente = Acierto.NADA
         if (fase == FaseDePartida.TERMINADA) {
             segundosDesdeElFinal += segundos
@@ -164,11 +184,14 @@ class Partida(
 
         tiempoMs += segundos * 1000.0
         segundosJugados += segundos
-        predictor.agregar(subida, tiempoMs)
+        val tiempoDelAudio = max(0.0, tiempoMs - edadDelAudioMs.coerceIn(0f, 80f))
+        predictor.agregar(subida, tiempoDelAudio)
         intensidad.avanzar(segundos, tiempoMs, golpe, espectro, predictor.bpm)
         mundo.intensidad = intensidad.valor
+        velocidadCancion.avanzar(segundos, predictor.bpm, intensidad.valor)
+        mundo.factorDeVelocidad = velocidadCancion.factor
         mundo.aspecto = aspecto
-        patron.avanzar(segundos, tiempoMs, espectro)
+        patron.avanzar(segundos, tiempoDelAudio, espectro)
         modo.avanzar(segundos, mundo.elevacion)
         seguirLaEscena()
 
@@ -198,6 +221,7 @@ class Partida(
         avanzarElSeguidor(segundos)
         if (fase == FaseDePartida.TERMINADA) return
         avanzarLasNotas(segundos)
+        if (fase == FaseDePartida.TERMINADA) return
         if (modo.pendiente && sinObstaculosSinResolver() && seguidor.fase == FaseDelSeguidor.AUSENTE) modo.comenzarCambio()
         limpiar()
     }
@@ -254,6 +278,7 @@ class Partida(
         seguidor.avanzar(
             segundos, aspecto, MundoLateral.X_JUGADOR, jugadorY, intensidad.valor, intensidad.valor >= 0.55f, puede,
             puedeFijar = !hayOndaCerca(MS_SIN_ONDAS_ANTES_DE_FIJAR),
+            factorDeVelocidad = velocidadCancion.factor,
         )
         if (modo.transitando && seguidor.fase != FaseDelSeguidor.AUSENTE) seguidor.deshacerse(intensidad.valor)
         if (seguidor.golpeo(MundoLateral.X_JUGADOR, jugadorY, aspecto, R_JUGADOR)) {
@@ -271,8 +296,8 @@ class Partida(
 
     private fun avanzarLasNotas(segundos: Float) {
         if (!(modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO)) return
-        patron.generar(predictor, tiempoMs, ANTICIPO_DE_NOTAS_MS, intensidad.valor)
-        for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i], patron.tiemposPrevistos[i])
+        patron.generar(predictor, tiempoMs - retrasoMs, anticipoDeNotasMs, intensidad.valor)
+        for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i], patron.tiemposPrevistos[i] + retrasoMs)
         notas.avanzar(tiempoMs)
         if (notas.falloAhora) {
             falloDeNotaAhora = true
@@ -311,7 +336,7 @@ class Partida(
         val periodo = predictor.periodoMs
         for (i in 0 until cantidadDeObstaculos) {
             if (resueltos[i] || llegadas[i] - tiempoMs <= periodo) continue
-            val ajustada = predictor.golpeMasCercano(llegadas[i])
+            val ajustada = predictor.golpeMasCercano(llegadas[i] - retrasoMs) + retrasoMs
             if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
             if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
             val vieja = llegadas[i]
@@ -335,11 +360,11 @@ class Partida(
         if (confiable) {
             val periodo = predictor.periodoMs
             if (ultimaLlegadaMs.isNaN()) {
-                llegada = predictor.proximoGolpe(tiempoMs + lead)
+                llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             } else {
-                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + tiemposEntreOndas() * periodo)
+                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + tiemposEntreOndas() * periodo - retrasoMs) + retrasoMs
                 if (llegada - tiempoMs > lead) return
-                if (llegada < tiempoMs + lead * 0.7) llegada = predictor.proximoGolpe(tiempoMs + lead)
+                if (llegada < tiempoMs + lead * 0.7) llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             }
             if (llegada.isNaN()) return
             if (!separadaDeLasDemas(llegada, max(MS_ENTRE_ONDAS, periodo), -1)) return
