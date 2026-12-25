@@ -127,4 +127,47 @@ class ModoDeVistaTest {
         repeat(60 * 3) { m.avanzar(CUADRO, 0.5f) }
         assertFalse(m.transitando)
     }
+
+    @Test fun `volverDeLado desde primera persona anima de regreso y deja la vista de lado`() {
+        val m = ModoDeVista()
+        m.forzarCambio()
+        while (m.transitando) m.avanzar(CUADRO, 0.5f)
+        assertEquals(1f, m.mezcla, 0f)
+        m.volverDeLado()
+        assertTrue(m.transitando)
+        val valores = ArrayList<Float>()
+        while (m.transitando) {
+            m.animar(CUADRO)
+            valores.add(m.mezcla)
+        }
+        for (i in 1 until valores.size) assertTrue(valores[i] <= valores[i - 1])
+        assertEquals(0f, m.mezcla, 0f)
+        assertFalse(m.enPrimeraPersona)
+    }
+
+    @Test fun `volverDeLado a mitad de ir a primera persona espera a llegar y regresa`() {
+        val m = ModoDeVista()
+        m.forzarCambio()
+        repeat(30) { m.animar(CUADRO) }
+        m.volverDeLado()
+        var cuadros = 0
+        while ((m.transitando || m.enPrimeraPersona) && cuadros < 60 * 10) {
+            m.animar(CUADRO)
+            cuadros++
+        }
+        assertFalse(m.enPrimeraPersona)
+        assertEquals(0f, m.mezcla, 0f)
+    }
+
+    @Test fun `volverDeLado cancela un cambio pendiente y animar no dispara cambios por energia`() {
+        val m = ModoDeVista()
+        repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
+        while (!m.pendiente) m.avanzar(CUADRO, 1f)
+        m.volverDeLado()
+        assertFalse(m.pendiente)
+        val n = ModoDeVista()
+        repeat(60 * 100) { n.animar(CUADRO) }
+        assertFalse(n.pendiente)
+        assertFalse(n.transitando)
+    }
 }

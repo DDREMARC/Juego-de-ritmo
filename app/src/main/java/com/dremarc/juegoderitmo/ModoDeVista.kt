@@ -17,6 +17,7 @@ class ModoDeVista {
         private set
 
     private var avance = 0f
+    private var volverAlTerminar = false
     private var corto = 0f
     private var largo = 0f
     private var sostenido = 0f
@@ -26,6 +27,7 @@ class ModoDeVista {
         enPrimeraPersona = false
         transitando = false
         pendiente = false
+        volverAlTerminar = false
         segundosEnElModo = 0f
         avance = 0f
         corto = 0f
@@ -47,18 +49,36 @@ class ModoDeVista {
         sostenido = 0f
     }
 
+    fun volverDeLado() {
+        pendiente = false
+        if (transitando) {
+            volverAlTerminar = true
+        } else if (enPrimeraPersona) {
+            comenzarCambio()
+        }
+    }
+
+    fun animar(segundos: Float) {
+        if (segundos <= 0f || !transitando) return
+        val paso = segundos / SEGUNDOS_DE_CAMBIO
+        avance = min(1f, avance + paso)
+        val base = if (enPrimeraPersona) avance else 1f - avance
+        mezcla = base * base * (3f - 2f * base)
+        if (avance >= 1f) {
+            transitando = false
+            avance = 0f
+            mezcla = if (enPrimeraPersona) 1f else 0f
+            if (volverAlTerminar) {
+                volverAlTerminar = false
+                if (enPrimeraPersona) comenzarCambio()
+            }
+        }
+    }
+
     fun avanzar(segundos: Float, energia: Float) {
         if (segundos <= 0f) return
         if (transitando) {
-            val paso = segundos / SEGUNDOS_DE_CAMBIO
-            avance = min(1f, avance + paso)
-            val base = if (enPrimeraPersona) avance else 1f - avance
-            mezcla = base * base * (3f - 2f * base)
-            if (avance >= 1f) {
-                transitando = false
-                avance = 0f
-                mezcla = if (enPrimeraPersona) 1f else 0f
-            }
+            animar(segundos)
             return
         }
         if (pendiente) return

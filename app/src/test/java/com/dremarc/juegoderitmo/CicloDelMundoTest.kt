@@ -95,6 +95,21 @@ class CicloDelMundoTest {
         assertEquals(Partida.VERTICES_INICIALES, ciclo.partida.vertices)
     }
 
+    @Test fun `al volver al menu no quedan obstaculos y la vista de primera persona regresa sola`() {
+        val oido = OidoFalso()
+        val ciclo = CicloDelMundo(oido, { true }, { 7 })
+        ciclo.jugando = true
+        ciclo.partida.modo.forzarCambio()
+        repeat(60 * 3) { ciclo.avanzar(1f / 60f, it * 16.67) }
+        assertEquals(1f, ciclo.partida.modo.mezcla, 0f)
+        ciclo.empezarPartida()
+        ciclo.jugando = false
+        assertEquals(0, ciclo.partida.cantidadDeObstaculos)
+        repeat(60 * 3) { ciclo.avanzar(1f / 60f, 4000.0 + it * 16.67) }
+        assertEquals(0f, ciclo.partida.modo.mezcla, 0f)
+        assertEquals(0, ciclo.partida.cantidadDeObstaculos)
+    }
+
     @Test fun `si cambia la tasa de muestreo se vuelve a afinar sin romper nada`() {
         val oido = object : FuenteDeAudio {
             override var tasaDeMuestreoHz = 44100

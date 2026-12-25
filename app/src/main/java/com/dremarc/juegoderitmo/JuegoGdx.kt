@@ -196,6 +196,13 @@ class JuegoGdx(
         puente.alEmpezarAJugar()
     }
 
+    private fun volverAlMenu() {
+        if (!menu.irAlMenu()) return
+        ciclo.empezarPartida()
+        ciclo.jugando = false
+        tocando = false
+    }
+
     private fun atenderToque() {
         val enJuego = (menu.pantalla == Pantalla.JUEGO || menu.pantalla == Pantalla.SALIENDO) &&
             partida.fase != FaseDePartida.TERMINADA
@@ -236,7 +243,7 @@ class JuegoGdx(
                 B_BUSCAR -> puente.buscarActualizacion()
                 B_DESCARGAR -> puente.descargar()
                 B_INSTALAR -> puente.instalar()
-                B_MENU -> menu.irAlMenu()
+                B_MENU -> volverAlMenu()
             }
             return
         }

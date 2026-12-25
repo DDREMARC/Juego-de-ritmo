@@ -71,6 +71,8 @@ class CicloDelMundo(
         }
         if (jugando) {
             partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora, golpes.espectro)
+        } else {
+            partida.animarVista(segundos)
         }
 
         cuadros++

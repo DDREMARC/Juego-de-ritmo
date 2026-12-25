@@ -106,7 +106,11 @@ class Partida(
         jugadorY = 0.5f
         predictor.reiniciar()
         intensidad.reiniciar()
-        modo.reiniciar()
+        modo.volverDeLado()
+    }
+
+    fun animarVista(segundos: Float) {
+        modo.animar(segundos)
     }
 
     fun avanzar(segundos: Float, activo: Boolean, subida: Float, golpe: Boolean, espectro: FloatArray) {

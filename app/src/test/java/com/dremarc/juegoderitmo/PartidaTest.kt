@@ -378,15 +378,45 @@ class PartidaTest {
         assertTrue(b.partida.esquivadas >= 15)
     }
 
-    @Test fun `reiniciar en pleno cambio de vista deja la vista de lado y sin ondas`() {
+    @Test fun `reiniciar en pleno cambio de vista limpia las ondas y la vista vuelve de lado sin saltos`() {
         val b = Banco(bpm = 120)
         b.correr(14f, ::esquivador)
         b.partida.modo.forzarCambio()
         repeat(40) { b.cuadro() }
+        val antes = b.partida.modo.mezcla
         b.partida.reiniciar()
-        assertEquals(0f, b.partida.modo.mezcla, 0f)
-        assertFalse(b.partida.modo.transitando)
+        assertEquals(antes, b.partida.modo.mezcla, 0f)
         assertEquals(0, b.partida.cantidadDeObstaculos)
+        var anterior = b.partida.modo.mezcla
+        var cuadros = 0
+        while (cuadros < 60 * 6 && (b.partida.modo.transitando || b.partida.modo.enPrimeraPersona)) {
+            b.cuadro()
+            if (!b.partida.modo.transitando) b.partida.animarVista(CUADRO)
+            assertTrue(abs(b.partida.modo.mezcla - anterior) < 0.1f)
+            anterior = b.partida.modo.mezcla
+            cuadros++
+        }
+        assertEquals(0f, b.partida.modo.mezcla, 0f)
+        assertFalse(b.partida.modo.enPrimeraPersona)
+    }
+
+    @Test fun `tras perder en primera persona al reiniciar no quedan obstaculos y la vista regresa animada`() {
+        val b = Banco()
+        b.partida.modo.forzarCambio()
+        var cuadros = 0
+        while (b.partida.fase != FaseDePartida.TERMINADA && cuadros < 60 * 400) {
+            b.cuadro()
+            cuadros++
+        }
+        assertEquals(FaseDePartida.TERMINADA, b.partida.fase)
+        assertEquals(1f, b.partida.modo.mezcla, 0f)
+        b.partida.reiniciar()
+        assertEquals(0, b.partida.cantidadDeObstaculos)
+        assertEquals(FaseDePartida.CALMA, b.partida.fase)
+        assertTrue(b.partida.modo.transitando)
+        assertEquals(1f, b.partida.modo.mezcla, 0.01f)
+        repeat(60 * 2) { b.partida.animarVista(CUADRO) }
+        assertEquals(0f, b.partida.modo.mezcla, 0f)
     }
 
     @Test fun `mientras la vista cambia no nacen ondas nuevas`() {
