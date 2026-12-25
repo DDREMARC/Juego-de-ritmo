@@ -67,33 +67,61 @@ class ModoDeVistaTest {
         assertFalse(m.transitando)
     }
 
-    @Test fun `un tema que sube y baja de fuerza lo lleva y lo trae`() {
+    @Test fun `con cambios de energia recorre orbe, primera persona, ola y otra vez orbe`() {
         val m = ModoDeVista()
-        repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
-        var cuadros = 0
-        while (!m.pendiente && cuadros < 60 * 10) {
-            m.avanzar(CUADRO, 1f)
-            cuadros++
+        val vistas = ArrayList<Escena>()
+        repeat(4) {
+            repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
+            var cuadros = 0
+            while (!m.pendiente && cuadros < 60 * 10) {
+                m.avanzar(CUADRO, 1f)
+                cuadros++
+            }
+            assertTrue(m.pendiente)
+            m.comenzarCambio()
+            vistas.add(m.escena)
+            while (m.transitando) m.avanzar(CUADRO, 0.1f)
+            repeat(60 * 12) { m.avanzar(CUADRO, 1f) }
         }
-        m.comenzarCambio()
-        assertTrue(m.enPrimeraPersona)
-        while (m.transitando) m.avanzar(CUADRO, 1f)
-        repeat(60 * 25) { m.avanzar(CUADRO, 1f) }
-        cuadros = 0
-        while (!m.pendiente && cuadros < 60 * 10) {
-            m.avanzar(CUADRO, 0.05f)
-            cuadros++
-        }
-        assertTrue(m.pendiente)
+        assertEquals(listOf(Escena.PRIMERA_PERSONA, Escena.OLA, Escena.ORBE, Escena.PRIMERA_PERSONA), vistas)
+    }
+
+    @Test fun `de primera persona a lado la mezcla baja sin saltos`() {
+        val m = ModoDeVista()
+        m.forzarCambio()
+        while (m.transitando) m.avanzar(CUADRO, 0.5f)
+        m.volverDeLado()
         val valores = ArrayList<Float>()
-        m.comenzarCambio()
         while (m.transitando) {
-            m.avanzar(CUADRO, 0.05f)
+            m.animar(CUADRO)
             valores.add(m.mezcla)
         }
-        assertFalse(m.enPrimeraPersona)
-        for (i in 1 until valores.size) assertTrue(valores[i] <= valores[i - 1])
+        for (i in 1 until valores.size) {
+            assertTrue(valores[i] <= valores[i - 1])
+            assertTrue(valores[i - 1] - valores[i] < 0.1f)
+        }
         assertEquals(0f, m.mezcla, 0f)
+        assertEquals(0f, m.mezclaOla, 0f)
+    }
+
+    @Test fun `de primera persona a ola una vista se apaga mientras la otra se enciende`() {
+        val m = ModoDeVista()
+        m.forzarCambio()
+        while (m.transitando) m.animar(CUADRO)
+        m.forzarCambio()
+        assertEquals(Escena.OLA, m.escena)
+        var anteriorFp = m.mezcla
+        var anteriorOla = m.mezclaOla
+        while (m.transitando) {
+            m.animar(CUADRO)
+            assertTrue(m.mezcla <= anteriorFp)
+            assertTrue(m.mezclaOla >= anteriorOla)
+            anteriorFp = m.mezcla
+            anteriorOla = m.mezclaOla
+        }
+        assertEquals(0f, m.mezcla, 0f)
+        assertEquals(1f, m.mezclaOla, 0f)
+        assertTrue(m.enOla)
     }
 
     @Test fun `una subida pequena de energia no cambia la vista`() {
