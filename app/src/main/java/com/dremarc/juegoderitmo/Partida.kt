@@ -72,6 +72,7 @@ class Partida(
     var saltoAhora = false
         private set
     private var saltoPendiente = false
+    private var juegoActivo = true
     private var segundosDeAgudosFuertes = 0f
     private var segundosDeAvisoDeVuelco = 0f
     private var ultimoVuelcoMs = 0.0
@@ -238,7 +239,7 @@ class Partida(
     }
 
     fun saltar(): Boolean {
-        if (!modo.enMonigote || modo.transitando || fase != FaseDePartida.JUGANDO) return false
+        if (!juegoActivo || !modo.enMonigote || modo.transitando || fase != FaseDePartida.JUGANDO) return false
         val salto = monigote.saltar()
         if (salto) saltoPendiente = true
         return salto
@@ -256,6 +257,7 @@ class Partida(
         espectro: FloatArray,
         edadDelAudioMs: Float = 0f,
     ) {
+        juegoActivo = activo
         choqueAhora = false
         esquivaAhora = false
         falloDeNotaAhora = false
@@ -379,7 +381,7 @@ class Partida(
             }
             if (tiempoMs < portalLlegadaMs) return
             hayPortal = false
-            val alcance = if (modo.enOla) PORTAL_ALCANCE_EN_OLA else PORTAL_RADIO + R_JUGADOR
+            val alcance = if (modo.enOla) PORTAL_ALCANCE_EN_OLA else if (modo.enMonigote) PORTAL_ALCANCE_EN_MONIGOTE else PORTAL_RADIO + R_JUGADOR
             if (abs(yDelPortal - yDelJugador) < alcance) {
                 portalRecogidoAhora = true
                 puntos += PUNTOS_DEL_PORTAL
@@ -389,6 +391,7 @@ class Partida(
             }
             return
         }
+        if (modo.enMonigote && (avisoDeVuelco || monigote.cayendoAlOtroLado)) return
         segundosParaElPortal -= segundos
         if (segundosParaElPortal > 0f || modo.segundosEnElModo < PORTAL_MINIMO_EN_EL_MODO) return
         val llegada = tiempoMs + PORTAL_ANTICIPO_MS
@@ -526,7 +529,7 @@ class Partida(
     private fun decidirElVuelco(segundos: Float) {
         if (!avisoDeVuelco) {
             segundosDeAgudosFuertes = if (nivelAgudos >= UMBRAL_DE_AGUDOS_PARA_VOLTEAR) segundosDeAgudosFuertes + segundos else 0f
-            if (segundosDeAgudosFuertes >= SEGUNDOS_DE_AGUDOS_PARA_VOLTEAR && tiempoMs - ultimoVuelcoMs >= MS_ENTRE_VUELCOS && monigote.enSuelo && !modo.pendiente) {
+            if (segundosDeAgudosFuertes >= SEGUNDOS_DE_AGUDOS_PARA_VOLTEAR && tiempoMs - ultimoVuelcoMs >= MS_ENTRE_VUELCOS && monigote.enSuelo && !modo.pendiente && !hayPortal) {
                 avisoDeVuelco = true
                 segundosDeAvisoDeVuelco = 0f
             }
@@ -567,7 +570,12 @@ class Partida(
         if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
         val enElTecho = monigote.invertido
         pinchos.agregar(llegada, enElTecho)
-        if (azar() < nivelAgudos * PROBABILIDAD_DE_PAR_MAXIMA) pinchos.agregar(llegada + MS_ENTRE_PINCHOS_DEL_PAR, enElTecho)
+        if (azar() < nivelAgudos * PROBABILIDAD_DE_PAR_MAXIMA) {
+            val periodo = predictor.periodoMs
+            val separacion = if (confiable) Math.round(MS_ENTRE_PINCHOS_DEL_PAR / periodo).coerceAtLeast(1) * periodo else MS_ENTRE_PINCHOS_DEL_PAR
+            val segunda = llegada + separacion
+            if (!(hayPortal && abs(segunda - portalLlegadaMs) < PORTAL_SEPARACION_MS)) pinchos.agregar(segunda, enElTecho)
+        }
     }
 
     private fun resolverPinchos() {
@@ -869,8 +877,9 @@ class Partida(
         private const val MS_ENTRE_PINCHOS_DEL_PAR = 650.0
         private const val PROBABILIDAD_DE_PAR_MAXIMA = 0.6f
         private const val ALTURA_UTIL_DEL_PINCHO = 0.85f
-        private const val ALTURA_DEL_PORTAL_EN_MONIGOTE = 0.16f
+        private const val ALTURA_DEL_PORTAL_EN_MONIGOTE = 0.28f
         const val PORTAL_ALCANCE_EN_OLA = 0.06f
+        const val PORTAL_ALCANCE_EN_MONIGOTE = 0.15f
         private const val MARGEN_DEL_PORTAL_EN_OLA = 0.03f
         private const val MS_ENTRE_CURACIONES = 8000.0
         private const val SEGUNDOS_ANTES_DE_DEJAR_PASAR_AL_SEGUIDOR = 0.6f

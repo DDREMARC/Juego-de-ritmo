@@ -303,7 +303,18 @@ class JuegoGdx(
         ruta.configurarPanel(ancho, alto, margenDerecho, margenSuperior, Gdx.graphics.density)
         val modo = partida.modo
         if (!enJuego) dedoDeArrastre = -1
-        if (modo.enOla || !enJuego || dedoDeArrastre < 0) objetivoDelDedo = partida.jugadorY
+        if (modo.enOla || modo.enMonigote || !enJuego || dedoDeArrastre < 0) objetivoDelDedo = partida.jugadorY
+        if (enJuego && !modo.enMonigote && dedoDeArrastre < 0 && !menu.aceptaToques) {
+            for (otro in 0 until MAXIMO_DE_DEDOS) {
+                if (ruta.zonaDe(otro) == Zona.ARRASTRE && Gdx.input.isTouched(otro) && dedoAntes[otro]) {
+                    dedoDeArrastre = otro
+                    xPrevio = Gdx.input.getX(otro).toFloat()
+                    yPrevio = Gdx.input.getY(otro).toFloat()
+                    objetivoDelDedo = partida.jugadorY
+                    break
+                }
+            }
+        }
         val conNotas = enJuego && modo.enPrimeraPersona && !modo.transitando && modo.mezcla > 0.6f &&
             partida.fase == FaseDePartida.JUGANDO
         for (dedo in 0 until MAXIMO_DE_DEDOS) {
@@ -337,7 +348,7 @@ class JuegoGdx(
                 xPrevio = xPantalla
                 yPrevio = yPantalla
                 objetivoDelDedo = (objetivoDelDedo + GANANCIA_DEL_DEDO * ((1f - e) * dy / alto + e * dx / (ancho * CARRETERA))).coerceIn(0f, 1f)
-                if (!modo.enOla) partida.mover(objetivoDelDedo)
+                if (!modo.enOla && !modo.enMonigote) partida.mover(objetivoDelDedo)
             }
             if (!tocado && dedoAntes[dedo]) {
                 ruta.alSoltar(dedo)

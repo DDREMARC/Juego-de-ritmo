@@ -13,8 +13,6 @@ class Monigote {
         private set
     var cayendoAlOtroLado = false
         private set
-    var saltoAhora = false
-        private set
 
     val alturaSobreLaSuperficie: Float
         get() = if (invertido) TECHO_Y - y else y - SUELO_Y
@@ -26,7 +24,6 @@ class Monigote {
         saltos = 0
         enSuelo = true
         cayendoAlOtroLado = false
-        saltoAhora = false
     }
 
     fun saltar(): Boolean {
@@ -34,7 +31,6 @@ class Monigote {
         vy = if (invertido) -IMPULSO else IMPULSO
         saltos++
         enSuelo = false
-        saltoAhora = true
         return true
     }
 
@@ -47,20 +43,19 @@ class Monigote {
     }
 
     fun avanzar(segundos: Float) {
-        saltoAhora = false
         if (segundos <= 0f) return
         vy += (if (invertido) GRAVEDAD else -GRAVEDAD) * segundos
         y += vy * segundos
         if (!invertido) {
             if (y <= SUELO_Y) aterrizar(SUELO_Y)
-            if (y >= TECHO_Y) {
-                y = TECHO_Y
+            if (!cayendoAlOtroLado && y >= TECHO_Y - CABEZA) {
+                y = TECHO_Y - CABEZA
                 if (vy > 0f) vy = 0f
             }
         } else {
             if (y >= TECHO_Y) aterrizar(TECHO_Y)
-            if (y <= SUELO_Y) {
-                y = SUELO_Y
+            if (!cayendoAlOtroLado && y <= SUELO_Y + CABEZA) {
+                y = SUELO_Y + CABEZA
                 if (vy < 0f) vy = 0f
             }
         }
@@ -80,6 +75,7 @@ class Monigote {
         const val GRAVEDAD = 3.4f
         const val IMPULSO = 1.4f
         const val RADIO = 0.04f
+        const val CABEZA = 0.06f
         const val MAXIMO_DE_SALTOS = 2
     }
 }

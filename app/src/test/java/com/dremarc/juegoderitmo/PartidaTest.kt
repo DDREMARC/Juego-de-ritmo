@@ -1034,4 +1034,39 @@ class PartidaTest {
         assertEquals(0, b.partida.pinchos.cantidad)
         assertEquals(Escena.ORBE, b.partida.modo.escena)
     }
+
+    @Test fun `en el monigote el portal se alcanza con un salto centrado y nunca queda del lado equivocado`() {
+        val b = Banco(bpm = 100, espectro = LLENO)
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.conPortal = true
+        var recogidos = 0
+        var malLado = 0
+        var llegadas = 0
+        var habia = false
+        var yAnterior = 0f
+        var c = 0
+        while (c < 60 * 400 && b.partida.modo.escena == Escena.MONIGOTE && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            saltador(b)
+            val p = b.partida
+            if (p.hayPortal) {
+                val restante = (p.xDelPortal() - MundoLateral.X_JUGADOR) / b.mundo.velocidad
+                if (restante in 0.05f..0.45f && p.monigote.enSuelo && abs(p.yDelPortal - Monigote.SUELO_Y) < 0.4f && !p.monigote.invertido) {
+                    if (restante < 0.40f && restante > 0.30f) p.saltar()
+                }
+                if (restante in 0.05f..0.45f && p.monigote.enSuelo && p.monigote.invertido) {
+                    if (restante < 0.40f && restante > 0.30f) p.saltar()
+                }
+                yAnterior = p.yDelPortal
+                if ((yAnterior > 0.5f) != p.monigote.invertido && restante < 0.2f) malLado++
+            }
+            if (habia && !p.hayPortal) llegadas++
+            habia = p.hayPortal
+            if (p.portalRecogidoAhora) recogidos++
+            c++
+        }
+        assertEquals(0, malLado)
+        assertTrue("llegadas $llegadas recogidos $recogidos", recogidos >= 1)
+    }
 }
