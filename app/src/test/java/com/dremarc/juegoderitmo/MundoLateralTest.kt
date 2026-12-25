@@ -15,9 +15,10 @@ private fun MundoLateral.cuadros(
     agudos: Float = 1f,
     espectro: FloatArray = PLANO,
     golpeAlPrincipio: Boolean = false,
+    medios: Float = 1f,
 ) {
     repeat(cuantos) {
-        avanzar(CUADRO, activo, fuerza, graves, agudos, espectro, golpeAlPrincipio && it == 0)
+        avanzar(CUADRO, activo, fuerza, graves, agudos, espectro, golpeAlPrincipio && it == 0, medios)
     }
 }
 
@@ -81,13 +82,35 @@ class MundoLateralTest {
         assertEquals(base.superior.y(base.superior.cantidad - 1), mundo.superior.y(s), 0.05f)
     }
 
+    @Test fun `los medios mueven la linea de fondo y nacen sus vertices`() {
+        val tranquilo = MundoLateral().apply { cuadros(120, medios = 1f); cuadros(30, medios = 0.05f) }
+        val fuerte = MundoLateral().apply { cuadros(120, medios = 1f) }
+        assertTrue(fuerte.medio.cantidad > 5)
+        val yTranquilo = tranquilo.medio.y(tranquilo.medio.cantidad - 1)
+        val yFuerte = fuerte.medio.y(fuerte.medio.cantidad - 1)
+        assertTrue("$yFuerte vs $yTranquilo", yFuerte > yTranquilo + 0.05f)
+        assertTrue(fuerte.alturaMedios in 0f..1f)
+    }
+
+    @Test fun `un tono medio bajo tambien se mueve contra su propio nivel`() {
+        val mundo = MundoLateral()
+        mundo.cuadros(300, medios = 0.1f)
+        assertTrue(mundo.alturaMedios > 0.9f)
+    }
+
+    @Test fun `la linea de fondo se queda entre los dos hilos`() {
+        val mundo = MundoLateral()
+        mundo.cuadros(300, medios = 1f, graves = 1f, agudos = 1f)
+        for (i in 0 until mundo.medio.cantidad) assertTrue(mundo.medio.y(i) in 0.35f..0.6f)
+    }
+
     @Test fun `cuando la musica sube el mundo sube y cuando baja el mundo baja`() {
         val sube = MundoLateral().apply { cuadros(180, fuerza = 80f) }
         val baja = MundoLateral().apply { cuadros(60, fuerza = 80f); cuadros(120, fuerza = 4f) }
         assertTrue("${sube.elevacion} vs ${baja.elevacion}", sube.elevacion > baja.elevacion + 0.5f)
         val ySube = sube.inferior.y(sube.inferior.cantidad - 1)
         val yBaja = baja.inferior.y(baja.inferior.cantidad - 1)
-        assertTrue("$ySube vs $yBaja", ySube > yBaja + 0.1f)
+        assertTrue("$ySube vs $yBaja", ySube > yBaja + 0.05f)
     }
 
     @Test fun `el poligono estira cada vertice con su banda`() {
@@ -117,5 +140,26 @@ class MundoLateralTest {
         val hilo = Hilo(capacidad = 8)
         repeat(50) { hilo.agregar(1f, 0.5f) }
         assertEquals(8, hilo.cantidad)
+    }
+}
+
+class HiloAlturaTest {
+    @Test fun `interpola entre vertices y se queda en los extremos`() {
+        val hilo = Hilo()
+        hilo.agregar(0f, 0.2f)
+        hilo.agregar(1f, 0.6f)
+        assertEquals(0.4f, hilo.alturaEn(0.5f), 1e-6f)
+        assertEquals(0.2f, hilo.alturaEn(-3f), 0f)
+        assertEquals(0.6f, hilo.alturaEn(5f), 0f)
+        assertEquals(0.5f, Hilo().alturaEn(0.3f), 0f)
+    }
+
+    @Test fun `la altura suave promedia los alrededores`() {
+        val hilo = Hilo()
+        hilo.agregar(0.0f, 0f)
+        hilo.agregar(0.2f, 1f)
+        hilo.agregar(0.4f, 0f)
+        assertTrue(hilo.alturaSuave(0.2f) < 1f)
+        assertTrue(hilo.alturaSuave(0.2f) > 0.5f)
     }
 }

@@ -9,6 +9,7 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
 
     val inferior = Hilo()
     val superior = Hilo()
+    val medio = Hilo()
 
     var desplazamiento = 0f
         private set
@@ -16,12 +17,19 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         private set
     var elevacion = 0f
         private set
+    var alturaGraves = 0f
+        private set
+    var alturaAgudos = 0f
+        private set
+    var alturaMedios = 0f
+        private set
 
     private val latido = Latido(segundosEnCrecer = 0.05f, segundosEnEncoger = 0.4f)
     private val radios = FloatArray(puntos) { RADIO_MINIMO }
     private var maximoEspectro = NIVEL_MINIMO
     private var maximoGraves = NIVEL_MINIMO
     private var maximoAgudos = NIVEL_MINIMO
+    private var maximoMedios = NIVEL_MINIMO
     private var segundosDesdeVertice = 0f
 
     fun radio(i: Int) = radios[i] * (1f + 0.3f * pulso)
@@ -34,6 +42,7 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         agudos: Float,
         espectro: FloatArray,
         golpe: Boolean,
+        medios: Float = 0f,
     ) {
         if (!activo || segundos <= 0f) return
 
@@ -45,6 +54,8 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         maximoGraves = max(maximoGraves, graves)
         maximoAgudos = max(NIVEL_MINIMO, maximoAgudos * olvido)
         maximoAgudos = max(maximoAgudos, agudos)
+        maximoMedios = max(NIVEL_MINIMO, maximoMedios * olvido)
+        maximoMedios = max(maximoMedios, medios)
 
         maximoEspectro = max(NIVEL_MINIMO, maximoEspectro * olvido)
         for (i in 0 until min(puntos, espectro.size)) maximoEspectro = max(maximoEspectro, espectro[i])
@@ -56,30 +67,35 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
 
         pulso = if (golpe) 1f else pulso * exp(-segundos / SEGUNDOS_DEL_PULSO)
 
+        alturaGraves = min(1f, graves / maximoGraves)
+        alturaAgudos = min(1f, agudos / maximoAgudos)
+        alturaMedios = min(1f, medios / maximoMedios)
+
         val avance = VELOCIDAD * segundos
         inferior.mover(avance)
         superior.mover(avance)
+        medio.mover(avance)
         desplazamiento += avance
 
         segundosDesdeVertice += segundos
         if (golpe || segundosDesdeVertice >= SEGUNDOS_ENTRE_VERTICES) {
             val salto = if (golpe) SALTO_DEL_GOLPE else 0f
-            val g = min(1f, graves / maximoGraves)
-            val a = min(1f, agudos / maximoAgudos)
-            inferior.agregar(1f, min(TECHO, 0.10f + 0.20f * elevacion + 0.30f * g + salto))
-            superior.agregar(1f, min(TECHO, 0.62f + 0.12f * elevacion + 0.25f * a + salto))
+            inferior.agregar(1f, min(TECHO, 0.08f + 0.10f * elevacion + 0.22f * alturaGraves + salto))
+            medio.agregar(1f, 0.40f + 0.12f * alturaMedios + 0.04f * elevacion)
+            superior.agregar(1f, min(TECHO, 0.60f + 0.08f * elevacion + 0.22f * alturaAgudos + salto))
             segundosDesdeVertice = 0f
         }
     }
 
-    private companion object {
-        const val VELOCIDAD = 0.3f
-        const val SEGUNDOS_ENTRE_VERTICES = 0.08f
-        const val SEGUNDOS_DEL_PULSO = 0.15f
-        const val SEGUNDOS_DE_MEMORIA = 6f
-        const val NIVEL_MINIMO = 0.05f
-        const val RADIO_MINIMO = 0.35f
-        const val SALTO_DEL_GOLPE = 0.08f
-        const val TECHO = 0.98f
+    companion object {
+        const val VELOCIDAD = 0.22f
+        const val X_JUGADOR = 0.2f
+        private const val SEGUNDOS_ENTRE_VERTICES = 0.08f
+        private const val SEGUNDOS_DEL_PULSO = 0.15f
+        private const val SEGUNDOS_DE_MEMORIA = 6f
+        private const val NIVEL_MINIMO = 0.05f
+        private const val RADIO_MINIMO = 0.35f
+        private const val SALTO_DEL_GOLPE = 0.08f
+        private const val TECHO = 0.98f
     }
 }
