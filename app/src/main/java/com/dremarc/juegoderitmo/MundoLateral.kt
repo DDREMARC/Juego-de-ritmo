@@ -16,6 +16,10 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         private set
     var elevacion = 0f
         private set
+    var alturaGraves = 0f
+        private set
+    var alturaAgudos = 0f
+        private set
 
     private val latido = Latido(segundosEnCrecer = 0.05f, segundosEnEncoger = 0.4f)
     private val radios = FloatArray(puntos) { RADIO_MINIMO }
@@ -56,6 +60,9 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
 
         pulso = if (golpe) 1f else pulso * exp(-segundos / SEGUNDOS_DEL_PULSO)
 
+        alturaGraves = min(1f, graves / maximoGraves)
+        alturaAgudos = min(1f, agudos / maximoAgudos)
+
         val avance = VELOCIDAD * segundos
         inferior.mover(avance)
         superior.mover(avance)
@@ -64,22 +71,21 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         segundosDesdeVertice += segundos
         if (golpe || segundosDesdeVertice >= SEGUNDOS_ENTRE_VERTICES) {
             val salto = if (golpe) SALTO_DEL_GOLPE else 0f
-            val g = min(1f, graves / maximoGraves)
-            val a = min(1f, agudos / maximoAgudos)
-            inferior.agregar(1f, min(TECHO, 0.10f + 0.20f * elevacion + 0.30f * g + salto))
-            superior.agregar(1f, min(TECHO, 0.62f + 0.12f * elevacion + 0.25f * a + salto))
+            inferior.agregar(1f, min(TECHO, 0.10f + 0.20f * elevacion + 0.30f * alturaGraves + salto))
+            superior.agregar(1f, min(TECHO, 0.62f + 0.12f * elevacion + 0.25f * alturaAgudos + salto))
             segundosDesdeVertice = 0f
         }
     }
 
-    private companion object {
+    companion object {
         const val VELOCIDAD = 0.3f
-        const val SEGUNDOS_ENTRE_VERTICES = 0.08f
-        const val SEGUNDOS_DEL_PULSO = 0.15f
-        const val SEGUNDOS_DE_MEMORIA = 6f
-        const val NIVEL_MINIMO = 0.05f
-        const val RADIO_MINIMO = 0.35f
-        const val SALTO_DEL_GOLPE = 0.08f
-        const val TECHO = 0.98f
+        const val X_JUGADOR = 0.22f
+        private const val SEGUNDOS_ENTRE_VERTICES = 0.08f
+        private const val SEGUNDOS_DEL_PULSO = 0.15f
+        private const val SEGUNDOS_DE_MEMORIA = 6f
+        private const val NIVEL_MINIMO = 0.05f
+        private const val RADIO_MINIMO = 0.35f
+        private const val SALTO_DEL_GOLPE = 0.08f
+        private const val TECHO = 0.98f
     }
 }

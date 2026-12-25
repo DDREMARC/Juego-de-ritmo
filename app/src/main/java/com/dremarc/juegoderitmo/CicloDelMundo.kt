@@ -6,6 +6,7 @@ class CicloDelMundo(
     private val volumen: () -> Int,
 ) {
     val mundo = MundoLateral()
+    val partida = Partida(mundo)
 
     var estado = Estado.OYENDO
         private set
@@ -38,22 +39,24 @@ class CicloDelMundo(
         }
         estado = silencio.revisar(muestras, segundos, suena, volumenActual)
 
+        val activo = estado == Estado.OYENDO && suena && muestras != null
         mundo.avanzar(
             segundos = segundos,
-            activo = estado == Estado.OYENDO && suena && muestras != null,
+            activo = activo,
             fuerza = fuerza,
             graves = golpes.niveles[0],
             agudos = golpes.niveles[golpes.niveles.size - 1],
             espectro = golpes.espectro,
             golpe = golpeAhora,
         )
+        partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora)
 
         cuadros++
         reloj += segundos
         if (reloj >= 0.5f) {
             val porSegundo = (cuadros / reloj).toInt()
             val texto = if (suena) "sí" else "no"
-            datos = "fuerza ${fuerza.toInt()}  ·  golpes $totalGolpes  ·  suena algo: $texto  ·  $porSegundo cuadros/s"
+            datos = "fuerza ${fuerza.toInt()}  ·  golpes $totalGolpes  ·  suena algo: $texto  ·  ritmo ${partida.predictor.bpm.toInt()} (${(partida.predictor.confianza * 100).toInt()} %)  ·  $porSegundo cuadros/s"
             cuadros = 0
             reloj = 0f
         }

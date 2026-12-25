@@ -119,3 +119,24 @@ class MundoLateralTest {
         assertEquals(8, hilo.cantidad)
     }
 }
+
+class HiloAlturaTest {
+    @Test fun `interpola entre vertices y se queda en los extremos`() {
+        val hilo = Hilo()
+        hilo.agregar(0f, 0.2f)
+        hilo.agregar(1f, 0.6f)
+        assertEquals(0.4f, hilo.alturaEn(0.5f), 1e-6f)
+        assertEquals(0.2f, hilo.alturaEn(-3f), 0f)
+        assertEquals(0.6f, hilo.alturaEn(5f), 0f)
+        assertEquals(0.5f, Hilo().alturaEn(0.3f), 0f)
+    }
+
+    @Test fun `la altura suave promedia los alrededores`() {
+        val hilo = Hilo()
+        hilo.agregar(0.0f, 0f)
+        hilo.agregar(0.2f, 1f)
+        hilo.agregar(0.4f, 0f)
+        assertTrue(hilo.alturaSuave(0.2f) < 1f)
+        assertTrue(hilo.alturaSuave(0.2f) > 0.5f)
+    }
+}

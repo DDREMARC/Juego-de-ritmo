@@ -32,12 +32,20 @@ class JuegoGdx(
     private lateinit var pixmapDelBrillo: Pixmap
     private lateinit var brillo: Texture
     private lateinit var ciclo: CicloDelMundo
+    private lateinit var partida: Partida
     private val particulas = Particulas()
 
     private var ancho = 1f
     private var alto = 1f
-    private var cosenos = FloatArray(0)
-    private var senos = FloatArray(0)
+    private var cosenos = Array(0) { FloatArray(0) }
+    private var senos = Array(0) { FloatArray(0) }
+
+    private var faseAnterior = FaseDePartida.CALMA
+    private var esquivadasMostradas = -1
+    private var rachaMostrada = -1
+    private var textoDeRacha = ""
+    private var textoFinal = ""
+    private var textoDeTiempo = ""
 
     override fun create() {
         camara = OrthographicCamera()
@@ -47,9 +55,9 @@ class JuegoGdx(
         fuente.region.texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         crearBrillo()
         ciclo = CicloDelMundo(oido, hayMusica, volumen)
-        val n = ciclo.mundo.puntosDelPoligono
-        cosenos = FloatArray(n) { cos(-PI / 2 + 2 * PI * it / n).toFloat() }
-        senos = FloatArray(n) { sin(-PI / 2 + 2 * PI * it / n).toFloat() }
+        partida = ciclo.partida
+        cosenos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { cos(-PI / 2 + 2 * PI * it / n).toFloat() } }
+        senos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { sin(-PI / 2 + 2 * PI * it / n).toFloat() } }
     }
 
     private fun crearBrillo() {
@@ -77,33 +85,74 @@ class JuegoGdx(
 
     override fun render() {
         val segundos = min(Gdx.graphics.deltaTime, 0.1f)
+        atenderToque()
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
-        if (ciclo.golpeAhora) soltarChispas()
+        reaccionar()
         particulas.avanzar(segundos)
+        actualizarTextos()
 
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         Gdx.gl.glEnable(GL20.GL_BLEND)
 
         dibujarLineas()
+        dibujarObstaculos()
         dibujarBrillos()
         dibujarTextos()
     }
 
-    private fun soltarChispas() {
+    private fun atenderToque() {
+        if (!Gdx.input.justTouched()) return
+        if (partida.fase == FaseDePartida.TERMINADA) {
+            if (partida.segundosDesdeElFinal > 0.8f) partida.reiniciar()
+        } else {
+            partida.saltar()
+        }
+    }
+
+    private fun reaccionar() {
         val d = Gdx.graphics.density
-        particulas.emitir(14, ancho * CENTRO_X, alto * 0.5f, 220f * d)
+        if (ciclo.golpeAhora) soltarChispas(d)
+        if (partida.choqueAhora) {
+            Gdx.input.vibrate(80)
+            particulas.emitir(24, ancho * MundoLateral.X_JUGADOR, partida.alturaDelJugador() * alto, 320f * d)
+        }
+        if (partida.esquivaAhora) {
+            particulas.emitir(8, ancho * MundoLateral.X_JUGADOR, partida.alturaDelJugador() * alto, 200f * d)
+        }
+    }
+
+    private fun soltarChispas(d: Float) {
+        particulas.emitir(
+            10, ancho * MundoLateral.X_JUGADOR, partida.alturaDelJugador() * alto, 180f * d,
+        )
         val inferior = ciclo.mundo.inferior
         val superior = ciclo.mundo.superior
         if (inferior.cantidad > 0) {
             val i = inferior.cantidad - 1
-            particulas.emitir(5, inferior.x(i) * ancho, inferior.y(i) * alto, 140f * d)
+            particulas.emitir(4, inferior.x(i) * ancho, inferior.y(i) * alto, 140f * d)
         }
         if (superior.cantidad > 0) {
             val i = superior.cantidad - 1
-            particulas.emitir(5, superior.x(i) * ancho, superior.y(i) * alto, 140f * d)
+            particulas.emitir(4, superior.x(i) * ancho, superior.y(i) * alto, 140f * d)
         }
     }
+
+    private fun actualizarTextos() {
+        if (partida.esquivadas != esquivadasMostradas || partida.rachaActual != rachaMostrada) {
+            esquivadasMostradas = partida.esquivadas
+            rachaMostrada = partida.rachaActual
+            textoDeRacha = "esquivadas $esquivadasMostradas  ·  racha $rachaMostrada"
+        }
+        if (partida.fase == FaseDePartida.TERMINADA && faseAnterior != FaseDePartida.TERMINADA) {
+            val total = partida.segundosJugados.toInt()
+            textoDeTiempo = "Tiempo: ${total / 60}:${(total % 60).toString().padStart(2, '0')}"
+            textoFinal = "Esquivadas: ${partida.esquivadas}\nMejor racha: ${partida.mejorRacha}"
+        }
+        faseAnterior = partida.fase
+    }
+
+    private fun centroX() = ancho * MundoLateral.X_JUGADOR
 
     private fun dibujarLineas() {
         val mundo = ciclo.mundo
@@ -127,22 +176,28 @@ class JuegoGdx(
         hilo(mundo.inferior, VERDE_R, VERDE_G, VERDE_B, 1f, d)
         hilo(mundo.superior, CIAN_R, CIAN_G, CIAN_B, 1f, d)
 
-        val centroX = ancho * CENTRO_X
-        val centroY = alto * 0.5f
+        val n = partida.vertices
+        val centroX = centroX()
+        val centroY = partida.alturaDelJugador() * alto
         val tamano = min(ancho, alto) * 0.09f
-        val n = mundo.puntosDelPoligono
+        val alfa = alfaDelJugador()
         for (i in 0 until n) {
             val j = (i + 1) % n
-            val xi = centroX + cosenos[i] * mundo.radio(i) * tamano
-            val yi = centroY + senos[i] * mundo.radio(i) * tamano
-            val xj = centroX + cosenos[j] * mundo.radio(j) * tamano
-            val yj = centroY + senos[j] * mundo.radio(j) * tamano
-            segmento(xi, yi, xj, yj, VERDE_R, VERDE_G, VERDE_B, 0.6f + 0.4f * mundo.pulso, d)
-            formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.25f)
+            val ri = mundo.radio(i * ciclo.mundo.puntosDelPoligono / n) * tamano
+            val rj = mundo.radio(j * ciclo.mundo.puntosDelPoligono / n) * tamano
+            val xi = centroX + cosenos[n][i] * ri
+            val yi = centroY + senos[n][i] * ri
+            val xj = centroX + cosenos[n][j] * rj
+            val yj = centroY + senos[n][j] * rj
+            segmento(xi, yi, xj, yj, VERDE_R, VERDE_G, VERDE_B, (0.6f + 0.4f * mundo.pulso) * alfa, d)
+            formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.25f * alfa)
             formas.rectLine(centroX, centroY, xi, yi, d)
         }
         formas.end()
     }
+
+    private fun alfaDelJugador(): Float =
+        if (partida.invulnerable && ((partida.tiempoMs / 100.0).toInt() % 2 == 0)) 0.3f else 1f
 
     private fun hilo(hilo: Hilo, r: Float, g: Float, b: Float, a: Float, d: Float) {
         for (i in 0 until hilo.cantidad - 1) {
@@ -163,6 +218,40 @@ class JuegoGdx(
         formas.rectLine(x1, y1, x2, y2, 1.6f * d)
     }
 
+    private fun dibujarObstaculos() {
+        if (partida.cantidadDeObstaculos == 0) return
+        val d = Gdx.graphics.density
+        val lado = min(ancho, alto) * 0.07f
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        formas.begin(ShapeRenderer.ShapeType.Filled)
+        for (i in 0 until partida.cantidadDeObstaculos) {
+            val xn = partida.xDelObstaculo(i)
+            if (xn > 1.1f) continue
+            val x = xn * ancho
+            val corte = partida.hiloDelObstaculo(i) == 0
+            val hilo = if (corte) ciclo.mundo.inferior else ciclo.mundo.superior
+            val y = hilo.alturaEn(xn) * alto
+            val desvanecer = if (partida.resueltoElObstaculo(i)) 0.35f else 1f
+            if (corte) {
+                formas.setColor(0f, 0f, 0f, 1f)
+                formas.rect(x - lado * 0.7f, y - lado * 0.6f, lado * 1.4f, lado * 1.2f)
+                formas.setColor(ROJO_R, ROJO_G, ROJO_B, desvanecer)
+                formas.rectLine(x - lado * 0.7f, y - lado * 0.6f, x - lado * 0.7f, y + lado * 0.6f, 3f * d)
+                formas.rectLine(x + lado * 0.7f, y - lado * 0.6f, x + lado * 0.7f, y + lado * 0.6f, 3f * d)
+                formas.rectLine(x - lado * 0.5f, y - lado * 0.4f, x + lado * 0.5f, y + lado * 0.4f, 3f * d)
+                formas.rectLine(x - lado * 0.5f, y + lado * 0.4f, x + lado * 0.5f, y - lado * 0.4f, 3f * d)
+            } else {
+                formas.setColor(ROJO_R, ROJO_G, ROJO_B, 0.9f * desvanecer)
+                formas.triangle(x, y + lado, x - lado * 0.8f, y, x + lado * 0.8f, y)
+                formas.triangle(x, y - lado, x - lado * 0.8f, y, x + lado * 0.8f, y)
+                formas.setColor(0f, 0f, 0f, desvanecer)
+                formas.triangle(x, y + lado * 0.45f, x - lado * 0.35f, y, x + lado * 0.35f, y)
+                formas.triangle(x, y - lado * 0.45f, x - lado * 0.35f, y, x + lado * 0.35f, y)
+            }
+        }
+        formas.end()
+    }
+
     private fun dibujarBrillos() {
         val mundo = ciclo.mundo
         val d = Gdx.graphics.density
@@ -172,21 +261,34 @@ class JuegoGdx(
         puntos(mundo.inferior, VERDE_R, VERDE_G, VERDE_B, d)
         puntos(mundo.superior, CIAN_R, CIAN_G, CIAN_B, d)
 
-        val centroX = ancho * CENTRO_X
-        val centroY = alto * 0.5f
+        val n = partida.vertices
+        val centroX = centroX()
+        val centroY = partida.alturaDelJugador() * alto
         val tamano = min(ancho, alto) * 0.09f
-        for (i in 0 until mundo.puntosDelPoligono) {
-            lote.setColor(1f, 1f, 1f, 0.9f)
+        val alfa = alfaDelJugador()
+        for (i in 0 until n) {
+            val r = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
+            lote.setColor(1f, 1f, 1f, 0.9f * alfa)
             lote.draw(
                 brillo,
-                centroX + cosenos[i] * mundo.radio(i) * tamano - 9f * d,
-                centroY + senos[i] * mundo.radio(i) * tamano - 9f * d,
+                centroX + cosenos[n][i] * r - 9f * d,
+                centroY + senos[n][i] * r - 9f * d,
                 18f * d, 18f * d,
             )
         }
         val aura = tamano * (3f + 2f * mundo.pulso)
-        lote.setColor(VERDE_R, VERDE_G, VERDE_B, 0.10f + 0.25f * mundo.pulso)
+        lote.setColor(VERDE_R, VERDE_G, VERDE_B, (0.10f + 0.25f * mundo.pulso) * alfa)
         lote.draw(brillo, centroX - aura, centroY - aura, aura * 2f, aura * 2f)
+
+        for (i in 0 until partida.cantidadDeObstaculos) {
+            val xn = partida.xDelObstaculo(i)
+            if (xn > 1.1f || partida.resueltoElObstaculo(i)) continue
+            val hilo = if (partida.hiloDelObstaculo(i) == 0) mundo.inferior else mundo.superior
+            val pulso = 1f - min(1f, (partida.llegadaDelObstaculo(i) - partida.tiempoMs).toFloat() / 1500f)
+            val aureola = tamano * (1.2f + 0.8f * pulso)
+            lote.setColor(ROJO_R, ROJO_G, ROJO_B, 0.18f + 0.3f * pulso)
+            lote.draw(brillo, xn * ancho - aureola, hilo.alturaEn(xn) * alto - aureola, aureola * 2f, aureola * 2f)
+        }
 
         for (i in 0 until particulas.cantidad) {
             val vida = particulas.vida(i)
@@ -206,14 +308,41 @@ class JuegoGdx(
 
     private fun dibujarTextos() {
         val d = Gdx.graphics.density
+        val terminada = partida.fase == FaseDePartida.TERMINADA
+        if (terminada) {
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+            formas.begin(ShapeRenderer.ShapeType.Filled)
+            formas.setColor(0f, 0f, 0f, 0.65f)
+            formas.rect(0f, 0f, ancho, alto)
+            formas.end()
+        }
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         lote.begin()
         fuente.data.setScale(1.3f * d)
         fuente.setColor(1f, 1f, 1f, 1f)
-        fuente.draw(lote, mensaje(ciclo.estado), 32f * d, alto - 96f * d, ancho - 64f * d, Align.center, true)
+        val aviso = if (ciclo.estado == Estado.OYENDO && partida.fase == FaseDePartida.CALMA) {
+            TEXTO_BUSCANDO
+        } else {
+            mensaje(ciclo.estado)
+        }
+        if (!terminada) fuente.draw(lote, aviso, 32f * d, alto - 96f * d, ancho - 64f * d, Align.center, true)
+        fuente.data.setScale(0.9f * d)
+        fuente.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f)
+        if (!terminada) fuente.draw(lote, textoDeRacha, 0f, alto - 40f * d, ancho - 24f * d, Align.right, false)
         fuente.data.setScale(0.8f * d)
         fuente.setColor(VERDE_R, VERDE_G, VERDE_B, 0.7f)
         fuente.draw(lote, ciclo.datos, 0f, 56f * d, ancho, Align.center, false)
+        if (terminada) {
+            fuente.data.setScale(2.2f * d)
+            fuente.setColor(1f, 1f, 1f, 1f)
+            fuente.draw(lote, "Se acabó", 0f, alto * 0.72f, ancho, Align.center, false)
+            fuente.data.setScale(1.5f * d)
+            fuente.draw(lote, textoDeTiempo, 0f, alto * 0.60f, ancho, Align.center, false)
+            fuente.draw(lote, textoFinal, 0f, alto * 0.54f, ancho, Align.center, false)
+            fuente.setColor(VERDE_R, VERDE_G, VERDE_B, 1f)
+            fuente.data.setScale(2f * d)
+            fuente.draw(lote, "Otra vez", 0f, alto * 0.32f, ancho, Align.center, false)
+        }
         lote.end()
     }
 
@@ -230,7 +359,7 @@ class JuegoGdx(
     }
 
     private companion object {
-        const val CENTRO_X = 0.22f
+        const val TEXTO_BUSCANDO = "Buscando el ritmo…"
         const val SEPARACION_DE_REJILLA = 0.1f
         const val VERDE_R = 0.239f
         const val VERDE_G = 1f
@@ -238,5 +367,8 @@ class JuegoGdx(
         const val CIAN_R = 0.239f
         const val CIAN_G = 0.851f
         const val CIAN_B = 1f
+        const val ROJO_R = 1f
+        const val ROJO_G = 0.3f
+        const val ROJO_B = 0.22f
     }
 }
