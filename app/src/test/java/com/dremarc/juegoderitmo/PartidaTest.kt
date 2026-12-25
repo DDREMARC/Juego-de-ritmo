@@ -843,11 +843,15 @@ class PartidaTest {
         while (c < 60 * 60 && b.partida.carrilesActivos == 2 && b.partida.fase == FaseDePartida.JUGANDO) {
             b.cuadro()
             esquivador(b)
+            val notasAhora = b.partida.notas
+            for (i in 0 until notasAhora.cantidad) {
+                if (notasAhora.estado(i) == JuegoDeNotas.PENDIENTE && abs(notasAhora.tiempo(i) - b.partida.tiempoMs) < 8.0) b.partida.tocarNota(notasAhora.carril(i))
+            }
             for (i in 0 until b.partida.notas.cantidad) assertTrue(b.partida.notas.carril(i) < b.partida.carrilesActivos)
             if (b.partida.subioDeNivelAhora) subio = true
             c++
         }
-        assertTrue(subio)
+        assertTrue("subio $subio c=$c fase=${b.partida.fase} niv=${b.partida.nivelGraves} seg=${b.partida.modo.segundosEnElModo}", subio)
         assertEquals(4, b.partida.carrilesActivos)
         irAEscena(b, Escena.ORBE)
         irAEscena(b, Escena.PRIMERA_PERSONA)
@@ -1068,5 +1072,39 @@ class PartidaTest {
         }
         assertEquals(0, malLado)
         assertTrue("llegadas $llegadas recogidos $recogidos", recogidos >= 1)
+    }
+
+    @Test fun `con graves fuertes salen mas seguidores que con graves suaves`() {
+        fun apariciones(espectro: FloatArray): Int {
+            val b = Banco(bpm = 120, espectro = espectro)
+            b.partida.conPortal = false
+            jugarHastaEstarJugando(b)
+            var cuenta = 0
+            var antes = FaseDelSeguidor.AUSENTE
+            b.correr(120f) { banco ->
+                esquivador(banco)
+                val fase = banco.partida.seguidor.fase
+                if (antes == FaseDelSeguidor.AUSENTE && fase != FaseDelSeguidor.AUSENTE) cuenta++
+                antes = fase
+            }
+            return cuenta
+        }
+        val fuerte = apariciones(LLENO)
+        val suave = apariciones(RALO)
+        assertTrue("fuerte $fuerte suave $suave", fuerte > suave)
+        assertTrue("fuerte $fuerte", fuerte >= 20)
+    }
+
+    @Test fun `con agudos fuertes hay mas ondas por minuto que con agudos suaves`() {
+        fun ondas(espectro: FloatArray): Int {
+            val b = Banco(bpm = 120, espectro = espectro)
+            b.partida.conPortal = false
+            jugarHastaEstarJugando(b)
+            b.correr(100f, ::esquivador)
+            return b.llegadasPorOnda.size
+        }
+        val fuerte = ondas(LLENO)
+        val suave = ondas(RALO)
+        assertTrue("fuerte $fuerte suave $suave", fuerte > suave)
     }
 }

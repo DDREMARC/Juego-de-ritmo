@@ -37,8 +37,13 @@ class Seguidor {
         get() = segundosQuieto > 0f
     private var semilla = 0x5EED1234
 
+    fun llamar() {
+        if (fase == FaseDelSeguidor.AUSENTE) espera = 0f
+    }
+
     fun reiniciar(esperaInicial: Float = 0.6f) {
         fase = FaseDelSeguidor.AUSENTE
+        segundosQuieto = 0f
         espera = esperaInicial
         segundosEnLaFase = 0f
     }
@@ -87,7 +92,9 @@ class Seguidor {
                     segundosQuieto = SEGUNDOS_QUIETO
                 }
                 val enEspera = !puedeFijar
-                val freno = if (enEspera && distancia < DISTANCIA_PARA_FIJAR + 0.15f) 0f else if (enEspera) 0.5f else 1f
+                val cerca = distancia < DISTANCIA_PARA_FIJAR + 0.15f
+                val apunta = abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR
+                val freno = if (cerca && (enEspera || !apunta)) 0f else if (enEspera) 0.5f else 1f
                 if (segundosQuieto > 0f) {
                     segundosQuieto = max(0f, segundosQuieto - segundos)
                 } else {
@@ -169,8 +176,8 @@ class Seguidor {
         const val COSENO_MINIMO_PARA_FIJAR = 0.3f
         const val SEGUNDOS_PARA_RENDIRSE = 3.5f
         const val RAPIDEZ_SUAVE = 0.42f
-        const val RAPIDEZ_DURA = 0.72f
-        const val ESPERA_SUAVE = 2.4f
-        const val ESPERA_DURA = 1.2f
+        const val RAPIDEZ_DURA = 0.8f
+        const val ESPERA_SUAVE = 1.4f
+        const val ESPERA_DURA = 0.6f
     }
 }

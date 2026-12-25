@@ -321,7 +321,7 @@ class Partida(
         if (!modo.transitando && !modo.pendiente && !seguidorBloquea) crearOnda(confiable, golpe)
         resolver()
         if (fase == FaseDePartida.TERMINADA) return
-        avanzarElSeguidor(segundos)
+        avanzarElSeguidor(segundos, golpe)
         if (fase == FaseDePartida.TERMINADA) return
         avanzarLasNotas(segundos)
         if (fase == FaseDePartida.TERMINADA) return
@@ -605,8 +605,9 @@ class Partida(
 
     fun xDelPincho(i: Int): Float = MundoLateral.X_JUGADOR + ((pinchos.llegada(i) - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
 
-    private fun avanzarElSeguidor(segundos: Float) {
+    private fun avanzarElSeguidor(segundos: Float, golpe: Boolean) {
         val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla && !modo.enMonigote
+        if (puede && golpe && nivelGraves >= UMBRAL_DE_GRAVES_PARA_LLAMAR) seguidor.llamar()
         seguidor.avanzar(
             segundos, aspecto, MundoLateral.X_JUGADOR, jugadorY, nivelGraves, nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS, puede,
             puedeFijar = !hayOndaCerca(MS_SIN_ONDAS_ANTES_DE_FIJAR),
@@ -672,7 +673,7 @@ class Partida(
 
     private fun leadActualMs(): Double = LEAD_SUAVE_MS + (LEAD_DURO_MS - LEAD_SUAVE_MS) * intensidad.valor
 
-    private fun tiemposEntreOndas(): Int = 4 - Math.round(2f * nivelAgudos)
+    private fun tiemposEntreOndas(): Int = 3 - Math.round(2f * nivelAgudos)
 
     private fun ajustarLlegadas() {
         val periodo = predictor.periodoMs
@@ -697,7 +698,7 @@ class Partida(
 
     private fun crearOnda(confiable: Boolean, golpe: Boolean) {
         val lead = leadActualMs()
-        val maximoPorOnda = 1 + Math.round(3f * nivelAgudos)
+        val maximoPorOnda = 1 + Math.round(4f * nivelAgudos)
         if (cantidadDeObstaculos + maximoPorOnda > MAXIMO_DE_OBSTACULOS) return
         var llegada: Double
         if (confiable) {
@@ -867,6 +868,7 @@ class Partida(
         private const val GIRO_MIN = 16f
         private const val GIRO_EXTRA = 10f
         private const val MS_DE_GRACIA_AL_GIRAR = 900.0
+        private const val UMBRAL_DE_GRAVES_PARA_LLAMAR = 0.55f
         const val UMBRAL_DE_AGUDOS_PARA_VOLTEAR = 0.75f
         const val SEGUNDOS_DE_AGUDOS_PARA_VOLTEAR = 1f
         const val SEGUNDOS_DE_AVISO_DEL_VUELCO = 1.2f
@@ -904,7 +906,7 @@ class Partida(
         private const val PORTAL_MINIMO_EN_EL_MODO = 14f
         private const val PORTAL_SEPARACION_MS = 700.0
         private const val SEGUNDOS_DE_NIVEL = 1.2f
-        private const val MAXIMO_DE_OBSTACULOS = 24
+        private const val MAXIMO_DE_OBSTACULOS = 32
         private const val SEGUNDOS_DE_SEGUIMIENTO = 0.05f
         private const val CALMA_MINIMA = 4f
         private const val CALMA_MAXIMA = 12f

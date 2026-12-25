@@ -225,3 +225,34 @@ class SeguidorTraviesoTest {
         assertTrue("delante $porDelante detras $porDetras", porDelante > 0 && porDetras > 0)
     }
 }
+
+class SeguidorFrenaTest {
+    @Test fun `un jugador quieto no recibe golpes mientras el seguidor todavia lo persigue`() {
+        for (altura in listOf(0.15f, 0.5f, 0.85f)) {
+            for (atras in listOf(false, true)) {
+                val s = Seguidor()
+                s.reiniciar(0f)
+                var golpesSiguiendo = 0
+                repeat(60 * 90) {
+                    val fase = s.fase
+                    s.avanzar(1f / 60f, 2.2f, 0.2f, altura, 0.5f, atras, true, puedeFijar = it % 600 < 300)
+                    if (fase == FaseDelSeguidor.SIGUIENDO && s.golpeo(0.2f, altura, 2.2f, Partida.R_JUGADOR)) {
+                        golpesSiguiendo++
+                        s.deshacerse(0.5f)
+                    }
+                }
+                org.junit.Assert.assertEquals("altura $altura atras $atras", 0, golpesSiguiendo)
+            }
+        }
+    }
+
+    @Test fun `llamar adelanta la aparicion de un seguidor ausente`() {
+        val s = Seguidor()
+        s.reiniciar(30f)
+        s.avanzar(1f / 60f, 2.2f, 0.2f, 0.5f, 0.5f, false, true)
+        org.junit.Assert.assertEquals(FaseDelSeguidor.AUSENTE, s.fase)
+        s.llamar()
+        s.avanzar(1f / 60f, 2.2f, 0.2f, 0.5f, 0.5f, false, true)
+        org.junit.Assert.assertEquals(FaseDelSeguidor.SIGUIENDO, s.fase)
+    }
+}
