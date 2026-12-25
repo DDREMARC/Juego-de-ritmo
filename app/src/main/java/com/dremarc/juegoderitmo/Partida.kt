@@ -70,12 +70,21 @@ class Partida(
         modo.porEnergia = false
     }
 
-    val destinoDelPortal: Escena
-        get() = when (modo.escena) {
-            Escena.ORBE -> Escena.PRIMERA_PERSONA
-            Escena.PRIMERA_PERSONA -> Escena.OLA
-            Escena.OLA -> Escena.ORBE
-        }
+    var destinoDelPortal = Escena.PRIMERA_PERSONA
+        private set
+    val rastro = RastroDeVoz()
+    var puntos = 0
+        private set
+    var sobreElRastro = false
+        private set
+    private var puntosPendientes = 0f
+    private var segundosParaMuestra = 0f
+    private var vozActivaAntes = false
+    private var alturaDeLaVoz = 0.5f
+
+    val salud: Float
+        get() = ((vertices - VERTICES_PARA_PERDER - grietas.toFloat() / GRIETAS_POR_VERTICE) /
+            (VERTICES_INICIALES - VERTICES_PARA_PERDER)).coerceIn(0f, 1f)
 
     fun xDelPortal(): Float = MundoLateral.X_JUGADOR + ((portalLlegadaMs - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
 
@@ -174,6 +183,11 @@ class Partida(
         olaActiva = false
         nivelGraves = 0f
         nivelAgudos = 0f
+        puntos = 0
+        puntosPendientes = 0f
+        sobreElRastro = false
+        vozActivaAntes = false
+        rastro.reiniciar()
         hayPortal = false
         portalRecogidoAhora = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
@@ -183,6 +197,7 @@ class Partida(
         if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
         val resultado = notas.tocar(carril, tiempoMs)
         if (resultado != Acierto.NADA) {
+            puntos += if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN
             acierroPendiente = resultado
             carrilPendiente = carril
         }
@@ -228,6 +243,7 @@ class Partida(
         nivelGraves += (mundo.alturaGraves - nivelGraves) * suavizado
         nivelAgudos += (mundo.alturaAgudos - nivelAgudos) * suavizado
         modo.avanzar(segundos, mundo.elevacion)
+        muestrearLaVoz(segundos, espectro)
         seguirLaEscena()
 
         if (!(modo.enOla && !modo.transitando)) {
@@ -243,6 +259,7 @@ class Partida(
         }
 
         avanzarElPortal(segundos)
+        puntuarElRastro(segundos)
         if (modo.enOla && !modo.transitando) {
             avanzarLaOla(segundos)
             return
@@ -262,6 +279,41 @@ class Partida(
         limpiar()
     }
 
+    private fun muestrearLaVoz(segundos: Float, espectro: FloatArray) {
+        rastro.mover(mundo.velocidad * segundos)
+        segundosParaMuestra -= segundos
+        if (segundosParaMuestra > 0f) return
+        segundosParaMuestra = PASO_DEL_RASTRO
+        val activa = mundo.alturaMedios >= UMBRAL_DE_LA_VOZ && espectro.size > BIN_MEDIO_ALTO
+        if (activa) {
+            var suma = 0f
+            var pesada = 0f
+            for (i in BIN_MEDIO_BAJO..BIN_MEDIO_ALTO) {
+                suma += espectro[i]
+                pesada += espectro[i] * i
+            }
+            if (suma > 1e-6f) {
+                val t = (pesada / suma - BIN_MEDIO_BAJO) / (BIN_MEDIO_ALTO - BIN_MEDIO_BAJO)
+                val meta = 0.15f + 0.7f * t.coerceIn(0f, 1f)
+                alturaDeLaVoz += (meta - alturaDeLaVoz) * 0.5f
+                rastro.agregar(1.05f, alturaDeLaVoz, vozActivaAntes)
+            }
+        }
+        vozActivaAntes = activa
+    }
+
+    private fun puntuarElRastro(segundos: Float) {
+        sobreElRastro = false
+        if (modo.transitando) return
+        val y = rastro.yEn(MundoLateral.X_JUGADOR)
+        if (y.isNaN() || abs(y - yDelJugador) >= RADIO_DEL_RASTRO) return
+        sobreElRastro = true
+        puntosPendientes += PUNTOS_POR_SEGUNDO_DE_RASTRO * segundos
+        val enteros = puntosPendientes.toInt()
+        puntos += enteros
+        puntosPendientes -= enteros
+    }
+
     private fun avanzarElPortal(segundos: Float) {
         if (!conPortal) {
             hayPortal = false
@@ -276,7 +328,8 @@ class Partida(
             hayPortal = false
             if (abs(yDelPortal - yDelJugador) < PORTAL_RADIO + R_JUGADOR) {
                 portalRecogidoAhora = true
-                modo.pedirCambio()
+                puntos += PUNTOS_DEL_PORTAL
+                modo.pedirCambio(destinoDelPortal)
             } else {
                 segundosParaElPortal = PORTAL_ESPERA_TRAS_FALLAR
             }
@@ -296,7 +349,19 @@ class Partida(
             MARGEN_Y + 0.05f + azar() * (1f - 2 * MARGEN_Y - 0.1f)
         }
         portalLlegadaMs = llegada
+        destinoDelPortal = otroModo()
         hayPortal = true
+    }
+
+    private fun otroModo(): Escena {
+        val otros = Escena.values()
+        var salto = 1 + (azar() * 2f).toInt().coerceAtMost(1)
+        var indice = modo.escena.ordinal
+        while (salto > 0) {
+            indice = (indice + 1) % otros.size
+            salto--
+        }
+        return otros[indice]
     }
 
     private fun hayObstaculoCerca(llegada: Double, separacionMs: Double): Boolean {
@@ -358,7 +423,7 @@ class Partida(
     private fun avanzarElSeguidor(segundos: Float) {
         val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla
         seguidor.avanzar(
-            segundos, aspecto, MundoLateral.X_JUGADOR, jugadorY, nivelGraves, nivelGraves >= 0.55f, puede,
+            segundos, aspecto, MundoLateral.X_JUGADOR, jugadorY, nivelGraves, nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS, puede,
             puedeFijar = !hayOndaCerca(MS_SIN_ONDAS_ANTES_DE_FIJAR),
             factorDeVelocidad = velocidadCancion.factor,
         )
@@ -467,7 +532,13 @@ class Partida(
         val alcance = (VELOCIDAD_JUSTA * dt).toFloat()
         val minimo = max(mitad + 0.05f, corredorAnterior - alcance)
         val maximo = min(1f - mitad - 0.05f, corredorAnterior + alcance)
-        val corredor = if (maximo > minimo) minimo + azar() * (maximo - minimo) else corredorAnterior
+        var corredor = if (maximo > minimo) minimo + azar() * (maximo - minimo) else corredorAnterior
+        if (maximo > minimo) {
+            for (intento in 0 until 3) {
+                val otro = minimo + azar() * (maximo - minimo)
+                if (abs(otro - jugadorY) > abs(corredor - jugadorY)) corredor = otro
+            }
+        }
         corredorAnterior = corredor
         val onda = siguienteOnda++
         var puestos = 0
@@ -531,6 +602,7 @@ class Partida(
                 rachaActual++
                 mejorRacha = max(mejorRacha, rachaActual)
                 esquivaAhora = true
+                puntos += PUNTOS_POR_ESQUIVAR * (1 + min(rachaActual, 20) / 5)
                 if (exigia && vertices < MAXIMO_DE_VERTICES) vertices++
             }
             i++
@@ -584,7 +656,18 @@ class Partida(
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3
-        const val PORTAL_RADIO = 0.075f
+        const val PORTAL_RADIO = 0.055f
+        const val PUNTOS_POR_ESQUIVAR = 10
+        const val PUNTOS_PERFECTO = 50
+        const val PUNTOS_BIEN = 25
+        const val PUNTOS_DEL_PORTAL = 100
+        const val PUNTOS_POR_SEGUNDO_DE_RASTRO = 60f
+        const val RADIO_DEL_RASTRO = 0.07f
+        private const val PROBABILIDAD_DE_ATRAS = 0.4f
+        private const val UMBRAL_DE_LA_VOZ = 0.55f
+        private const val PASO_DEL_RASTRO = 0.06f
+        private const val BIN_MEDIO_BAJO = 2
+        private const val BIN_MEDIO_ALTO = 5
         const val PORTAL_ANTICIPO_MS = 3000.0
         private const val PORTAL_ESPERA_INICIAL = 6f
         private const val PORTAL_ESPERA_TRAS_FALLAR = 7f

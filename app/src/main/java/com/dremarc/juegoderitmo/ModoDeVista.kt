@@ -33,6 +33,7 @@ class ModoDeVista {
     private var largo = 0f
     private var sostenido = 0f
     private var volverAlTerminar = false
+    private var destinoPedido: Escena? = null
 
     fun reiniciar() {
         escena = Escena.ORBE
@@ -41,6 +42,7 @@ class ModoDeVista {
         mezclaOla = 0f
         transitando = false
         pendiente = false
+        destinoPedido = null
         volverAlTerminar = false
         segundosEnElModo = 0f
         avance = 0f
@@ -56,21 +58,29 @@ class ModoDeVista {
 
     fun comenzarCambio() {
         if (transitando) return
+        val pedido = destinoPedido
         irA(
-            when (escena) {
-                Escena.ORBE -> Escena.PRIMERA_PERSONA
-                Escena.PRIMERA_PERSONA -> Escena.OLA
-                Escena.OLA -> Escena.ORBE
+            if (pedido != null && pedido != escena) {
+                pedido
+            } else {
+                when (escena) {
+                    Escena.ORBE -> Escena.PRIMERA_PERSONA
+                    Escena.PRIMERA_PERSONA -> Escena.OLA
+                    Escena.OLA -> Escena.ORBE
+                }
             },
         )
     }
 
-    fun pedirCambio() {
-        if (!transitando) pendiente = true
+    fun pedirCambio(destino: Escena? = null) {
+        if (transitando) return
+        pendiente = true
+        destinoPedido = destino
     }
 
     fun volverDeLado() {
         pendiente = false
+        destinoPedido = null
         if (transitando) {
             volverAlTerminar = true
         } else if (escena != Escena.ORBE) {
@@ -80,6 +90,7 @@ class ModoDeVista {
 
     private fun irA(destino: Escena) {
         pendiente = false
+        destinoPedido = null
         desde = escena
         escena = destino
         transitando = true

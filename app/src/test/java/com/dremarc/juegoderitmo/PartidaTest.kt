@@ -723,18 +723,23 @@ class PartidaTest {
         jugarHastaEstarJugando(b)
         var visto = false
         var recogido = false
+        var destino = Escena.ORBE
         var c = 0
         while (c < 60 * 90 && b.partida.modo.escena == Escena.ORBE && b.partida.fase == FaseDePartida.JUGANDO) {
             b.cuadro()
             esquivador(b)
-            if (b.partida.hayPortal) visto = true
+            if (b.partida.hayPortal) {
+                visto = true
+                destino = b.partida.destinoDelPortal
+            }
             chuparElPortal(b)
             if (b.partida.portalRecogidoAhora) recogido = true
             c++
         }
         assertTrue(visto)
         assertTrue(recogido)
-        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        assertEquals(destino, b.partida.modo.escena)
+        assertTrue(destino != Escena.ORBE)
     }
 
     @Test fun `un portal que se deja pasar no cambia el modo y vuelve a salir otro`() {
@@ -756,18 +761,64 @@ class PartidaTest {
         assertEquals(Escena.ORBE, b.partida.modo.escena)
     }
 
-    @Test fun `el portal propone el siguiente modo y no aparece durante una transicion`() {
+    @Test fun `el portal lleva a un modo distinto del actual y no aparece durante una transicion`() {
         val b = Banco(bpm = 120)
         b.partida.conPortal = true
         jugarHastaEstarJugando(b)
-        assertEquals(Escena.PRIMERA_PERSONA, b.partida.destinoDelPortal)
-        irAEscena(b, Escena.PRIMERA_PERSONA)
-        assertEquals(Escena.OLA, b.partida.destinoDelPortal)
-        irAEscena(b, Escena.OLA)
-        assertEquals(Escena.ORBE, b.partida.destinoDelPortal)
-        b.partida.modo.forzarCambio()
-        b.cuadro()
-        assertFalse(b.partida.hayPortal)
+        val destinos = HashSet<Escena>()
+        var c = 0
+        while (c < 60 * 400 && b.partida.fase == FaseDePartida.JUGANDO && destinos.size < 2) {
+            val antes = b.partida.modo.escena
+            var destino: Escena? = null
+            var d = 0
+            while (d < 60 * 90 && b.partida.modo.escena == antes && b.partida.fase == FaseDePartida.JUGANDO) {
+                b.cuadro()
+                esquivador(b)
+                if (b.partida.hayPortal) destino = b.partida.destinoDelPortal
+                chuparElPortal(b)
+                d++
+                c++
+            }
+            if (destino != null && b.partida.modo.escena != antes) {
+                assertEquals(destino, b.partida.modo.escena)
+                destinos.add(destino)
+            }
+            while (b.partida.modo.transitando) {
+                b.cuadro()
+                esquivador(b)
+                assertFalse(b.partida.hayPortal)
+            }
+        }
+        assertTrue("destinos $destinos", destinos.isNotEmpty())
+    }
+
+    @Test fun `esquivar suma puntos y la salud baja con el dano`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        assertEquals(1f, b.partida.salud, 0f)
+        b.correr(40f, ::esquivador)
+        assertTrue(b.partida.puntos >= b.partida.esquivadas * Partida.PUNTOS_POR_ESQUIVAR)
+        assertTrue(b.partida.puntos > 0)
+        val c = Banco(bpm = 120)
+        jugarHastaEstarJugando(c)
+        var inicio = c.partida.salud
+        var c0 = 0
+        while (c.partida.vertices >= Partida.VERTICES_INICIALES && c0 < 60 * 120) {
+            c.cuadro()
+            c0++
+        }
+        assertTrue(c.partida.salud < inicio)
+    }
+
+    @Test fun `los obstaculos obligan a moverse aunque el jugador se quede quieto`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        var c = 0
+        while (b.partida.vertices >= Partida.VERTICES_INICIALES && b.partida.fase == FaseDePartida.JUGANDO && c < 60 * 40) {
+            b.cuadro()
+            c++
+        }
+        assertTrue("quieto no es seguro", b.partida.vertices < Partida.VERTICES_INICIALES || b.partida.fase == FaseDePartida.TERMINADA)
     }
 
     @Test fun `los graves fuertes suben el nivel de graves y los agudos el de agudos`() {

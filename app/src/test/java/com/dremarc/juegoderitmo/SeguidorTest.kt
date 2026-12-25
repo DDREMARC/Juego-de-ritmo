@@ -187,3 +187,41 @@ class SeguidorTest {
         assertTrue(recorrido(5f) <= recorrido(1f) * 1.8f)
     }
 }
+
+class SeguidorTraviesoTest {
+    @Test fun `algunos seguidores se quedan quietos a medio camino y luego siguen y vienen de los dos lados`() {
+        var quietos = 0
+        var reanudaron = 0
+        var porDelante = 0
+        var porDetras = 0
+        for (vez in 0 until 40) {
+            val s = Seguidor()
+            s.reiniciar(0f)
+            var yaVisto = false
+            var estuvoQuieto = false
+            var xPrevio = Float.NaN
+            var yPrevio = Float.NaN
+            repeat(60 * 6) {
+                s.avanzar(1f / 60f, 2.2f, 0.2f, 0.5f, 0.5f, vez % 2 == 0, true)
+                if (s.fase == FaseDelSeguidor.SIGUIENDO) {
+                    if (!yaVisto) {
+                        yaVisto = true
+                        if (s.x > 0.5f) porDelante++ else porDetras++
+                    }
+                    if (s.quieto) estuvoQuieto = true
+                    if (estuvoQuieto && !s.quieto && !xPrevio.isNaN() && (s.x != xPrevio || s.y != yPrevio)) reanudaron++
+                    xPrevio = s.x
+                    yPrevio = s.y
+                }
+                if (s.fase == FaseDelSeguidor.AUSENTE) {
+                    if (estuvoQuieto) quietos++
+                    estuvoQuieto = false
+                    yaVisto = false
+                }
+            }
+        }
+        assertTrue("quietos $quietos", quietos > 0)
+        assertTrue("reanudaron $reanudaron", reanudaron > 0)
+        assertTrue("delante $porDelante detras $porDetras", porDelante > 0 && porDetras > 0)
+    }
+}
