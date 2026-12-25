@@ -56,12 +56,16 @@ class Partida(
     private val hilos = IntArray(MAXIMO_DE_OBSTACULOS)
     private val llegadas = DoubleArray(MAXIMO_DE_OBSTACULOS)
     private val resueltos = BooleanArray(MAXIMO_DE_OBSTACULOS)
+    private val ids = IntArray(MAXIMO_DE_OBSTACULOS)
+    private var siguienteId = 0
 
     fun hiloDelObstaculo(i: Int) = hilos[i]
 
     fun llegadaDelObstaculo(i: Int) = llegadas[i]
 
     fun resueltoElObstaculo(i: Int) = resueltos[i]
+
+    fun idDelObstaculo(i: Int) = ids[i]
 
     fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + ((llegadas[i] - tiempoMs) / 1000.0).toFloat() * MundoLateral.VELOCIDAD
 
@@ -99,6 +103,10 @@ class Partida(
         destino = 0
         jugador = 0f
         alturaSuavizada = Float.NaN
+        energiaGraves = 0f
+        energiaAgudos = 0f
+        energiaMedios = 0f
+        predictor.reiniciar()
     }
 
     fun avanzar(segundos: Float, activo: Boolean, subida: Float, golpe: Boolean) {
@@ -144,7 +152,10 @@ class Partida(
         for (i in 0 until cantidadDeObstaculos) {
             if (resueltos[i] || llegadas[i] - tiempoMs <= periodo) continue
             val ajustada = predictor.golpeMasCercano(llegadas[i])
-            if (kotlin.math.abs(ajustada - llegadas[i]) < periodo / 2) llegadas[i] = ajustada
+            if (kotlin.math.abs(ajustada - llegadas[i]) >= periodo / 2) continue
+            if (!separadoDeLosDemas(ajustada, MS_ENTRE_TOQUES, i)) continue
+            if (llegadas[i] == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
+            llegadas[i] = ajustada
         }
     }
 
@@ -171,10 +182,10 @@ class Partida(
         }
     }
 
-    private fun separadoDeLosDemas(llegada: Double, minimoMs: Double): Boolean {
-        if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < minimoMs) return false
+    private fun separadoDeLosDemas(llegada: Double, minimoMs: Double, ignorar: Int = -1): Boolean {
+        if (ignorar < 0 && !ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < minimoMs) return false
         for (i in 0 until cantidadDeObstaculos) {
-            if (!resueltos[i] && kotlin.math.abs(llegadas[i] - llegada) < minimoMs) return false
+            if (i != ignorar && !resueltos[i] && kotlin.math.abs(llegadas[i] - llegada) < minimoMs) return false
         }
         return true
     }
@@ -191,6 +202,7 @@ class Partida(
         hilos[cantidadDeObstaculos] = hilo
         llegadas[cantidadDeObstaculos] = llegada
         resueltos[cantidadDeObstaculos] = false
+        ids[cantidadDeObstaculos] = siguienteId++
         cantidadDeObstaculos++
         ultimaLlegadaMs = llegada
         ultimaCreacionMs = tiempoMs
@@ -206,7 +218,7 @@ class Partida(
                 vertices--
                 choqueAhora = true
                 rachaActual = 0
-                invulnerableHastaMs = tiempoMs + MS_DE_INVULNERABILIDAD
+                invulnerableHastaMs = tiempoMs + if (predictor.periodoMs > 0.0) min(MS_DE_INVULNERABILIDAD, 3 * predictor.periodoMs) else MS_DE_INVULNERABILIDAD
                 if (vertices <= VERTICES_PARA_PERDER) {
                     fase = FaseDePartida.TERMINADA
                     segundosDesdeElFinal = 0f
@@ -230,6 +242,7 @@ class Partida(
                 hilos[escritos] = hilos[i]
                 llegadas[escritos] = llegadas[i]
                 resueltos[escritos] = resueltos[i]
+                ids[escritos] = ids[i]
             }
             escritos++
         }

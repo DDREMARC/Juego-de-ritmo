@@ -67,7 +67,8 @@ class PredictorDeRitmoTest {
         val golpes = alimentar(predictor, cancion, 12000.0, ruido)
         val periodo = 60000.0 / bpm
         val relacion = predictor.periodoMs / periodo
-        assertTrue("bpm=$bpm estimo ${predictor.bpm}", abs(relacion - 1.0) < 0.03 || abs(relacion - 2.0) < 0.06)
+        val octava = bpm > 150 && abs(relacion - 2.0) < 0.06
+        assertTrue("bpm=$bpm estimo ${predictor.bpm}", abs(relacion - 1.0) < 0.03 || octava)
         assertTrue("confianza ${predictor.confianza}", predictor.confianza > 0.5f)
         val proximo = predictor.proximoGolpe(12000.0)
         var cerca = Double.MAX_VALUE

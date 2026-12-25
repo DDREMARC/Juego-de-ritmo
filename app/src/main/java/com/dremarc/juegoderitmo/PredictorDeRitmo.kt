@@ -162,6 +162,7 @@ class PredictorDeRitmo {
         val faseNueva = (inicio + mejorFase) * MS_POR_BIN + MS_POR_BIN / 2
 
         if (!tieneEstimacion) {
+            if (confianzaNueva < CONFIANZA_PARA_CORREGIR) return
             periodoMs = periodoNuevo
             faseMs = faseNueva
             tieneEstimacion = true
@@ -180,6 +181,7 @@ class PredictorDeRitmo {
             fallosSeguidos = 0
         } else {
             fallosSeguidos++
+            confianza = min(confianza, 0.2f)
             if (fallosSeguidos >= FALLOS_PARA_REINICIAR) {
                 periodoMs = periodoNuevo
                 faseMs = faseNueva

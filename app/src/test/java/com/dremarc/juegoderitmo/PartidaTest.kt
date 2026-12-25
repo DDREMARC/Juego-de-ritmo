@@ -18,7 +18,8 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true) {
     var graves = 1f
     var agudos = 0.05f
     var medios = 0f
-    var vistos = ArrayList<Double>()
+    val resueltosPorId = HashMap<Int, Double>()
+    val vistos: List<Double> get() = resueltosPorId.values.sorted()
 
     fun cuadro(activo: Boolean = true, golpeExtra: Boolean = false) {
         var subida = 0f
@@ -31,8 +32,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true) {
         mundo.avanzar(CUADRO, activo, 40f, graves, agudos, PLANO, golpe, medios)
         partida.avanzar(CUADRO, activo, subida, golpe)
         for (i in 0 until partida.cantidadDeObstaculos) {
-            val l = partida.llegadaDelObstaculo(i)
-            if (partida.resueltoElObstaculo(i) && vistos.none { abs(it - l) < 200.0 }) vistos.add(l)
+            if (partida.resueltoElObstaculo(i)) resueltosPorId.putIfAbsent(partida.idDelObstaculo(i), partida.llegadaDelObstaculo(i))
         }
     }
 
@@ -111,19 +111,21 @@ class PartidaTest {
         val b = Banco(bpm = 120)
         val cerca = HashMap<Int, Double>()
         var movidos = 0
+        var vigilados = 0
         b.correr(30f) { banco ->
             val p = banco.partida
             for (i in 0 until p.cantidadDeObstaculos) {
                 if (p.resueltoElObstaculo(i)) continue
                 val falta = p.llegadaDelObstaculo(i) - p.tiempoMs
                 if (falta <= banco.periodo) {
-                    val clave = (p.llegadaDelObstaculo(i) / 100).toInt()
-                    val antes = cerca.putIfAbsent(clave, p.llegadaDelObstaculo(i))
+                    val antes = cerca.putIfAbsent(p.idDelObstaculo(i), p.llegadaDelObstaculo(i))
+                    if (antes == null) vigilados++
                     if (antes != null && abs(antes - p.llegadaDelObstaculo(i)) > 0.001) movidos++
                 }
             }
             banco.esquivador()(banco)
         }
+        assertTrue("vigilados $vigilados", vigilados >= 8)
         assertEquals(0, movidos)
     }
 
@@ -158,25 +160,34 @@ class PartidaTest {
         assertTrue(b.partida.vertices <= Partida.MAXIMO_DE_VERTICES)
     }
 
-    @Test fun `tras un choque hay un momento de invulnerabilidad`() {
+    @Test fun `tras un choque hay un momento de invulnerabilidad que se acaba`() {
         val b = Banco(bpm = 120)
-        var tope = 3
-        b.correr(60f) { banco ->
-            if (banco.partida.vertices < 5) banco.esquivador()(banco)
-            tope = maxOf(tope, banco.partida.vertices)
-            if (banco.partida.vertices >= 5) return@correr
+        var cuadros = 0
+        while (b.partida.vertices < 5 && cuadros < 60 * 400) {
+            b.cuadro()
+            b.esquivador()(b)
+            cuadros++
         }
-        assertTrue(b.partida.vertices >= 3)
-        var vistoInvulnerable = false
+        assertTrue("vertices ${b.partida.vertices}", b.partida.vertices >= 5)
+        var segundosDeInvulnerabilidad = 0f
         var choco = false
-        b.correr(20f) { banco ->
-            if (banco.partida.choqueAhora) {
+        var cuadrosExtra = 0
+        while (cuadrosExtra < 60 * 20) {
+            b.cuadro()
+            cuadrosExtra++
+            val p = b.partida
+            if (p.choqueAhora) {
                 choco = true
-                vistoInvulnerable = banco.partida.invulnerable
+                assertTrue(p.invulnerable)
+            }
+            if (choco) {
+                if (!p.invulnerable) break
+                segundosDeInvulnerabilidad += CUADRO
             }
         }
         assertTrue(choco)
-        assertTrue(vistoInvulnerable)
+        assertTrue("invulnerable $segundosDeInvulnerabilidad s", segundosDeInvulnerabilidad in 1.3f..1.7f)
+        assertTrue(b.partida.vertices >= 4)
     }
 
     @Test fun `con silencio el mundo se pausa y no mata`() {
@@ -226,17 +237,13 @@ class PartidaTest {
         b.correr(1f)
         b.graves = 0.05f
         b.agudos = 0.05f
-        val hilos = ArrayList<Int>()
+        val hilosPorId = HashMap<Int, Int>()
         b.correr(60f) { banco ->
             banco.esquivador()(banco)
             val p = banco.partida
-            for (i in 0 until p.cantidadDeObstaculos) {
-                if (p.resueltoElObstaculo(i) && hilos.size < 200) {
-                    val l = p.llegadaDelObstaculo(i)
-                    if (banco.vistos.indexOfFirst { kotlin.math.abs(it - l) < 200.0 } == hilos.size) hilos.add(p.hiloDelObstaculo(i))
-                }
-            }
+            for (i in 0 until p.cantidadDeObstaculos) hilosPorId.putIfAbsent(p.idDelObstaculo(i), p.hiloDelObstaculo(i))
         }
+        val hilos = hilosPorId.toSortedMap().values.toList()
         assertTrue("obstaculos ${hilos.size}", hilos.size >= 8)
         for (i in 1 until 8) assertTrue("seguidos iguales en $i: $hilos", hilos[i] != hilos[i - 1])
     }
