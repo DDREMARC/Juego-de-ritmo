@@ -1,0 +1,18 @@
+package com.dremarc.juegoderitmo
+
+interface PuenteConLaApp {
+    val tienePermiso: Boolean
+    val permisoDenegado: Boolean
+    val oidoDisponible: Boolean
+    val versionActual: String
+    val estadoDeActualizacion: EstadoDeActualizacion
+    val avisoDeActualizacion: String
+
+    fun pedirPermiso()
+    fun abrirAjustes()
+    fun reintentarOido()
+    fun buscarActualizacion()
+    fun descargar()
+    fun instalar()
+    fun alEmpezarAJugar()
+}

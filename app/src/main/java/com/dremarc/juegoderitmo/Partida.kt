@@ -1,5 +1,6 @@
 package com.dremarc.juegoderitmo
 
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -9,6 +10,8 @@ enum class FaseDePartida { CALMA, JUGANDO, TERMINADA }
 class Partida(
     private val mundo: MundoLateral,
     val predictor: PredictorDeRitmo = PredictorDeRitmo(),
+    val intensidad: IntensidadDeCancion = IntensidadDeCancion(),
+    val modo: ModoDeVista = ModoDeVista(),
 ) {
     var fase = FaseDePartida.CALMA
         private set
@@ -28,7 +31,7 @@ class Partida(
         private set
     var esquivaAhora = false
         private set
-    var jugador = 0f
+    var jugadorY = 0.5f
         private set
     var tiempoMs = 0.0
         private set
@@ -39,27 +42,27 @@ class Partida(
     var cantidadDeObstaculos = 0
         private set
 
-    var destino = 0
-        private set
-    private var ultimoSaltoMs = Double.NEGATIVE_INFINITY
+    private var objetivoY = 0.5f
     private var invulnerableHastaMs = Double.NEGATIVE_INFINITY
     private var segundosEnCalma = 0f
     private var ultimaLlegadaMs = Double.NaN
-    private var ultimaCreacionMs = Double.NEGATIVE_INFINITY
-    private var energiaGraves = 0f
-    private var energiaAgudos = 0f
-    private var energiaMedios = 0f
-    private var alturaSuavizada = Float.NaN
-    private var ultimoHilo = -1
-    private var repetidos = 0
+    private var corredorAnterior = 0.5f
+    private var semilla = 0x1F2E3D4C
+    private var siguienteId = 0
+    private var siguienteOnda = 0
 
-    private val hilos = IntArray(MAXIMO_DE_OBSTACULOS)
+    private val ys = FloatArray(MAXIMO_DE_OBSTACULOS)
+    private val radios = FloatArray(MAXIMO_DE_OBSTACULOS)
     private val llegadas = DoubleArray(MAXIMO_DE_OBSTACULOS)
     private val resueltos = BooleanArray(MAXIMO_DE_OBSTACULOS)
     private val ids = IntArray(MAXIMO_DE_OBSTACULOS)
-    private var siguienteId = 0
+    private val ondas = IntArray(MAXIMO_DE_OBSTACULOS)
+    private val exigentes = BooleanArray(MAXIMO_DE_OBSTACULOS)
+    private val avisos = FloatArray(MAXIMO_DE_OBSTACULOS)
 
-    fun hiloDelObstaculo(i: Int) = hilos[i]
+    fun yDelObstaculo(i: Int) = ys[i]
+
+    fun radioDelObstaculo(i: Int) = radios[i]
 
     fun llegadaDelObstaculo(i: Int) = llegadas[i]
 
@@ -67,21 +70,23 @@ class Partida(
 
     fun idDelObstaculo(i: Int) = ids[i]
 
-    fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + ((llegadas[i] - tiempoMs) / 1000.0).toFloat() * MundoLateral.VELOCIDAD
+    fun ondaDelObstaculo(i: Int) = ondas[i]
 
-    fun alturaDelJugador(): Float = if (alturaSuavizada.isNaN()) objetivoDeAltura() else alturaSuavizada
+    fun segundosParaLlegar(i: Int) = ((llegadas[i] - tiempoMs) / 1000.0).toFloat()
 
-    private fun objetivoDeAltura(): Float {
-        val t = jugador * jugador * (3f - 2f * jugador)
-        val abajo = mundo.inferior.alturaSuave(MundoLateral.X_JUGADOR)
-        val arriba = mundo.superior.alturaSuave(MundoLateral.X_JUGADOR)
-        return abajo + (arriba - abajo) * t
+    fun xDelObstaculo(i: Int) = MundoLateral.X_JUGADOR + segundosParaLlegar(i) * MundoLateral.VELOCIDAD
+
+    fun solidoElObstaculo(i: Int) = segundosParaLlegar(i) * 1000f <= MS_SOLIDO
+
+    fun progresoDelAviso(i: Int): Float {
+        val falta = segundosParaLlegar(i) * 1000f
+        val total = max(1f, avisos[i] - MS_SOLIDO)
+        return (1f - (falta - MS_SOLIDO) / total).coerceIn(0f, 1f)
     }
 
-    fun saltar() {
+    fun mover(objetivo: Float) {
         if (fase == FaseDePartida.TERMINADA) return
-        destino = 1 - destino
-        ultimoSaltoMs = tiempoMs
+        objetivoY = objetivo.coerceIn(MARGEN_Y, 1f - MARGEN_Y)
     }
 
     fun reiniciar() {
@@ -95,21 +100,20 @@ class Partida(
         segundosEnCalma = 0f
         cantidadDeObstaculos = 0
         ultimaLlegadaMs = Double.NaN
-        ultimaCreacionMs = Double.NEGATIVE_INFINITY
         invulnerableHastaMs = Double.NEGATIVE_INFINITY
-        ultimoSaltoMs = Double.NEGATIVE_INFINITY
-        ultimoHilo = -1
-        repetidos = 0
-        destino = 0
-        jugador = 0f
-        alturaSuavizada = Float.NaN
-        energiaGraves = 0f
-        energiaAgudos = 0f
-        energiaMedios = 0f
+        corredorAnterior = 0.5f
+        objetivoY = 0.5f
+        jugadorY = 0.5f
         predictor.reiniciar()
+        intensidad.reiniciar()
+        modo.volverDeLado()
     }
 
-    fun avanzar(segundos: Float, activo: Boolean, subida: Float, golpe: Boolean) {
+    fun animarVista(segundos: Float) {
+        modo.animar(segundos)
+    }
+
+    fun avanzar(segundos: Float, activo: Boolean, subida: Float, golpe: Boolean, espectro: FloatArray) {
         choqueAhora = false
         esquivaAhora = false
         if (fase == FaseDePartida.TERMINADA) {
@@ -121,17 +125,10 @@ class Partida(
         tiempoMs += segundos * 1000.0
         segundosJugados += segundos
         predictor.agregar(subida, tiempoMs)
+        intensidad.avanzar(segundos, tiempoMs, golpe, espectro, predictor.bpm)
+        modo.avanzar(segundos, mundo.elevacion)
 
-        val paso = segundos / SEGUNDOS_DE_SALTO
-        jugador = if (destino > jugador) min(destino.toFloat(), jugador + paso) else max(destino.toFloat(), jugador - paso)
-
-        val ventana = max(0.5f, (predictor.periodoMs / 500.0).toFloat())
-        val mezcla = 1f - exp(-segundos / ventana)
-        energiaGraves += (mundo.alturaGraves - energiaGraves) * mezcla
-        energiaAgudos += (mundo.alturaAgudos - energiaAgudos) * mezcla
-        energiaMedios += (mundo.alturaMedios - energiaMedios) * mezcla
-        val objetivo = objetivoDeAltura()
-        alturaSuavizada = if (alturaSuavizada.isNaN()) objetivo else alturaSuavizada + (objetivo - alturaSuavizada) * (1f - exp(-segundos / SEGUNDOS_DE_ALTURA))
+        jugadorY += (objetivoY - jugadorY) * (1f - exp(-segundos / SEGUNDOS_DE_SEGUIMIENTO))
 
         if (fase == FaseDePartida.CALMA) {
             segundosEnCalma += segundos
@@ -142,96 +139,153 @@ class Partida(
 
         val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
         if (confiable) ajustarLlegadas()
-        crearObstaculos(confiable, golpe)
+        if (!modo.transitando && !modo.pendiente) crearOnda(confiable, golpe)
         resolver()
+        if (modo.pendiente && sinObstaculosSinResolver()) modo.comenzarCambio()
         limpiar()
     }
+
+    private fun leadActualMs(): Double = LEAD_SUAVE_MS + (LEAD_DURO_MS - LEAD_SUAVE_MS) * intensidad.valor
+
+    private fun tiemposEntreOndas(): Int = 4 - Math.round(2f * intensidad.valor)
 
     private fun ajustarLlegadas() {
         val periodo = predictor.periodoMs
         for (i in 0 until cantidadDeObstaculos) {
             if (resueltos[i] || llegadas[i] - tiempoMs <= periodo) continue
             val ajustada = predictor.golpeMasCercano(llegadas[i])
-            if (kotlin.math.abs(ajustada - llegadas[i]) >= periodo / 2) continue
-            if (!separadoDeLosDemas(ajustada, MS_ENTRE_TOQUES, i)) continue
-            if (llegadas[i] == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
-            llegadas[i] = ajustada
+            if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
+            if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
+            val vieja = llegadas[i]
+            for (j in 0 until cantidadDeObstaculos) if (ondas[j] == ondas[i]) llegadas[j] = ajustada
+            if (vieja == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
         }
     }
 
-    private fun crearObstaculos(confiable: Boolean, golpe: Boolean) {
-        if (cantidadDeObstaculos >= MAXIMO_DE_OBSTACULOS) return
-        val viajeMs = (1.0 - MundoLateral.X_JUGADOR) / MundoLateral.VELOCIDAD * 1000.0
-        if (confiable) {
-            val periodo = predictor.periodoMs
-            var llegada = if (ultimaLlegadaMs.isNaN()) {
-                predictor.proximoGolpe(tiempoMs + viajeMs)
-            } else {
-                predictor.golpeMasCercano(ultimaLlegadaMs + TIEMPOS_ENTRE_OBSTACULOS * periodo)
-            }
-            if (llegada.isNaN()) return
-            if (!ultimaLlegadaMs.isNaN()) {
-                if (llegada - tiempoMs > viajeMs) return
-                if (llegada < tiempoMs + viajeMs * 0.7) llegada = predictor.proximoGolpe(tiempoMs + viajeMs)
-            }
-            if (llegada.isNaN() || !separadoDeLosDemas(llegada, max(MS_ENTRE_TOQUES, periodo))) return
-            crear(llegada)
-        } else if (golpe && tiempoMs - ultimaCreacionMs >= MS_SIN_RITMO) {
-            val llegada = tiempoMs + viajeMs
-            if (separadoDeLosDemas(llegada, MS_ENTRE_TOQUES)) crear(llegada)
-        }
-    }
-
-    private fun separadoDeLosDemas(llegada: Double, minimoMs: Double, ignorar: Int = -1): Boolean {
-        if (ignorar < 0 && !ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < minimoMs) return false
+    private fun separadaDeLasDemas(llegada: Double, minimoMs: Double, ondaPropia: Int): Boolean {
         for (i in 0 until cantidadDeObstaculos) {
-            if (i != ignorar && !resueltos[i] && kotlin.math.abs(llegadas[i] - llegada) < minimoMs) return false
+            if (ondas[i] != ondaPropia && !resueltos[i] && abs(llegadas[i] - llegada) < minimoMs) return false
         }
         return true
     }
 
-    private fun crear(llegada: Double) {
-        var hilo = when {
-            energiaMedios > energiaGraves && energiaMedios > energiaAgudos -> if (ultimoHilo == 0) 1 else 0
-            energiaGraves >= energiaAgudos -> 0
-            else -> 1
+    private fun crearOnda(confiable: Boolean, golpe: Boolean) {
+        val lead = leadActualMs()
+        val maximoPorOnda = 1 + Math.round(3f * intensidad.valor)
+        if (cantidadDeObstaculos + maximoPorOnda > MAXIMO_DE_OBSTACULOS) return
+        var llegada: Double
+        if (confiable) {
+            val periodo = predictor.periodoMs
+            if (ultimaLlegadaMs.isNaN()) {
+                llegada = predictor.proximoGolpe(tiempoMs + lead)
+            } else {
+                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + tiemposEntreOndas() * periodo)
+                if (llegada - tiempoMs > lead) return
+                if (llegada < tiempoMs + lead * 0.7) llegada = predictor.proximoGolpe(tiempoMs + lead)
+            }
+            if (llegada.isNaN()) return
+            if (!separadaDeLasDemas(llegada, max(MS_ENTRE_ONDAS, periodo), -1)) return
+            if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < max(MS_ENTRE_ONDAS, periodo)) return
+        } else {
+            if (!golpe) return
+            if (!ultimaLlegadaMs.isNaN() && tiempoMs + lead - ultimaLlegadaMs < MS_SIN_RITMO) return
+            llegada = tiempoMs + lead
+            if (!separadaDeLasDemas(llegada, MS_ENTRE_ONDAS, -1)) return
         }
-        if (hilo == ultimoHilo && repetidos >= 2) hilo = 1 - hilo
-        repetidos = if (hilo == ultimoHilo) repetidos + 1 else 1
-        ultimoHilo = hilo
-        hilos[cantidadDeObstaculos] = hilo
-        llegadas[cantidadDeObstaculos] = llegada
-        resueltos[cantidadDeObstaculos] = false
-        ids[cantidadDeObstaculos] = siguienteId++
-        cantidadDeObstaculos++
-        ultimaLlegadaMs = llegada
-        ultimaCreacionMs = tiempoMs
+        poblarOnda(llegada, maximoPorOnda)
+    }
+
+    private fun poblarOnda(llegada: Double, cuantos: Int) {
+        val mitad = MITAD_SUAVE + (MITAD_DURA - MITAD_SUAVE) * intensidad.valor
+        val radioBase = RADIO_SUAVE + (RADIO_DURO - RADIO_SUAVE) * intensidad.valor
+        val dt = if (ultimaLlegadaMs.isNaN()) 2.0 else ((llegada - ultimaLlegadaMs) / 1000.0).coerceIn(0.2, 4.0)
+        val alcance = (VELOCIDAD_JUSTA * dt).toFloat()
+        val minimo = max(mitad + 0.05f, corredorAnterior - alcance)
+        val maximo = min(1f - mitad - 0.05f, corredorAnterior + alcance)
+        val corredor = if (maximo > minimo) minimo + azar() * (maximo - minimo) else corredorAnterior
+        corredorAnterior = corredor
+        val onda = siguienteOnda++
+        var puestos = 0
+        for (k in 0 until cuantos) {
+            val radio = radioBase * (0.85f + 0.3f * azar())
+            var y = Float.NaN
+            if (k == 0 && abs(jugadorY - corredor) > mitad + radio + R_JUGADOR) {
+                y = jugadorY
+            } else {
+                for (intento in 0 until 8) {
+                    val candidato = MARGEN_Y + azar() * (1f - 2 * MARGEN_Y)
+                    if (abs(candidato - corredor) >= mitad + radio) {
+                        y = candidato
+                        break
+                    }
+                }
+            }
+            if (y.isNaN()) continue
+            val lugar = cantidadDeObstaculos
+            ys[lugar] = y
+            radios[lugar] = radio
+            llegadas[lugar] = llegada
+            resueltos[lugar] = false
+            ids[lugar] = siguienteId++
+            ondas[lugar] = onda
+            exigentes[lugar] = abs(y - jugadorY) < radio + R_JUGADOR
+            avisos[lugar] = (llegada - tiempoMs).toFloat()
+            cantidadDeObstaculos++
+            puestos++
+        }
+        if (puestos > 0) ultimaLlegadaMs = llegada
     }
 
     private fun resolver() {
-        for (i in 0 until cantidadDeObstaculos) {
-            if (resueltos[i] || llegadas[i] > tiempoMs) continue
-            resueltos[i] = true
-            val efectivo = if (jugador > 0.5f) 1 else 0
-            if (efectivo == hilos[i]) {
-                if (invulnerable) continue
-                vertices--
-                choqueAhora = true
-                rachaActual = 0
-                invulnerableHastaMs = tiempoMs + if (predictor.periodoMs > 0.0) min(MS_DE_INVULNERABILIDAD, 3 * predictor.periodoMs) else MS_DE_INVULNERABILIDAD
-                if (vertices <= VERTICES_PARA_PERDER) {
-                    fase = FaseDePartida.TERMINADA
-                    segundosDesdeElFinal = 0f
-                    return
+        var i = 0
+        while (i < cantidadDeObstaculos) {
+            if (resueltos[i] || llegadas[i] > tiempoMs) {
+                i++
+                continue
+            }
+            val onda = ondas[i]
+            var choca = false
+            var exigia = false
+            for (j in 0 until cantidadDeObstaculos) {
+                if (ondas[j] != onda || resueltos[j]) continue
+                resueltos[j] = true
+                if (abs(ys[j] - jugadorY) < radios[j] + R_JUGADOR) choca = true
+                if (exigentes[j]) exigia = true
+            }
+            if (modo.transitando) {
+                i++
+                continue
+            }
+            if (choca) {
+                if (!invulnerable) {
+                    vertices--
+                    choqueAhora = true
+                    rachaActual = 0
+                    invulnerableHastaMs = tiempoMs + if (predictor.periodoMs > 0.0) {
+                        min(MS_DE_INVULNERABILIDAD, 3 * predictor.periodoMs)
+                    } else {
+                        MS_DE_INVULNERABILIDAD
+                    }
+                    if (vertices <= VERTICES_PARA_PERDER) {
+                        fase = FaseDePartida.TERMINADA
+                        segundosDesdeElFinal = 0f
+                        return
+                    }
                 }
             } else {
                 esquivadas++
                 rachaActual++
                 mejorRacha = max(mejorRacha, rachaActual)
                 esquivaAhora = true
-                if (tiempoMs - ultimoSaltoMs <= MS_DE_SALTO_CERCA && vertices < MAXIMO_DE_VERTICES) vertices++
+                if (exigia && vertices < MAXIMO_DE_VERTICES) vertices++
             }
+            i++
         }
+    }
+
+    private fun sinObstaculosSinResolver(): Boolean {
+        for (i in 0 until cantidadDeObstaculos) if (!resueltos[i]) return false
+        return true
     }
 
     private fun limpiar() {
@@ -239,14 +293,25 @@ class Partida(
         for (i in 0 until cantidadDeObstaculos) {
             if (resueltos[i] && xDelObstaculo(i) < MundoLateral.X_JUGADOR - 0.15f) continue
             if (escritos != i) {
-                hilos[escritos] = hilos[i]
+                ys[escritos] = ys[i]
+                radios[escritos] = radios[i]
                 llegadas[escritos] = llegadas[i]
                 resueltos[escritos] = resueltos[i]
                 ids[escritos] = ids[i]
+                ondas[escritos] = ondas[i]
+                exigentes[escritos] = exigentes[i]
+                avisos[escritos] = avisos[i]
             }
             escritos++
         }
         cantidadDeObstaculos = escritos
+    }
+
+    private fun azar(): Float {
+        semilla = semilla xor (semilla shl 13)
+        semilla = semilla xor (semilla ushr 17)
+        semilla = semilla xor (semilla shl 5)
+        return (semilla ushr 8) / 16777216f
     }
 
     companion object {
@@ -254,15 +319,22 @@ class Partida(
         const val MAXIMO_DE_VERTICES = 8
         const val VERTICES_PARA_PERDER = 2
         const val UMBRAL_DE_CONFIANZA = 0.35f
-        const val TIEMPOS_ENTRE_OBSTACULOS = 4
-        private const val MAXIMO_DE_OBSTACULOS = 12
-        private const val SEGUNDOS_DE_SALTO = 0.12f
-        private const val SEGUNDOS_DE_ALTURA = 0.06f
+        const val R_JUGADOR = 0.045f
+        const val MARGEN_Y = 0.08f
+        const val MS_SOLIDO = 450f
+        const val LEAD_SUAVE_MS = 1500.0
+        const val LEAD_DURO_MS = 1000.0
+        const val MS_ENTRE_ONDAS = 300.0
+        private const val MAXIMO_DE_OBSTACULOS = 24
+        private const val SEGUNDOS_DE_SEGUIMIENTO = 0.05f
         private const val CALMA_MINIMA = 4f
         private const val CALMA_MAXIMA = 12f
-        private const val MS_ENTRE_TOQUES = 300.0
         private const val MS_SIN_RITMO = 3500.0
         private const val MS_DE_INVULNERABILIDAD = 1500.0
-        private const val MS_DE_SALTO_CERCA = 300.0
+        private const val VELOCIDAD_JUSTA = 1.1
+        private const val MITAD_SUAVE = 0.17f
+        private const val MITAD_DURA = 0.115f
+        private const val RADIO_SUAVE = 0.055f
+        private const val RADIO_DURO = 0.09f
     }
 }

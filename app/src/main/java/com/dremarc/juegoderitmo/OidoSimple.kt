@@ -16,6 +16,7 @@ class OidoSimple : FuenteDeAudio {
     override var tasaDeMuestreoHz = 44100
         private set
 
+    @Synchronized
     override fun abrir(): Boolean {
         if (visualizer != null) return true
         try {
@@ -39,6 +40,7 @@ class OidoSimple : FuenteDeAudio {
         return false
     }
 
+    @Synchronized
     override fun leer(): IntArray? {
         val actual = visualizer ?: return null
         val resultado = try {
@@ -53,6 +55,7 @@ class OidoSimple : FuenteDeAudio {
         return muestras
     }
 
+    @Synchronized
     override fun cerrar() {
         visualizer?.release()
         visualizer = null

@@ -1,5 +1,7 @@
 package com.dremarc.juegoderitmo
 
+import kotlin.math.sin
+
 class CicloDelMundo(
     private val oido: FuenteDeAudio,
     private val hayMusica: () -> Boolean,
@@ -7,6 +9,8 @@ class CicloDelMundo(
 ) {
     val mundo = MundoLateral()
     val partida = Partida(mundo)
+
+    var jugando = false
 
     var estado = Estado.OYENDO
         private set
@@ -17,15 +21,26 @@ class CicloDelMundo(
     var datos = ""
         private set
 
-    private val golpes = DetectorDeGolpes(oido.tasaDeMuestreoHz)
+    private var tasaUsada = oido.tasaDeMuestreoHz
+    private var golpes = DetectorDeGolpes(tasaUsada)
     private val silencio = DetectorDeSilencio()
+    private val espectroTranquilo = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO)
     private var suena = false
     private var volumenActual = 0
     private var segundosSinPreguntar = SEGUNDOS_ENTRE_PREGUNTAS
     private var cuadros = 0
     private var reloj = 0f
+    private var segundosTranquilos = 0f
+
+    fun empezarPartida() {
+        partida.reiniciar()
+    }
 
     fun avanzar(segundos: Float, horaMs: Double) {
+        if (oido.tasaDeMuestreoHz != tasaUsada) {
+            tasaUsada = oido.tasaDeMuestreoHz
+            golpes = DetectorDeGolpes(tasaUsada)
+        }
         val muestras = oido.leer()
         val fuerza = if (muestras == null) 0f else calcularFuerza(muestras)
         golpeAhora = muestras != null && golpes.procesar(muestras, horaMs)
@@ -40,27 +55,53 @@ class CicloDelMundo(
         estado = silencio.revisar(muestras, segundos, suena, volumenActual)
 
         val activo = estado == Estado.OYENDO && suena && muestras != null
-        mundo.avanzar(
-            segundos = segundos,
-            activo = activo,
-            fuerza = fuerza,
-            graves = golpes.niveles[0],
-            agudos = golpes.niveles[golpes.niveles.size - 1],
-            espectro = golpes.espectro,
-            golpe = golpeAhora,
-            medios = golpes.niveles[1],
-        )
-        partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora)
+        if (activo || jugando) {
+            mundo.avanzar(
+                segundos = segundos,
+                activo = activo,
+                fuerza = fuerza,
+                graves = golpes.niveles[0],
+                agudos = golpes.niveles[golpes.niveles.size - 1],
+                espectro = golpes.espectro,
+                golpe = golpeAhora,
+                medios = golpes.niveles[1],
+            )
+        } else {
+            avanzarTranquilo(segundos)
+        }
+        if (jugando) {
+            partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora, golpes.espectro)
+        } else {
+            partida.animarVista(segundos)
+        }
 
         cuadros++
         reloj += segundos
         if (reloj >= 0.5f) {
             val porSegundo = (cuadros / reloj).toInt()
             val texto = if (suena) "sí" else "no"
-            datos = "fuerza ${fuerza.toInt()}  ·  golpes $totalGolpes  ·  suena algo: $texto  ·  ritmo ${partida.predictor.bpm.toInt()} (${(partida.predictor.confianza * 100).toInt()} %)  ·  $porSegundo cuadros/s"
+            datos = "fuerza ${fuerza.toInt()}  ·  golpes $totalGolpes  ·  suena algo: $texto  ·  ritmo ${partida.predictor.bpm.toInt()} (${(partida.predictor.confianza * 100).toInt()} %)  ·  peso ${(partida.intensidad.valor * 100).toInt()} %  ·  $porSegundo cuadros/s"
             cuadros = 0
             reloj = 0f
         }
+    }
+
+    private fun avanzarTranquilo(segundos: Float) {
+        segundosTranquilos += segundos
+        val t = segundosTranquilos
+        for (i in espectroTranquilo.indices) {
+            espectroTranquilo[i] = 0.35f + 0.2f * sin(t * 0.7f + i * 0.9f)
+        }
+        mundo.avanzar(
+            segundos = segundos,
+            activo = true,
+            fuerza = 10f + 3f * sin(t * 0.5f),
+            graves = 0.4f + 0.15f * sin(t * 0.8f),
+            agudos = 0.35f + 0.1f * sin(t * 1.1f + 1f),
+            espectro = espectroTranquilo,
+            golpe = false,
+            medios = 0.4f + 0.12f * sin(t * 0.6f + 2f),
+        )
     }
 
     private companion object {
