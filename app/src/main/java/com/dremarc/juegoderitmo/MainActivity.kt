@@ -3,11 +3,9 @@ package com.dremarc.juegoderitmo
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,27 +26,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-private enum class Paso { PEDIR_PERMISO, IR_A_AJUSTES, JUGAR, SIN_OIDO }
+private enum class Paso { PEDIR_PERMISO, IR_A_AJUSTES, LISTO, SIN_OIDO }
 
 class MainActivity : ComponentActivity() {
 
-    private val oido = OidoSimple()
     private var paso by mutableStateOf(Paso.PEDIR_PERMISO)
+    private val actualizador by lazy { Actualizador(this) }
+    private var enSegundoPlano by mutableStateOf(false)
 
     private val pedirPermiso =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { aceptado ->
-            if (aceptado) empezarAOir() else paso = Paso.IR_A_AJUSTES
+            paso = if (aceptado) Paso.LISTO else Paso.IR_A_AJUSTES
+        }
+
+    private val volverDelJuego =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { resultado ->
+            paso = when (resultado.resultCode) {
+                MundoActivity.SIN_OIDO -> Paso.SIN_OIDO
+                MundoActivity.SIN_PERMISO -> Paso.IR_A_AJUSTES
+                else -> Paso.LISTO
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // Ojo: nunca pedimos el «foco de audio». Si lo hiciéramos, la canción se detendría.
-        val audio = getSystemService(AudioManager::class.java)!!
+        savedInstanceState?.getInt(CLAVE_PASO)?.let { paso = Paso.entries[it] }
 
         setContent {
             when (paso) {
-                Paso.JUGAR -> PantallaCirculo(oido, audio)
+                Paso.LISTO -> PantallaInicio(actualizador, enSegundoPlano) { jugar() }
                 Paso.PEDIR_PERMISO -> Aviso(
                     "Para seguir la música necesito permiso de audio.\n\n" +
                         "Android lo llama micrófono, pero el juego solo oye lo que suena dentro del teléfono. " +
@@ -62,26 +68,35 @@ class MainActivity : ComponentActivity() {
                 Paso.SIN_OIDO -> Aviso(
                     "Tu teléfono no me dejó escuchar su sonido interno.",
                     "Probar otra vez",
-                ) { empezarAOir() }
+                ) { jugar() }
             }
         }
     }
 
-    // Al volver a la app se abre el oído; al salir se cierra. Así nunca escucha a escondidas.
-    override fun onStart() {
-        super.onStart()
-        val tengoPermiso =
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (tengoPermiso) empezarAOir()
-    }
-
     override fun onStop() {
-        oido.cerrar()
+        enSegundoPlano = true
         super.onStop()
     }
 
-    private fun empezarAOir() {
-        paso = if (oido.abrir()) Paso.JUGAR else Paso.SIN_OIDO
+    override fun onSaveInstanceState(salida: Bundle) {
+        super.onSaveInstanceState(salida)
+        salida.putInt(CLAVE_PASO, paso.ordinal)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        enSegundoPlano = false
+        val tengoPermiso =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (tengoPermiso && (paso == Paso.PEDIR_PERMISO || paso == Paso.IR_A_AJUSTES)) paso = Paso.LISTO
+    }
+
+    private fun jugar() {
+        volverDelJuego.launch(Intent(this, MundoActivity::class.java))
+    }
+
+    private companion object {
+        const val CLAVE_PASO = "paso"
     }
 
     private fun abrirAjustes() {

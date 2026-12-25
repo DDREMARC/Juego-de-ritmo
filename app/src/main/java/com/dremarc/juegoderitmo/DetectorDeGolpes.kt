@@ -36,6 +36,14 @@ class DetectorDeGolpes(
     // Lo que valía cada banda en la lectura anterior.
     private val anterior = DoubleArray(bandas.size)
 
+    val niveles = FloatArray(bandas.size)
+
+    val espectro = FloatArray(PUNTOS_DE_ESPECTRO)
+    private val bandasDelEspectro = List(PUNTOS_DE_ESPECTRO) { i ->
+        val razon = Math.pow(ESPECTRO_HASTA_HZ / ESPECTRO_DESDE_HZ, 1.0 / PUNTOS_DE_ESPECTRO)
+        Banda(ESPECTRO_DESDE_HZ * Math.pow(razon, i.toDouble()), ESPECTRO_DESDE_HZ * Math.pow(razon, i + 1.0), 1.0)
+    }
+
     // Las subidas del último segundo: un anillo con su hora.
     private val horas = DoubleArray(CAPACIDAD)
     private val subidas = DoubleArray(CAPACIDAD)
@@ -75,7 +83,9 @@ class DetectorDeGolpes(
             val subida = ahora - anterior[k]
             if (subida > 0) suma += banda.peso * subida
             anterior[k] = ahora
+            niveles[k] = ahora.toFloat()
         }
+        for (i in 0 until PUNTOS_DE_ESPECTRO) espectro[i] = valorDeBanda(bandasDelEspectro[i], n).toFloat()
         ultimaSubida = suma
 
         val golpe = suma > subidaMinima &&
@@ -195,5 +205,8 @@ class DetectorDeGolpes(
 
         // Alcanza de sobra para un segundo de lecturas, incluso a 240 por segundo.
         private const val CAPACIDAD = 512
+        const val PUNTOS_DE_ESPECTRO = 8
+        private const val ESPECTRO_DESDE_HZ = 40.0
+        private const val ESPECTRO_HASTA_HZ = 10000.0
     }
 }

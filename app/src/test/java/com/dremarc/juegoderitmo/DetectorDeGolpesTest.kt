@@ -119,4 +119,13 @@ class DetectorDeGolpesTest {
         val detector = DetectorDeGolpes(8000) // la banda de agudos no cabe: se ignora
         detector.procesar(IntArray(1024) { (50 * sin(it * 0.1)).roundToInt() }, 0.0)
     }
+
+    @Test fun `un tono grave llena la banda de graves y el espectro`() {
+        val detector = DetectorDeGolpes(TASA)
+        val tono = IntArray(1024) { (100 * sin(2 * PI * 80 * it / TASA)).roundToInt() }
+        detector.procesar(tono, 0.0)
+        assertTrue(detector.niveles[0] > 5 * detector.niveles[2])
+        assertEquals(DetectorDeGolpes.PUNTOS_DE_ESPECTRO, detector.espectro.size)
+        assertTrue(detector.espectro[0] > detector.espectro[DetectorDeGolpes.PUNTOS_DE_ESPECTRO - 1])
+    }
 }

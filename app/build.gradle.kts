@@ -14,8 +14,11 @@ android {
         applicationId = "com.dremarc.juegoderitmo"
         minSdk = 29 // Android 10
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     compileOptions {
@@ -26,6 +29,47 @@ android {
     buildFeatures {
         compose = true
     }
+
+    val rutaDeLlave = System.getenv("JUEGO_KEYSTORE_PATH")
+    signingConfigs {
+        if (rutaDeLlave != null) {
+            create("juego") {
+                storeFile = file(rutaDeLlave)
+                storeType = "PKCS12"
+                storePassword = System.getenv("JUEGO_KEYSTORE_PASSWORD")
+                keyAlias = "juego"
+                keyPassword = System.getenv("JUEGO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (rutaDeLlave != null) signingConfig = signingConfigs.getByName("juego")
+        }
+    }
+
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("gdx-nativos"))
+}
+
+val gdxVersion = "1.12.1"
+val nativos by configurations.creating
+
+val abisNativos = listOf("arm64-v8a", "armeabi-v7a")
+
+val copiarNativos = tasks.register<Sync>("copiarNativos") {
+    into(layout.buildDirectory.dir("gdx-nativos"))
+    abisNativos.forEach { abi ->
+        from({ zipTree(nativos.files.first { it.name.endsWith("natives-$abi.jar") }) }) {
+            include("*.so")
+            into(abi)
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(copiarNativos) }
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(copiarNativos)
 }
 
 kotlin {
@@ -38,5 +82,10 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
+    implementation("com.badlogicgames.gdx:gdx:$gdxVersion")
+    implementation("com.badlogicgames.gdx:gdx-backend-android:$gdxVersion")
+    nativos("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a")
+    nativos("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-armeabi-v7a")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }
