@@ -65,6 +65,7 @@ class Partida(
     var nave = false
         private set
     private var segundosParaElGiro = 0f
+    private var ultimaCuracionMs = Double.NEGATIVE_INFINITY
 
     val giroProximo: Boolean
         get() = modo.enOla && !modo.transitando && segundosParaElGiro in 0f..SEGUNDOS_DE_AVISO_DEL_GIRO
@@ -95,7 +96,7 @@ class Partida(
 
     val salud: Float
         get() = ((vertices - VERTICES_PARA_PERDER - grietas.toFloat() / GRIETAS_POR_VERTICE) /
-            (VERTICES_INICIALES - VERTICES_PARA_PERDER)).coerceIn(0f, 1f)
+            (MAXIMO_DE_VERTICES - VERTICES_PARA_PERDER)).coerceIn(0f, 1f)
 
     fun xDelPortal(): Float = MundoLateral.X_JUGADOR + ((portalLlegadaMs - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
 
@@ -196,6 +197,7 @@ class Partida(
         nivelAgudos = 0f
         puntos = 0
         puntosPendientes = 0f
+        ultimaCuracionMs = Double.NEGATIVE_INFINITY
         carrilesActivos = CARRILES_AL_EMPEZAR
         segundosDeGravesFuertes = 0f
         sobreElRastro = false
@@ -281,7 +283,8 @@ class Partida(
 
         val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
         if (confiable) ajustarLlegadas()
-        val seguidorBloquea = seguidor.fase == FaseDelSeguidor.AVISO || seguidor.fase == FaseDelSeguidor.FIJO
+        val seguidorBloquea = seguidor.fase == FaseDelSeguidor.AVISO || seguidor.fase == FaseDelSeguidor.FIJO ||
+            (seguidor.fase == FaseDelSeguidor.SIGUIENDO && seguidor.segundosEnLaFase > SEGUNDOS_ANTES_DE_DEJAR_PASAR_AL_SEGUIDOR)
         if (!modo.transitando && !modo.pendiente && !seguidorBloquea) crearOnda(confiable, golpe)
         resolver()
         if (fase == FaseDePartida.TERMINADA) return
@@ -340,7 +343,8 @@ class Partida(
         if (hayPortal) {
             if (tiempoMs < portalLlegadaMs) return
             hayPortal = false
-            if (abs(yDelPortal - yDelJugador) < PORTAL_RADIO + R_JUGADOR) {
+            val alcance = if (modo.enOla) PORTAL_ALCANCE_EN_OLA else PORTAL_RADIO + R_JUGADOR
+            if (abs(yDelPortal - yDelJugador) < alcance) {
                 portalRecogidoAhora = true
                 puntos += PUNTOS_DEL_PORTAL
                 modo.pedirCambio(destinoDelPortal)
@@ -358,7 +362,10 @@ class Partida(
         }
         val x = MundoLateral.X_JUGADOR + (PORTAL_ANTICIPO_MS / 1000.0).toFloat() * mundo.velocidad
         yDelPortal = if (modo.enOla && mundo.perfil.cantidad > 1) {
-            ((mundo.perfil.sueloEn(x) + mundo.perfil.techoEn(x)) / 2f).coerceIn(MARGEN_Y, 1f - MARGEN_Y)
+            val suelo = mundo.perfil.sueloEn(x) + Ola.RADIO + MARGEN_DEL_PORTAL_EN_OLA
+            val techo = mundo.perfil.techoEn(x) - Ola.RADIO - MARGEN_DEL_PORTAL_EN_OLA
+            val medio = (suelo + techo) / 2f
+            (if (techo > suelo) (if (azar() < 0.5f) suelo else techo) else medio).coerceIn(MARGEN_Y, 1f - MARGEN_Y)
         } else {
             MARGEN_Y + 0.05f + azar() * (1f - 2 * MARGEN_Y - 0.1f)
         }
@@ -471,6 +478,7 @@ class Partida(
 
     private fun avanzarLasNotas(segundos: Float) {
         if (!(modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO)) return
+        val separacionDeNotas = if (carrilesActivos < RutaDeToques.CARRILES) SEPARACION_CON_DOS_CARRILES_MS else SEPARACION_DE_NOTAS_MS
         if (carrilesActivos < RutaDeToques.CARRILES) {
             if (nivelGraves >= NIVEL_PARA_SUBIR && modo.segundosEnElModo >= SEGUNDOS_MINIMOS_PARA_SUBIR) segundosDeGravesFuertes += segundos else segundosDeGravesFuertes = 0f
             if (segundosDeGravesFuertes >= SEGUNDOS_DE_GRAVES_PARA_SUBIR) {
@@ -481,7 +489,7 @@ class Partida(
         }
         patron.generar(predictor, tiempoMs - retrasoMs, anticipoDeNotasMs, intensidad.valor)
         val porCarril = RutaDeToques.CARRILES / carrilesActivos
-        for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i] / porCarril, patron.tiemposPrevistos[i] + retrasoMs)
+        for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i] / porCarril, patron.tiemposPrevistos[i] + retrasoMs, separacionDeNotas)
         notas.avanzar(tiempoMs)
         if (notas.falloAhora) {
             falloDeNotaAhora = true
@@ -523,6 +531,7 @@ class Partida(
             val ajustada = predictor.golpeMasCercano(llegadas[i] - retrasoMs) + retrasoMs
             if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
             if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
+            if (hayPortal && abs(ajustada - portalLlegadaMs) < PORTAL_SEPARACION_MS) continue
             val vieja = llegadas[i]
             for (j in 0 until cantidadDeObstaculos) if (ondas[j] == ondas[i]) llegadas[j] = ajustada
             if (vieja == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
@@ -552,12 +561,14 @@ class Partida(
             }
             if (llegada.isNaN()) return
             if (!separadaDeLasDemas(llegada, max(MS_ENTRE_ONDAS, periodo), -1)) return
+            if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
             if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < max(MS_ENTRE_ONDAS, periodo)) return
         } else {
             if (!golpe) return
             if (!ultimaLlegadaMs.isNaN() && tiempoMs + lead - ultimaLlegadaMs < MS_SIN_RITMO) return
             llegada = tiempoMs + lead
             if (!separadaDeLasDemas(llegada, MS_ENTRE_ONDAS, -1)) return
+            if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
         }
         poblarOnda(llegada, maximoPorOnda)
     }
@@ -640,7 +651,10 @@ class Partida(
                 mejorRacha = max(mejorRacha, rachaActual)
                 esquivaAhora = true
                 puntos += PUNTOS_POR_ESQUIVAR * (1 + min(rachaActual, 20) / 5)
-                if (exigia && vertices < MAXIMO_DE_VERTICES) vertices++
+                if (exigia && vertices < MAXIMO_DE_VERTICES && tiempoMs - ultimaCuracionMs >= MS_ENTRE_CURACIONES) {
+                    vertices++
+                    ultimaCuracionMs = tiempoMs
+                }
             }
             i++
         }
@@ -703,6 +717,12 @@ class Partida(
         private const val GIRO_MIN = 16f
         private const val GIRO_EXTRA = 10f
         private const val MS_DE_GRACIA_AL_GIRAR = 900.0
+        const val PORTAL_ALCANCE_EN_OLA = 0.06f
+        private const val MARGEN_DEL_PORTAL_EN_OLA = 0.03f
+        private const val MS_ENTRE_CURACIONES = 8000.0
+        private const val SEGUNDOS_ANTES_DE_DEJAR_PASAR_AL_SEGUIDOR = 0.6f
+        private const val SEPARACION_CON_DOS_CARRILES_MS = 280.0
+        private const val SEPARACION_DE_NOTAS_MS = 100.0
         const val PORTAL_RADIO = 0.055f
         const val PUNTOS_POR_ESQUIVAR = 10
         const val PUNTOS_PERFECTO = 50

@@ -706,7 +706,8 @@ class PartidaTest {
 
     private fun chuparElPortal(b: Banco) {
         val p = b.partida
-        if (p.hayPortal && p.xDelPortal() - MundoLateral.X_JUGADOR < 0.25f) p.mover(p.yDelPortal)
+        if (!p.hayPortal || p.xDelPortal() - MundoLateral.X_JUGADOR >= 0.25f) return
+        if (p.modo.enOla) p.sostenido = (p.ola.y < p.yDelPortal) != p.ola.invertida else p.mover(p.yDelPortal)
     }
 
     @Test fun `sin portal el modo no cambia por mucho que suene la cancion`() {
@@ -767,7 +768,7 @@ class PartidaTest {
         jugarHastaEstarJugando(b)
         val destinos = HashSet<Escena>()
         var c = 0
-        while (c < 60 * 400 && b.partida.fase == FaseDePartida.JUGANDO && destinos.size < 2) {
+        while (c < 60 * 1500 && b.partida.fase == FaseDePartida.JUGANDO && destinos.size < 2) {
             val antes = b.partida.modo.escena
             var destino: Escena? = null
             var d = 0
@@ -789,13 +790,13 @@ class PartidaTest {
                 assertFalse(b.partida.hayPortal)
             }
         }
-        assertTrue("destinos $destinos", destinos.isNotEmpty())
+        assertEquals("destinos $destinos", 2, destinos.size)
     }
 
     @Test fun `esquivar suma puntos y la salud baja con el dano`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
-        assertEquals(1f, b.partida.salud, 0f)
+        assertEquals(0.5f, b.partida.salud, 1e-4f)
         b.correr(40f, ::esquivador)
         assertTrue(b.partida.puntos >= b.partida.esquivadas * Partida.PUNTOS_POR_ESQUIVAR)
         assertTrue(b.partida.puntos > 0)
@@ -871,5 +872,75 @@ class PartidaTest {
         assertTrue("giros $giros", giros >= 2)
         assertTrue(avisos > 0)
         assertTrue(b.partida.vertices >= vidas)
+    }
+
+    @Test fun `con agudos fuertes el seguidor igual llega a fijarse`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        var fijados = 0
+        var antes = FaseDelSeguidor.AUSENTE
+        b.correr(120f) { banco ->
+            esquivador(banco)
+            val fase = banco.partida.seguidor.fase
+            if (fase == FaseDelSeguidor.AVISO && antes != FaseDelSeguidor.AVISO) fijados++
+            antes = fase
+        }
+        assertTrue("fijados $fijados", fijados >= 3)
+    }
+
+    @Test fun `ningun obstaculo llega cerca del portal`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        var cerca = 0
+        b.correr(200f) { banco ->
+            val p = banco.partida
+            esquivador(banco)
+            if (p.hayPortal) {
+                val llegada = p.tiempoMs + (p.xDelPortal() - MundoLateral.X_JUGADOR) / banco.mundo.velocidad * 1000.0
+                for (i in 0 until p.cantidadDeObstaculos) {
+                    if (!p.resueltoElObstaculo(i) && abs(p.llegadaDelObstaculo(i) - llegada) < 600.0) cerca++
+                }
+            }
+        }
+        assertEquals(0, cerca)
+    }
+
+    @Test fun `con dos carriles ninguna nota repite carril en menos de 280 ms`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var revisadas = 0
+        b.correr(25f) { banco ->
+            esquivador(banco)
+            val n = banco.partida.notas
+            if (banco.partida.carrilesActivos == 2) {
+                for (i in 0 until n.cantidad) for (j in i + 1 until n.cantidad) {
+                    if (n.carril(i) == n.carril(j)) assertTrue(abs(n.tiempo(i) - n.tiempo(j)) >= 280.0)
+                }
+                revisadas += n.cantidad
+            }
+        }
+        assertTrue(revisadas > 0)
+    }
+
+    @Test fun `la ola y la nave se pasan sin dano con la gravedad invertida`() {
+        val vistas = HashSet<Boolean>()
+        var entradas = 0
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        while (vistas.size < 2 && entradas < 12) {
+            irAEscena(b, Escena.OLA)
+            vistas.add(b.partida.nave)
+            val vidas = b.partida.vertices
+            b.correr(25f) { esquivador(it) }
+            assertTrue(b.partida.vertices >= vidas)
+            irAEscena(b, Escena.ORBE)
+            entradas++
+        }
+        assertEquals(2, vistas.size)
     }
 }

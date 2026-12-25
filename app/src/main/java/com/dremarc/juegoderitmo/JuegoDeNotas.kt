@@ -44,9 +44,9 @@ class JuegoDeNotas {
         cantidad = 0
     }
 
-    fun agregar(carril: Int, tMs: Double): Boolean {
+    fun agregar(carril: Int, tMs: Double, separacionMs: Double = 100.0): Boolean {
         if (cantidad >= CAPACIDAD) return false
-        for (i in 0 until cantidad) if (carriles[i] == carril && abs(tiempos[i] - tMs) < 100.0) return false
+        for (i in 0 until cantidad) if (carriles[i] == carril && abs(tiempos[i] - tMs) < separacionMs) return false
         carriles[cantidad] = carril
         tiempos[cantidad] = tMs
         estados[cantidad] = PENDIENTE

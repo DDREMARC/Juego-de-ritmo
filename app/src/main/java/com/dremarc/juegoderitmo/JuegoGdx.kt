@@ -118,6 +118,7 @@ class JuegoGdx(
     private var textoDeRacha = ""
     private var textoDePuntos = ""
     private var puntosMostrados = -1
+    private var segundosParaTextoDePuntos = 0f
     private var textoFinal = ""
     private var textoDeTiempo = ""
 
@@ -252,7 +253,7 @@ class JuegoGdx(
 
     private fun trazo(x1: Float, y1: Float, x2: Float, y2: Float, grosor: Float) {
         formas.rectLine(x1, y1, x2, y2, grosor)
-        if (grosor < 1.5f) return
+        if (grosor < 1.5f || formas.color.a < 0.6f) return
         formas.circle(x1, y1, grosor / 2f, 8)
         formas.circle(x2, y2, grosor / 2f, 8)
     }
@@ -337,7 +338,17 @@ class JuegoGdx(
             }
             if (!tocado && dedoAntes[dedo]) {
                 ruta.alSoltar(dedo)
-                if (dedo == dedoDeArrastre) dedoDeArrastre = -1
+                if (dedo == dedoDeArrastre) {
+                    dedoDeArrastre = -1
+                    for (otro in 0 until MAXIMO_DE_DEDOS) {
+                        if (otro != dedo && ruta.zonaDe(otro) == Zona.ARRASTRE && Gdx.input.isTouched(otro)) {
+                            dedoDeArrastre = otro
+                            xPrevio = Gdx.input.getX(otro).toFloat()
+                            yPrevio = Gdx.input.getY(otro).toFloat()
+                            break
+                        }
+                    }
+                }
             }
             dedoAntes[dedo] = tocado
         }
@@ -493,9 +504,11 @@ class JuegoGdx(
     }
 
     private fun actualizarTextos() {
-        if (partida.puntos != puntosMostrados) {
+        segundosParaTextoDePuntos -= Gdx.graphics.deltaTime
+        if (partida.puntos != puntosMostrados && (segundosParaTextoDePuntos <= 0f || partida.fase == FaseDePartida.TERMINADA)) {
             puntosMostrados = partida.puntos
             textoDePuntos = "puntos $puntosMostrados"
+            segundosParaTextoDePuntos = 0.1f
         }
         if (textoDeVersion.isEmpty()) textoDeVersion = "Versión ${puente.versionActual}"
         if (partida.esquivadas != esquivadasMostradas || partida.rachaActual != rachaMostrada) {
@@ -1101,7 +1114,7 @@ class JuegoGdx(
         val largo = 180f * d
         val grueso = 9f * d
         val salud = partida.salud
-        val tono = if (salud > 0.6f) 0f else if (salud > 0.3f) 0.5f else 1f
+        val tono = if (salud > 0.4f) 0f else if (salud > 0.2f) 0.5f else 1f
         formas.setColor(TINTA_R, TINTA_G, TINTA_B, 0.18f * hud)
         formas.rect(x0, y0, largo, grueso)
         formas.setColor(0.2f + 0.8f * tono, 0.9f - 0.55f * tono, 0.4f - 0.2f * tono, 0.9f * hud)
