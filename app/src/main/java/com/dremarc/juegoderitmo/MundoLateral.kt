@@ -100,7 +100,7 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
 
     private fun agregarAlTerreno(segundos: Float, golpe: Boolean) {
         val mitad = MITAD_DEL_TERRENO_SUAVE + (MITAD_DEL_TERRENO_DURO - MITAD_DEL_TERRENO_SUAVE) * intensidad
-        val deseado = (0.5f + 0.30f * (alturaAgudos - alturaGraves)).coerceIn(mitad + 0.06f, 0.94f - mitad)
+        val deseado = (0.5f + 0.55f * (alturaAgudos - alturaGraves)).coerceIn(mitad + 0.06f, 0.94f - mitad)
         val pendiente = PENDIENTE_DEL_TERRENO * velocidad * aspecto
         val paso = pendiente * segundos
         centroDelTerreno += (deseado - centroDelTerreno).coerceIn(-paso, paso)
@@ -124,7 +124,7 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
     companion object {
         const val VELOCIDAD = 0.22f
         const val X_JUGADOR = 0.2f
-        const val PENDIENTE_DEL_TERRENO = 0.55f
+        const val PENDIENTE_DEL_TERRENO = 0.65f
         const val MITAD_DEL_TERRENO_SUAVE = 0.20f
         const val MITAD_DEL_TERRENO_DURO = 0.145f
         const val ESPINA = 0.065f

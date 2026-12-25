@@ -62,7 +62,7 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
     fun alTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, conNotas: Boolean): Zona {
         if (dedo !in 0 until maximoDeDedos) return Zona.NINGUNA
         val boton = botonDeMusica(x, y)
-        val carril = if (conNotas) carrilDeNota(x, y, ancho, alto) else -1
+        val carril = if (conNotas) carrilDeNota(x, y, ancho, alto, hayDedoEnArrastre()) else -1
         val zona = when {
             boton >= 0 -> Zona.MUSICA
             enElPanel(x, y) -> Zona.PANEL
@@ -98,25 +98,22 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         const val ANTERIOR = 0
         const val REPRODUCIR = 1
         const val SIGUIENTE = 2
-        const val NOTAS_DESDE = 0.64f
-        const val NOTAS_HASTA = 0.97f
-        const val NOTAS_ABAJO = 0.12f
-        const val NOTAS_ARRIBA = 0.72f
+        const val ANCHO_DE_PISTA = 0.9f
+        const val BANDA_DE_NOTAS = 0.3f
         const val RADIO_DEL_ORBE = 0.075f
         const val RADIO_DEL_BOTON = 0.048f
         private const val MARGEN_DEL_BOTON = 1.25f
 
-        fun carrilDeNota(x: Float, y: Float, ancho: Float, alto: Float): Int {
-            val fx = x / ancho
-            val fy = y / alto
-            if (fx < NOTAS_DESDE || fx >= NOTAS_HASTA || fy < NOTAS_ABAJO || fy > NOTAS_ARRIBA) return -1
-            val i = ((fx - NOTAS_DESDE) / (NOTAS_HASTA - NOTAS_DESDE) * CARRILES).toInt()
-            return i.coerceIn(0, CARRILES - 1)
+        fun carrilDeNota(x: Float, y: Float, ancho: Float, alto: Float, hayArrastre: Boolean): Int {
+            if (!hayArrastre && y / alto > BANDA_DE_NOTAS) return -1
+            val u = (x / ancho - 0.5f) / ANCHO_DE_PISTA + 0.5f
+            if (u < 0f || u >= 1f) return -1
+            return (u * CARRILES).toInt().coerceIn(0, CARRILES - 1)
         }
 
-        fun centroDeCarril(i: Int, ancho: Float): Float {
-            val paso = (NOTAS_HASTA - NOTAS_DESDE) / CARRILES
-            return ancho * (NOTAS_DESDE + paso * (i + 0.5f))
-        }
+        fun centroDeCarril(i: Int, ancho: Float): Float =
+            ancho * (0.5f + ((i + 0.5f) / CARRILES - 0.5f) * ANCHO_DE_PISTA)
+
+        fun yDeCarril(i: Int): Float = (i + 0.5f) / CARRILES
     }
 }

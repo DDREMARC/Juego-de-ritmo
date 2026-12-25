@@ -13,7 +13,7 @@ private val RALO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { if (it == 3
 
 private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO) {
     val mundo = MundoLateral()
-    val partida = Partida(mundo)
+    val partida = Partida(mundo).also { it.conPortal = false }
     val periodo = 60000.0 / bpm
     private val ritmo = conRitmo
     private var proximoPulso = 0.0
@@ -31,7 +31,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
             proximoPulso += periodo
         }
         cuadros++
-        mundo.avanzar(CUADRO, activo, 40f, 1f, 0.5f, espectro, golpe, 0.7f)
+        mundo.avanzar(CUADRO, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
         partida.avanzar(CUADRO, activo, subida, golpe, espectro)
         val p = partida
         for (i in 0 until p.cantidadDeObstaculos) {
@@ -58,12 +58,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
 }
 
 private fun pedirCambio(m: ModoDeVista) {
-    repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
-    var c = 0
-    while (!m.pendiente && c < 600) {
-        m.avanzar(CUADRO, 1f)
-        c++
-    }
+    m.pedirCambio()
 }
 
 private fun libreDelSeguidor(p: Partida, y: Float): Boolean {
@@ -664,11 +659,15 @@ class PartidaTest {
         irAEscena(b, Escena.PRIMERA_PERSONA)
         val inicio = b.partida.vertices
         val vistas = ArrayList<Pair<Int, Int>>()
+        var dano = false
         var c = 0
         while (b.partida.notas.fallos < Partida.GRIETAS_POR_VERTICE && c < 60 * 120 && b.partida.fase == FaseDePartida.JUGANDO) {
             b.cuadro()
             esquivador(b)
-            if (b.partida.falloDeNotaAhora) vistas.add(b.partida.notas.fallos to b.partida.grietas)
+            if (b.partida.falloDeNotaAhora) {
+                vistas.add(b.partida.notas.fallos to b.partida.grietas)
+                if (b.partida.notas.fallos == Partida.GRIETAS_POR_VERTICE && b.partida.choqueAhora) dano = true
+            }
             c++
         }
         assertTrue("fallos ${b.partida.notas.fallos}", b.partida.notas.fallos >= Partida.GRIETAS_POR_VERTICE)
@@ -676,7 +675,7 @@ class PartidaTest {
         assertEquals(2 to 2, vistas[1])
         assertEquals(3 to 0, vistas[2])
         assertEquals(0, b.partida.notas.racha)
-        assertEquals(inicio - 1, b.partida.vertices.coerceAtMost(inicio))
+        assertTrue(dano)
     }
 
     @Test fun `una nota acertada no agrieta`() {
@@ -703,5 +702,82 @@ class PartidaTest {
         assertTrue(b.partida.notas.cantidad > 0)
         irAEscena(b, Escena.ORBE)
         assertEquals(0, b.partida.notas.cantidad)
+    }
+
+    private fun chuparElPortal(b: Banco) {
+        val p = b.partida
+        if (p.hayPortal && p.xDelPortal() - MundoLateral.X_JUGADOR < 0.25f) p.mover(p.yDelPortal)
+    }
+
+    @Test fun `sin portal el modo no cambia por mucho que suene la cancion`() {
+        val b = Banco(bpm = 174, espectro = LLENO)
+        b.partida.conPortal = false
+        b.correr(90f, ::esquivador)
+        assertEquals(Escena.ORBE, b.partida.modo.escena)
+        assertFalse(b.partida.hayPortal)
+    }
+
+    @Test fun `el portal aparece y recogerlo cambia de modo`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        var visto = false
+        var recogido = false
+        var c = 0
+        while (c < 60 * 90 && b.partida.modo.escena == Escena.ORBE && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            esquivador(b)
+            if (b.partida.hayPortal) visto = true
+            chuparElPortal(b)
+            if (b.partida.portalRecogidoAhora) recogido = true
+            c++
+        }
+        assertTrue(visto)
+        assertTrue(recogido)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+    }
+
+    @Test fun `un portal que se deja pasar no cambia el modo y vuelve a salir otro`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        var apariciones = 0
+        var habia = false
+        b.correr(100f) { banco ->
+            val p = banco.partida
+            esquivador(banco)
+            if (p.hayPortal && !habia) apariciones++
+            habia = p.hayPortal
+            if (p.hayPortal && p.xDelPortal() - MundoLateral.X_JUGADOR < 0.25f && abs(p.yDelPortal - p.jugadorY) < 0.2f) {
+                p.mover(if (p.yDelPortal > 0.5f) 0.1f else 0.9f)
+            }
+        }
+        assertTrue("apariciones $apariciones", apariciones >= 2)
+        assertEquals(Escena.ORBE, b.partida.modo.escena)
+    }
+
+    @Test fun `el portal propone el siguiente modo y no aparece durante una transicion`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.destinoDelPortal)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        assertEquals(Escena.OLA, b.partida.destinoDelPortal)
+        irAEscena(b, Escena.OLA)
+        assertEquals(Escena.ORBE, b.partida.destinoDelPortal)
+        b.partida.modo.forzarCambio()
+        b.cuadro()
+        assertFalse(b.partida.hayPortal)
+    }
+
+    @Test fun `los graves fuertes suben el nivel de graves y los agudos el de agudos`() {
+        val mundo = MundoLateral()
+        val partida = Partida(mundo)
+        repeat(60 * 6) {
+            mundo.avanzar(CUADRO, true, 40f, 1f, 0.01f, PLANO, false, 0.3f)
+            partida.avanzar(CUADRO, true, 0f, false, PLANO)
+        }
+        assertTrue(partida.nivelGraves > 0.7f)
+        assertTrue(partida.nivelAgudos < 0.3f)
     }
 }

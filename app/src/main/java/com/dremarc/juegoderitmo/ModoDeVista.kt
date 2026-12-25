@@ -19,6 +19,7 @@ class ModoDeVista {
         private set
     var segundosEnElModo = 0f
         private set
+    var porEnergia = true
 
     val enPrimeraPersona: Boolean
         get() = escena == Escena.PRIMERA_PERSONA
@@ -62,6 +63,10 @@ class ModoDeVista {
                 Escena.OLA -> Escena.ORBE
             },
         )
+    }
+
+    fun pedirCambio() {
+        if (!transitando) pendiente = true
     }
 
     fun volverDeLado() {
@@ -112,8 +117,8 @@ class ModoDeVista {
         corto += (energia - corto) * (1f - exp(-segundos / SEGUNDOS_CORTO))
         largo += (energia - largo) * (1f - exp(-segundos / SEGUNDOS_LARGO))
         sostenido = if (abs(corto - largo) >= DIFERENCIA_FUERTE) sostenido + segundos else 0f
-        val porEnergia = segundosEnElModo >= MINIMO_EN_EL_MODO && sostenido >= SEGUNDOS_SOSTENIDOS
-        if (porEnergia) pendiente = true
+        val cambiaAhora = porEnergia && segundosEnElModo >= MINIMO_EN_EL_MODO && sostenido >= SEGUNDOS_SOSTENIDOS
+        if (cambiaAhora) pendiente = true
     }
 
     private fun fp(e: Escena) = if (e == Escena.PRIMERA_PERSONA) 1f else 0f
