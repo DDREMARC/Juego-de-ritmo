@@ -2,14 +2,14 @@
 
 Un juego para Android que sigue la música que suena en tu teléfono.
 
-**Hoy es solo la primera prueba:** un círculo que late con el sonido interno del teléfono, sea una canción, un video o un audio, y un contador de golpes. No abre el micrófono, no usa internet y no graba nada.
+**Hoy es solo la primera prueba:** un círculo que late con el sonido interno del teléfono, sea una canción, un video o un audio, y un contador de golpes. No abre el micrófono y no graba nada. Usa internet solo para buscar versiones nuevas.
 
 ## Instalarla en tu teléfono
 
 1. En el teléfono, abre [Releases](https://github.com/DDREMARC/Juego-de-ritmo/releases) y toca el archivo `.apk` de la versión más nueva.
 2. Abre el archivo descargado y acepta instalar apps de esa fuente.
 
-Si ya tenías una versión, desinstálala primero: cada versión de prueba lleva una firma distinta. No pierdes nada, porque la app no guarda datos.
+Si ya tenías una versión anterior a la 0.3, desinstálala primero, una sola vez: desde la 0.3 la firma es fija y las versiones nuevas se instalan encima. Después, la app se actualiza sola desde su pantalla de inicio (**Buscar actualización**).
 
 ## Probarla
 

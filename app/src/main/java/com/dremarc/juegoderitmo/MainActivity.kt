@@ -31,10 +31,12 @@ private enum class Paso { PEDIR_PERMISO, IR_A_AJUSTES, LISTO, SIN_OIDO }
 class MainActivity : ComponentActivity() {
 
     private var paso by mutableStateOf(Paso.PEDIR_PERMISO)
+    private val actualizador by lazy { Actualizador(this) }
+    private var enSegundoPlano by mutableStateOf(false)
 
     private val pedirPermiso =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { aceptado ->
-            if (aceptado) jugar() else paso = Paso.IR_A_AJUSTES
+            paso = if (aceptado) Paso.LISTO else Paso.IR_A_AJUSTES
         }
 
     private val volverDelJuego =
@@ -52,7 +54,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             when (paso) {
-                Paso.LISTO -> Aviso("Juego de ritmo", "Jugar") { jugar() }
+                Paso.LISTO -> PantallaInicio(actualizador, enSegundoPlano) { jugar() }
                 Paso.PEDIR_PERMISO -> Aviso(
                     "Para seguir la música necesito permiso de audio.\n\n" +
                         "Android lo llama micrófono, pero el juego solo oye lo que suena dentro del teléfono. " +
@@ -71,6 +73,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        enSegundoPlano = true
+        super.onStop()
+    }
+
     override fun onSaveInstanceState(salida: Bundle) {
         super.onSaveInstanceState(salida)
         salida.putInt(CLAVE_PASO, paso.ordinal)
@@ -78,13 +85,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        enSegundoPlano = false
         val tengoPermiso =
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (tengoPermiso && (paso == Paso.PEDIR_PERMISO || paso == Paso.IR_A_AJUSTES)) jugar()
+        if (tengoPermiso && (paso == Paso.PEDIR_PERMISO || paso == Paso.IR_A_AJUSTES)) paso = Paso.LISTO
     }
 
     private fun jugar() {
-        paso = Paso.LISTO
         volverDelJuego.launch(Intent(this, MundoActivity::class.java))
     }
 

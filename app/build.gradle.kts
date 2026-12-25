@@ -14,8 +14,8 @@ android {
         applicationId = "com.dremarc.juegoderitmo"
         minSdk = 29 // Android 10
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -28,6 +28,24 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    val rutaDeLlave = System.getenv("JUEGO_KEYSTORE_PATH")
+    signingConfigs {
+        if (rutaDeLlave != null) {
+            create("juego") {
+                storeFile = file(rutaDeLlave)
+                storeType = "PKCS12"
+                storePassword = System.getenv("JUEGO_KEYSTORE_PASSWORD")
+                keyAlias = "juego"
+                keyPassword = System.getenv("JUEGO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (rutaDeLlave != null) signingConfig = signingConfigs.getByName("juego")
+        }
     }
 
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("gdx-nativos"))
@@ -69,4 +87,5 @@ dependencies {
     nativos("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a")
     nativos("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-armeabi-v7a")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }

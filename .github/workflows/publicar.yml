@@ -24,7 +24,24 @@ jobs:
         run: |
           test -f ".github/notas/$VERSION.md"
           grep -q "versionName = \"${VERSION#v}\"" app/build.gradle.kts
-      - run: sh ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug
+      - name: Preparar la firma
+        env:
+          JUEGO_KEYSTORE_BASE64: ${{ secrets.JUEGO_KEYSTORE_BASE64 }}
+          JUEGO_KEYSTORE_PASSWORD: ${{ secrets.JUEGO_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$JUEGO_KEYSTORE_BASE64" ] || [ -z "$JUEGO_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Faltan los secretos JUEGO_KEYSTORE_BASE64 y JUEGO_KEYSTORE_PASSWORD. Agrégalos en Settings > Secrets and variables > Actions y vuelve a lanzar."
+            exit 1
+          fi
+          printf '%s' "$JUEGO_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/juego.p12"
+          echo "JUEGO_KEYSTORE_PATH=$RUNNER_TEMP/juego.p12" >> "$GITHUB_ENV"
+      - name: Armar el APK
+        env:
+          JUEGO_KEYSTORE_PASSWORD: ${{ secrets.JUEGO_KEYSTORE_PASSWORD }}
+        run: sh ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug
+      - name: Borrar la llave temporal
+        if: always()
+        run: rm -f "$RUNNER_TEMP/juego.p12"
       - name: Revisar el APK
         run: |
           corta="${VERSION#v}"
