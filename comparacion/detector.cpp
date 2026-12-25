@@ -1,4 +1,3 @@
-// Mismo detector de golpes, en C++. Misma prueba que en Kotlin: bombo falso a 174 BPM.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -22,7 +21,7 @@ public:
         for (int k = 0; k < 3; k++) {
             double ahora = valorDeBanda(bandas[k], n);
             double subida = ahora - anterior[k];
-            if (subida > 0) suma += bandas[k].peso * subida; // solo sube
+            if (subida > 0) suma += bandas[k].peso * subida;
             anterior[k] = ahora;
         }
         bool golpe = suma > 0.05 && suma > promedio() + 1.5 * desviacion() && hora - ultimoGolpe >= 200.0;
@@ -142,3 +141,4 @@ int main() {
     double us = chrono::duration<double, micro>(chrono::steady_clock::now() - t0).count();
     printf("C++    golpes=%d (esperados ~%d)  %.1f us por cuadro\n", golpes, (int)(segundos * bpm / 60.0), us / cuadros);
 }
+

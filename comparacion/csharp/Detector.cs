@@ -1,4 +1,3 @@
-// Mismo detector de golpes, en C#. Misma prueba que en Kotlin: bombo falso a 174 BPM.
 using System;
 using System.Diagnostics;
 
@@ -28,7 +27,7 @@ class DetectorDeGolpes {
         for (int k = 0; k < 3; k++) {
             double ahora = ValorDeBanda(bandas[k], n);
             double subida = ahora - anterior[k];
-            if (subida > 0) suma += bandas[k].Peso * subida; // solo sube
+            if (subida > 0) suma += bandas[k].Peso * subida;
             anterior[k] = ahora;
         }
         bool golpe = suma > 0.05 && suma > Promedio() + 1.5 * Desviacion() && hora - ultimoGolpe >= 200.0;
@@ -143,3 +142,4 @@ static class Programa {
         Console.WriteLine($"C#     golpes={golpes} (esperados ~{segundos * bpm / 60})  {us / cuadros:F1} us por cuadro");
     }
 }
+

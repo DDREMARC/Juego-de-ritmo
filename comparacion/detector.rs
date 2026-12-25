@@ -1,4 +1,3 @@
-// Mismo detector de golpes, en Rust. Misma prueba que en Kotlin: bombo falso a 174 BPM.
 use std::f64::consts::PI;
 use std::time::Instant;
 
@@ -48,7 +47,7 @@ impl DetectorDeGolpes {
         for k in 0..3 {
             let ahora = self.valor_de_banda(k, n);
             let subida = ahora - self.anterior[k];
-            if subida > 0.0 { suma += self.bandas[k].peso * subida; } // solo sube
+            if subida > 0.0 { suma += self.bandas[k].peso * subida; }
             self.anterior[k] = ahora;
         }
         let golpe = suma > 0.05
@@ -176,3 +175,4 @@ fn main() {
     let us = t0.elapsed().as_secs_f64() * 1e6;
     println!("Rust   golpes={} (esperados ~{})  {:.1} us por cuadro", golpes, segundos * bpm / 60, us / cuadros as f64);
 }
+

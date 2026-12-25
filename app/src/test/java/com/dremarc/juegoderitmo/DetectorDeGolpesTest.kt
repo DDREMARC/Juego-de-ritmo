@@ -11,10 +11,6 @@ import org.junit.Test
 private const val TASA = 44100
 private const val CUADRO_MS = 1000.0 / 60.0
 
-/**
- * Hace música falsa: un bombo en cada tiempo (un tono grave que se apaga, con un chasquido)
- * y, si se pide, un tono suave y parejo de fondo.
- */
 private fun musicaFalsa(bpm: Int, segundos: Int, conFondo: Boolean): DoubleArray {
     val salida = DoubleArray(TASA * segundos)
     val muestrasPorGolpe = TASA * 60.0 / bpm
@@ -27,7 +23,7 @@ private fun musicaFalsa(bpm: Int, segundos: Int, conFondo: Boolean): DoubleArray
             if (inicio + i >= salida.size) break
             val t = i / TASA.toDouble()
             var v = 0.7 * sin(2 * PI * 60 * t) * exp(-t / 0.05)
-            if (i < 200) { // chasquido corto con ruido
+            if (i < 200) {
                 ruido = ruido * 1103515245 + 12345
                 v += 0.3 * ((ruido shr 16 and 0x7FFF) / 16384.0 - 1.0) * (1 - i / 200.0)
             }
@@ -39,7 +35,6 @@ private fun musicaFalsa(bpm: Int, segundos: Int, conFondo: Boolean): DoubleArray
     return salida
 }
 
-/** Hace lo que hace el teléfono: cada cuadro entrega 1024 muestras de 8 bits (-128 a 127). */
 private fun escuchar(audio: DoubleArray, volumen: Double): List<Double> {
     val detector = DetectorDeGolpes(TASA)
     val golpes = mutableListOf<Double>()
@@ -64,7 +59,6 @@ class DetectorDeGolpesTest {
         val golpes = escuchar(audio, volumen)
         val cadaMs = 60000.0 / bpm
         val esperados = ((audio.size * 1000.0 / TASA - 100) / cadaMs).toInt()
-        // Cada golpe real debe tener una detección pegada (hasta 80 ms después).
         for (n in 1 until esperados) {
             val hora = n * cadaMs
             assertTrue(
@@ -72,7 +66,6 @@ class DetectorDeGolpesTest {
                 golpes.any { it >= hora - 20 && it <= hora + 80 },
             )
         }
-        // Y no debe inventar golpes de más.
         assertTrue(
             "bpm=$bpm vol=$volumen: ${golpes.size} detecciones para ~$esperados golpes",
             golpes.size <= esperados + 1,
@@ -96,7 +89,6 @@ class DetectorDeGolpesTest {
 
     @Test fun `un tono parejo no tiene golpes`() {
         val tono = DoubleArray(TASA * 5) { 0.5 * sin(2 * PI * 200 * it / TASA) }
-        // Al empezar el tono sí hay un «golpe» (algo apareció de la nada); después, ninguno.
         assertEquals(0, escuchar(tono, 1.0).count { it > 500 })
     }
 
@@ -107,7 +99,6 @@ class DetectorDeGolpesTest {
         var cuenta = 0
         var hora = 0.0
         repeat(30) { detector.procesar(calla, hora); hora += CUADRO_MS }
-        // Dos golpes secos separados por 100 ms.
         if (detector.procesar(golpe, hora)) cuenta++
         hora += CUADRO_MS
         repeat(5) { detector.procesar(calla, hora); hora += CUADRO_MS }
@@ -116,7 +107,8 @@ class DetectorDeGolpesTest {
     }
 
     @Test fun `una tasa de muestreo baja no rompe nada`() {
-        val detector = DetectorDeGolpes(8000) // la banda de agudos no cabe: se ignora
+        val detector = DetectorDeGolpes(8000)
         detector.procesar(IntArray(1024) { (50 * sin(it * 0.1)).roundToInt() }, 0.0)
     }
 }
+

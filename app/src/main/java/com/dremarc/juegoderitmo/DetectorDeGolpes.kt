@@ -6,37 +6,21 @@ import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Busca los golpes del ritmo en el sonido que sale del teléfono.
- * No usa nada de Android: recibe números y dice si hubo un golpe, así se puede probar en el computador.
- *
- * Cómo funciona, en corto:
- * 1. Saca las frecuencias del pedacito de sonido (FFT).
- * 2. Las junta en tres bandas: graves, medios y agudos.
- * 3. Mide cuánto SUBIÓ cada banda desde la lectura anterior (bajar no cuenta).
- * 4. Hay golpe si esa subida supera el promedio del último segundo por un buen margen.
- */
 class DetectorDeGolpes(
-    /** Muestras por segundo del sonido. Viene de Visualizer.samplingRate dividido entre 1000. */
     private val tasaHz: Int,
     private val bandas: List<Banda> = BANDAS_NORMALES,
     private val msDeMemoria: Double = 1000.0,
     private val desviacionesSobreElPromedio: Double = 1.5,
     private val msEntreGolpes: Double = 200.0,
-    /** Subida mínima para contar como golpe. Evita que el ruido de fondo parezca un golpe. */
     private val subidaMinima: Double = 0.05,
 ) {
-    /** Una zona de frecuencias y cuánto pesa en la suma. */
     data class Banda(val desdeHz: Double, val hastaHz: Double, val peso: Double)
 
-    /** La subida (ya con pesos) de la última lectura. Sirve para mostrar o ajustar. */
     var ultimaSubida = 0.0
         private set
 
-    // Lo que valía cada banda en la lectura anterior.
     private val anterior = DoubleArray(bandas.size)
 
-    // Las subidas del último segundo: un anillo con su hora.
     private val horas = DoubleArray(CAPACIDAD)
     private val subidas = DoubleArray(CAPACIDAD)
     private var primero = 0
@@ -44,7 +28,6 @@ class DetectorDeGolpes(
 
     private var horaDelUltimoGolpe = Double.NEGATIVE_INFINITY
 
-    // Todo esto se prepara una sola vez por tamaño, para no gastar batería en cada lectura.
     private var tamano = 0
     private var ventana = DoubleArray(0)
     private var coseno = DoubleArray(0)
@@ -52,16 +35,11 @@ class DetectorDeGolpes(
     private var re = DoubleArray(0)
     private var im = DoubleArray(0)
 
-    /**
-     * [muestras]: valores de -128 a 127 (0 es silencio). [hora]: milisegundos, siempre creciendo.
-     * Devuelve true si en esta lectura hubo un golpe.
-     */
     fun procesar(muestras: IntArray, hora: Double): Boolean {
         val n = potenciaDeDosHasta(muestras.size)
         if (n < 8) return false
         preparar(n)
 
-        // La ventana de Hann suaviza los bordes del pedazo; sin ella aparecen frecuencias falsas.
         for (i in 0 until n) {
             re[i] = muestras[i] * ventana[i] / 128.0
             im[i] = 0.0
@@ -71,7 +49,6 @@ class DetectorDeGolpes(
         var suma = 0.0
         for ((k, banda) in bandas.withIndex()) {
             val ahora = valorDeBanda(banda, n)
-            // «Solo sube»: lo que baja se descarta.
             val subida = ahora - anterior[k]
             if (subida > 0) suma += banda.peso * subida
             anterior[k] = ahora
@@ -86,25 +63,22 @@ class DetectorDeGolpes(
         return golpe
     }
 
-    /** ln(1 + 10 * promedio de magnitudes): el logaritmo hace que un golpe suave también se note. */
     private fun valorDeBanda(banda: Banda, n: Int): Double {
         val primerBin = maxOf(1, Math.ceil(banda.desdeHz * n / tasaHz).toInt())
         val ultimoBin = minOf(n / 2 - 1, Math.floor(banda.hastaHz * n / tasaHz).toInt())
-        if (ultimoBin < primerBin) return 0.0 // esta banda no cabe en esta tasa de muestreo
+        if (ultimoBin < primerBin) return 0.0
         var suma = 0.0
         for (b in primerBin..ultimoBin) suma += sqrt(re[b] * re[b] + im[b] * im[b])
-        // El 4 / n deja la magnitud en «fracción del volumen máximo» (la Hann resta la mitad).
         val promedio = suma / (ultimoBin - primerBin + 1) * 4.0 / n
         return ln(1.0 + 10.0 * promedio)
     }
 
     private fun recordar(hora: Double, valor: Double) {
-        // Tira lo que ya tiene más de un segundo.
         while (cantidad > 0 && hora - horas[primero] > msDeMemoria) {
             primero = (primero + 1) % CAPACIDAD
             cantidad--
         }
-        if (cantidad == CAPACIDAD) { // lleno: se va el más viejo
+        if (cantidad == CAPACIDAD) {
             primero = (primero + 1) % CAPACIDAD
             cantidad--
         }
@@ -142,9 +116,7 @@ class DetectorDeGolpes(
         im = DoubleArray(n)
     }
 
-    /** FFT clásica «mariposa» (Cooley-Tukey): el resultado queda en re e im. */
     private fun fft(n: Int) {
-        // Primero se reordenan las muestras por bits invertidos.
         var j = 0
         for (i in 1 until n) {
             var bit = n shr 1
@@ -186,14 +158,13 @@ class DetectorDeGolpes(
     }
 
     companion object {
-        /** Graves (bombo), medios (voz, caja) y agudos (platillos). Los graves pesan más. */
         val BANDAS_NORMALES = listOf(
             Banda(40.0, 150.0, 1.5),
             Banda(150.0, 2000.0, 1.0),
             Banda(2000.0, 10000.0, 0.5),
         )
 
-        // Alcanza de sobra para un segundo de lecturas, incluso a 240 por segundo.
         private const val CAPACIDAD = 512
     }
 }
+
