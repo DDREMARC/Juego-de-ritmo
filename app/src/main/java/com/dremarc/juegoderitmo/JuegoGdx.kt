@@ -229,6 +229,7 @@ class JuegoGdx(
         dibujarLineas()
         dibujarRastro()
         dibujarObstaculos()
+        dibujarPistaDelMonigote()
         dibujarPortal()
         dibujarSeguidor()
         dibujarNotas()
@@ -317,6 +318,8 @@ class JuegoGdx(
                     Zona.ARRASTRE -> {
                         if (menu.aceptaToques) {
                             tocarBoton(xPantalla, y)
+                        } else if (enJuego && modo.enMonigote) {
+                            partida.saltar()
                         } else if (enJuego && dedoDeArrastre < 0) {
                             dedoDeArrastre = dedo
                             xPrevio = xPantalla
@@ -484,6 +487,7 @@ class JuegoGdx(
         }
         if (partida.esquivaAhora) particulas.emitir(8, jx, jy, 200f * d)
         if (partida.portalRecogidoAhora) particulas.emitir(30, jx, jy, 300f * d)
+        if (partida.saltoAhora) particulas.emitir(5, jx, jy, 130f * d)
         if (partida.choqueAhora || partida.esquivaAhora || partida.portalRecogidoAhora) apretado = 1f
         if (partida.aciertoDeNotaAhora != Acierto.NADA) {
             gradoTexto = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) TEXTO_PERFECTO else TEXTO_BIEN
@@ -773,14 +777,17 @@ class JuegoGdx(
         val d = Gdx.graphics.density
         val e = partida.modo.mezcla
         val mo = partida.modo.mezclaOla
+        val mm = partida.modo.mezclaMonigote
         proyectar(MundoLateral.X_JUGADOR, partida.yDelJugador, e)
         val cx = px
         val cy = py + e * alto * 0.03f
         val alfa = alfaDelJugador()
-        val aOrbe = (1f - mo) * alfa
+        val aOrbe = max(0f, 1f - mo - mm) * alfa
         val aOla = mo * alfa
+        val aMonigote = mm * alfa
         if (aOrbe > 0.01f) dibujarPoligono(cx, cy, aOrbe, d, e)
         if (aOla > 0.01f) dibujarTriangulo(cx, cy, aOla, d)
+        if (aMonigote > 0.01f) dibujarMonigote(cx, cy, aMonigote, d)
     }
 
     private fun dibujarPoligono(cx: Float, cy: Float, a: Float, d: Float, e: Float) {
@@ -1053,6 +1060,76 @@ class JuegoGdx(
         formas.end()
     }
 
+    private fun dibujarPistaDelMonigote() {
+        val mm = partida.modo.mezclaMonigote
+        if (mm <= 0.02f) return
+        val d = Gdx.graphics.density
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        empezarFormas()
+        val ySuelo = (Monigote.SUELO_Y - Monigote.RADIO) * alto
+        val yTecho = (Monigote.TECHO_Y + Monigote.RADIO) * alto
+        formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.12f * mm)
+        formas.rectLine(0f, ySuelo, ancho, ySuelo, 8f * d)
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.12f * mm)
+        formas.rectLine(0f, yTecho, ancho, yTecho, 8f * d)
+        formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * mm)
+        trazo(0f, ySuelo, ancho, ySuelo, 2.4f * d)
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * mm)
+        trazo(0f, yTecho, ancho, yTecho, 2.4f * d)
+        val pinchos = partida.pinchos
+        for (i in 0 until pinchos.cantidad) {
+            val xn = partida.xDelPincho(i)
+            if (xn > 1.12f || xn < -0.1f) continue
+            val enElTecho = pinchos.enElTecho(i)
+            val base = if (enElTecho) yTecho else ySuelo
+            val signo = if (enElTecho) -1f else 1f
+            val x = xn * ancho
+            val mitad = ancho * 0.017f
+            val altura = Pinchos.ALTURA * alto
+            val atenuado = if (pinchos.resuelto(i)) 0.35f else 1f
+            formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.25f * mm * atenuado)
+            formas.triangle(x - mitad, base, x + mitad, base, x, base + signo * altura)
+            formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * mm * atenuado)
+            trazo(x - mitad, base, x, base + signo * altura, 2.6f * d)
+            trazo(x, base + signo * altura, x + mitad, base, 2.6f * d)
+            trazo(x - mitad, base, x + mitad, base, 2.6f * d)
+        }
+        formas.end()
+    }
+
+    private fun dibujarMonigote(cx: Float, cy: Float, a: Float, d: Float) {
+        val m = partida.monigote
+        val signo = if (m.invertido) -1f else 1f
+        val u = alto * 0.07f
+        val fase = if (m.enSuelo) reloj * 11f else 0f
+        val paso = if (m.enSuelo) sin(fase) else 0.9f
+        val contrapaso = if (m.enSuelo) -paso else -0.5f
+        val aplastado = apretado * apretado
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        empezarFormas()
+        val baseY = cy - signo * u * 0.55f
+        val caderaY = baseY + signo * u * 0.95f
+        val hombroY = baseY + signo * u * 1.55f
+        val cabezaY = baseY + signo * u * 1.95f
+        val rojo = 0.85f + 0.15f * aplastado
+        formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.12f * a)
+        formas.rectLine(cx, caderaY, cx, hombroY, 9f * d)
+        formas.setColor(1f, rojo, rojo, a)
+        trazo(cx, caderaY, cx, hombroY, 2.6f * d)
+        trazo(cx, caderaY, cx + paso * u * 0.5f, baseY, 2.6f * d)
+        trazo(cx, caderaY, cx + contrapaso * u * 0.5f, baseY + signo * u * 0.05f, 2.6f * d)
+        trazo(cx, hombroY - signo * u * 0.15f, cx + contrapaso * u * 0.55f, hombroY - signo * u * 0.6f, 2.6f * d)
+        trazo(cx, hombroY - signo * u * 0.15f, cx + paso * u * 0.55f, hombroY - signo * u * 0.6f, 2.6f * d)
+        aro(cx, cabezaY, u * 0.3f, u * 0.3f, 1f, rojo, rojo, a, 2.6f * d, 300)
+        formas.end()
+        lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        lote.begin()
+        val aura = u * 3.2f
+        lote.setColor(VERDE_R, VERDE_G, VERDE_B, 0.25f * a)
+        lote.draw(brillo, cx - aura / 2f, (baseY + cabezaY) / 2f - aura / 2f, aura, aura)
+        lote.end()
+    }
+
     private fun dibujarPortal() {
         if (!partida.hayPortal) return
         val xn = partida.xDelPortal()
@@ -1238,8 +1315,10 @@ class JuegoGdx(
             val aviso = when {
                 ciclo.estado != Estado.OYENDO -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
+                partida.avisoDeVuelco -> TEXTO_VUELCO
                 partida.fase == FaseDePartida.CALMA -> TEXTO_BUSCANDO
                 modo.enOla && !modo.transitando && modo.segundosEnElModo < 6f -> if (partida.nave) TEXTO_NAVE else TEXTO_OLA
+                modo.enMonigote && !modo.transitando && modo.segundosEnElModo < 6f -> TEXTO_MONIGOTE
                 modo.enPrimeraPersona && !modo.transitando && modo.segundosEnElModo < 6f -> TEXTO_PIANO
                 else -> ""
             }
@@ -1359,6 +1438,8 @@ class JuegoGdx(
         const val TINTA_B = 0.89f
         const val TEXTO_BUSCANDO = "Buscando el ritmo…\nArrastra el dedo para moverte"
         const val TEXTO_NIVEL = "¡Subiendo de nivel!"
+        const val TEXTO_VUELCO = "¡Boca abajo!"
+        const val TEXTO_MONIGOTE = "Monigote: toca para saltar y toca otra vez en el aire para el doble salto"
         const val TEXTO_GIRO = "¡La gravedad se invierte!"
         const val TEXTO_NAVE = "Nave: mantén el dedo para subir y suéltalo para caer"
         const val TEXTO_OLA = "Ola: mantén el dedo para subir y suéltalo para bajar"

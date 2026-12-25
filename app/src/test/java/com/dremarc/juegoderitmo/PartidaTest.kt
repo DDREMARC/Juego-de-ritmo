@@ -943,4 +943,95 @@ class PartidaTest {
         }
         assertEquals(2, vistas.size)
     }
+
+    private fun irAMonigote(b: Banco) {
+        b.partida.modo.pedirCambio(Escena.MONIGOTE)
+        var c = 0
+        while ((b.partida.modo.escena != Escena.MONIGOTE || b.partida.modo.transitando) && c < 60 * 30) {
+            b.cuadro()
+            esquivador(b)
+            c++
+        }
+        assertEquals(Escena.MONIGOTE, b.partida.modo.escena)
+        assertFalse(b.partida.modo.transitando)
+    }
+
+    private fun saltador(b: Banco) {
+        val p = b.partida
+        val m = p.monigote
+        var proximo = -1
+        for (i in 0 until p.pinchos.cantidad) {
+            if (p.pinchos.resuelto(i)) continue
+            if (proximo < 0 || p.pinchos.llegada(i) < p.pinchos.llegada(proximo)) proximo = i
+        }
+        if (proximo < 0) return
+        val t = ((p.pinchos.llegada(proximo) - p.tiempoMs) / 1000.0).toFloat()
+        if (t <= 0f || t > 0.3f) return
+        if (m.enSuelo) {
+            p.saltar()
+        } else if (m.saltos == 1 && (if (m.invertido) m.vy > 0f else m.vy < 0f) && m.alturaSobreLaSuperficie < 0.2f) {
+            p.saltar()
+        }
+    }
+
+    @Test fun `el monigote se pasa saltando y doble saltando sin recibir dano a distintos ritmos`() {
+        for ((bpm, espectro) in listOf(80 to RALO, 120 to PLANO, 174 to LLENO)) {
+            val b = Banco(bpm = bpm, espectro = espectro)
+            jugarHastaEstarJugando(b)
+            irAMonigote(b)
+            val vidas = b.partida.vertices
+            var pares = 0
+            var vueltas = 0
+            var antes = b.partida.monigote.invertido
+            var info = ""
+            b.correr(150f) { banco ->
+                saltador(banco)
+                if (banco.partida.choqueAhora && info.isEmpty()) {
+                    val p = banco.partida
+                    val m = p.monigote
+                    info = "t=${p.tiempoMs} y=${m.alturaSobreLaSuperficie} vy=${m.vy} saltos=${m.saltos} inv=${m.invertido} cae=${m.cayendoAlOtroLado} pinchos=" + (0 until p.pinchos.cantidad).joinToString { "${(p.pinchos.llegada(it) - p.tiempoMs).toInt()}/${p.pinchos.resuelto(it)}/${p.pinchos.enElTecho(it)}" }
+                }
+                if (banco.partida.monigote.invertido != antes) vueltas++
+                antes = banco.partida.monigote.invertido
+                val p = banco.partida
+                for (i in 0 until p.pinchos.cantidad) {
+                    for (j in i + 1 until p.pinchos.cantidad) {
+                        if (kotlin.math.abs(p.pinchos.llegada(i) - p.pinchos.llegada(j)) in 600.0..700.0) pares++
+                    }
+                }
+            }
+            assertEquals("bpm $bpm $info", FaseDePartida.JUGANDO, b.partida.fase)
+            assertTrue("bpm $bpm vidas ${b.partida.vertices} de $vidas", b.partida.vertices >= vidas)
+            assertTrue("bpm $bpm esquivadas ${b.partida.esquivadas}", b.partida.esquivadas >= 10)
+            if (bpm == 174) assertTrue("vueltas $vueltas", vueltas >= 1)
+            if (bpm == 174) assertTrue("pares $pares", pares > 0)
+        }
+    }
+
+    @Test fun `el monigote no recibe dano si no hay pinchos en su lado y quedarse quieto si lo cuesta`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        val vidas = b.partida.vertices
+        b.correr(60f)
+        assertTrue(b.partida.vertices < vidas || b.partida.fase == FaseDePartida.TERMINADA)
+    }
+
+    @Test fun `no hay pinchos en el modo normal ni al salir del monigote`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        assertEquals(0, b.partida.pinchos.cantidad)
+        irAMonigote(b)
+        b.correr(10f) { saltador(it) }
+        b.partida.modo.pedirCambio(Escena.ORBE)
+        var c = 0
+        while (b.partida.modo.escena == Escena.MONIGOTE && c < 60 * 10) {
+            b.cuadro()
+            saltador(b)
+            c++
+        }
+        b.correr(3f) { esquivador(it) }
+        assertEquals(0, b.partida.pinchos.cantidad)
+        assertEquals(Escena.ORBE, b.partida.modo.escena)
+    }
 }

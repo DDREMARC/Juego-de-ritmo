@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.min
 
-enum class Escena { ORBE, PRIMERA_PERSONA, OLA }
+enum class Escena { ORBE, PRIMERA_PERSONA, OLA, MONIGOTE }
 
 class ModoDeVista {
     var escena = Escena.ORBE
@@ -12,6 +12,8 @@ class ModoDeVista {
     var mezcla = 0f
         private set
     var mezclaOla = 0f
+        private set
+    var mezclaMonigote = 0f
         private set
     var transitando = false
         private set
@@ -27,6 +29,9 @@ class ModoDeVista {
     val enOla: Boolean
         get() = escena == Escena.OLA
 
+    val enMonigote: Boolean
+        get() = escena == Escena.MONIGOTE
+
     private var desde = Escena.ORBE
     private var avance = 0f
     private var corto = 0f
@@ -40,6 +45,7 @@ class ModoDeVista {
         desde = Escena.ORBE
         mezcla = 0f
         mezclaOla = 0f
+        mezclaMonigote = 0f
         transitando = false
         pendiente = false
         destinoPedido = null
@@ -67,6 +73,7 @@ class ModoDeVista {
                     Escena.ORBE -> Escena.PRIMERA_PERSONA
                     Escena.PRIMERA_PERSONA -> Escena.OLA
                     Escena.OLA -> Escena.ORBE
+                    Escena.MONIGOTE -> Escena.ORBE
                 }
             },
         )
@@ -105,11 +112,13 @@ class ModoDeVista {
         val e = avance * avance * (3f - 2f * avance)
         mezcla = fp(desde) + (fp(escena) - fp(desde)) * e
         mezclaOla = ola(desde) + (ola(escena) - ola(desde)) * e
+        mezclaMonigote = mon(desde) + (mon(escena) - mon(desde)) * e
         if (avance >= 1f) {
             transitando = false
             avance = 0f
             mezcla = fp(escena)
             mezclaOla = ola(escena)
+            mezclaMonigote = mon(escena)
             if (volverAlTerminar) {
                 volverAlTerminar = false
                 if (escena != Escena.ORBE) irA(Escena.ORBE)
@@ -135,6 +144,8 @@ class ModoDeVista {
     private fun fp(e: Escena) = if (e == Escena.PRIMERA_PERSONA) 1f else 0f
 
     private fun ola(e: Escena) = if (e == Escena.OLA) 1f else 0f
+
+    private fun mon(e: Escena) = if (e == Escena.MONIGOTE) 1f else 0f
 
     companion object {
         const val SEGUNDOS_DE_CAMBIO = 1.5f
