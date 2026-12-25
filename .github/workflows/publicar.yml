@@ -29,8 +29,12 @@ jobs:
           JUEGO_KEYSTORE_BASE64: ${{ secrets.JUEGO_KEYSTORE_BASE64 }}
           JUEGO_KEYSTORE_PASSWORD: ${{ secrets.JUEGO_KEYSTORE_PASSWORD }}
         run: |
+          if [ -z "$JUEGO_KEYSTORE_BASE64" ] && [ -z "$JUEGO_KEYSTORE_PASSWORD" ]; then
+            echo "::warning::No hay firma fija: esta versión sale con una firma temporal. Para instalar la siguiente encima, habrá que desinstalarla antes. Agrega JUEGO_KEYSTORE_BASE64 y JUEGO_KEYSTORE_PASSWORD en Settings > Secrets and variables > Actions."
+            exit 0
+          fi
           if [ -z "$JUEGO_KEYSTORE_BASE64" ] || [ -z "$JUEGO_KEYSTORE_PASSWORD" ]; then
-            echo "::error::Faltan los secretos JUEGO_KEYSTORE_BASE64 y JUEGO_KEYSTORE_PASSWORD. Agrégalos en Settings > Secrets and variables > Actions y vuelve a lanzar."
+            echo "::error::Falta uno de los dos secretos: JUEGO_KEYSTORE_BASE64 o JUEGO_KEYSTORE_PASSWORD. Agrégalo en Settings > Secrets and variables > Actions y vuelve a lanzar."
             exit 1
           fi
           printf '%s' "$JUEGO_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/juego.p12"
