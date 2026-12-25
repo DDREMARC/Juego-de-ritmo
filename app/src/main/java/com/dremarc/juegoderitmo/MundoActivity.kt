@@ -3,6 +3,7 @@ package com.dremarc.juegoderitmo
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
@@ -25,6 +26,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var trabajo: Job? = null
     private var yaBusco = false
+    private var ultimaOferta: Lanzamiento? = null
 
     @Volatile override var oidoDisponible = false
         private set
@@ -71,11 +73,9 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     override fun onResume() {
         oidoDisponible = tienePermiso && oido.abrir()
+        if (tienePermiso) permisoDenegado = false
         super.onResume()
-        if (!yaBusco) {
-            yaBusco = true
-            buscarActualizacion(enSilencio = true)
-        }
+        if (!yaBusco) buscarActualizacion(enSilencio = true)
     }
 
     override fun onPause() {
@@ -92,8 +92,21 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        val corte = window.decorView.rootWindowInsets?.displayCutout ?: return
-        juego?.margenes(corte.safeInsetLeft.toFloat(), corte.safeInsetTop.toFloat(), corte.safeInsetRight.toFloat())
+        actualizarMargenes()
+    }
+
+    override fun onConfigurationChanged(nueva: Configuration) {
+        super.onConfigurationChanged(nueva)
+        window.decorView.post { actualizarMargenes() }
+    }
+
+    private fun actualizarMargenes() {
+        val corte = window.decorView.rootWindowInsets?.displayCutout
+        if (corte == null) {
+            juego?.margenes(0f, 0f, 0f)
+        } else {
+            juego?.margenes(corte.safeInsetLeft.toFloat(), corte.safeInsetTop.toFloat(), corte.safeInsetRight.toFloat())
+        }
     }
 
     override fun onRequestPermissionsResult(codigo: Int, permisos: Array<out String>, resultados: IntArray) {
@@ -103,7 +116,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             permisoDenegado = false
             oidoDisponible = oido.abrir()
         } else {
-            permisoDenegado = true
+            permisoDenegado = !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -128,12 +141,18 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private fun buscarActualizacion(enSilencio: Boolean) {
         runOnUiThread {
             val actual = estadoDeActualizacion
-            if (actual is EstadoDeActualizacion.Buscando || actual is EstadoDeActualizacion.Descargando) return@runOnUiThread
+            if (actual is EstadoDeActualizacion.Buscando || actual is EstadoDeActualizacion.Descargando ||
+                actual is EstadoDeActualizacion.Disponible || actual is EstadoDeActualizacion.ListoParaInstalar
+            ) {
+                return@runOnUiThread
+            }
             estadoDeActualizacion = EstadoDeActualizacion.Buscando
             avisoDeActualizacion = ""
             trabajo = alcance.launch {
                 estadoDeActualizacion = try {
                     val nuevo = actualizador.buscar()
+                    yaBusco = true
+                    ultimaOferta = nuevo
                     if (nuevo == null) EstadoDeActualizacion.AlDia else EstadoDeActualizacion.Disponible(nuevo)
                 } catch (e: ErrorDeActualizacion) {
                     if (enSilencio) EstadoDeActualizacion.Nada else EstadoDeActualizacion.Fallo(e.mensajeParaElUsuario)
@@ -182,8 +201,11 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         trabajo?.cancel()
         trabajo = null
         val actual = estadoDeActualizacion
-        if (actual is EstadoDeActualizacion.Buscando || actual is EstadoDeActualizacion.Descargando) {
+        val oferta = ultimaOferta
+        if (actual is EstadoDeActualizacion.Buscando) {
             estadoDeActualizacion = EstadoDeActualizacion.Nada
+        } else if (actual is EstadoDeActualizacion.Descargando) {
+            estadoDeActualizacion = if (oferta != null) EstadoDeActualizacion.Disponible(oferta) else EstadoDeActualizacion.Nada
         }
     }
 

@@ -61,6 +61,7 @@ class JuegoGdx(
     private var py = 0f
     private var pesc = 1f
 
+    private var primerResume = true
     private var tocando = false
     private var xPrevio = 0f
     private var yPrevio = 0f
@@ -76,6 +77,8 @@ class JuegoGdx(
     private val botonOcupado = BooleanArray(MAXIMO_DE_BOTONES)
     private var cantidadDeBotones = 0
     private val anchoPorTexto = HashMap<String, Float>()
+    private val anchoPorTextoGrande = HashMap<String, Float>()
+    private var textoDeVersion = ""
     private var estadoMostrado: EstadoDeActualizacion? = null
     private var textoDeEstado = ""
 
@@ -208,7 +211,7 @@ class JuegoGdx(
             partida.fase != FaseDePartida.TERMINADA
         if (Gdx.input.justTouched()) {
             if (menu.aceptaToques) {
-                tocarBoton(Gdx.input.x.toFloat(), alto - Gdx.input.y)
+                tocarBoton(Gdx.input.x.toFloat(), GeometriaDeBotones.yDePantalla(Gdx.input.y, alto))
                 tocando = false
                 return
             }
@@ -234,7 +237,7 @@ class JuegoGdx(
 
     private fun tocarBoton(x: Float, y: Float) {
         for (i in 0 until cantidadDeBotones) {
-            if (abs(x - botonX[i]) > botonRx[i] || abs(y - botonY[i]) > botonRy[i] * 1.3f) continue
+            if (!GeometriaDeBotones.contiene(x, y, botonX[i], botonY[i], botonRx[i], botonRy[i])) continue
             when (botonId[i]) {
                 B_JUGAR, B_OTRA_VEZ -> empezar()
                 B_PERMISO -> puente.pedirPermiso()
@@ -253,12 +256,12 @@ class JuegoGdx(
         if (cantidadDeBotones >= MAXIMO_DE_BOTONES) return
         val fuente = if (grande) fuenteTitulo else fuenteCuerpo
         val d = Gdx.graphics.density
-        val clave = if (grande) "G$texto" else texto
-        var anchoDelTexto = anchoPorTexto[clave]
+        val tabla = if (grande) anchoPorTextoGrande else anchoPorTexto
+        var anchoDelTexto = tabla[texto]
         if (anchoDelTexto == null) {
             medida.setText(fuente, texto)
             anchoDelTexto = medida.width
-            anchoPorTexto[clave] = anchoDelTexto
+            tabla[texto] = anchoDelTexto
         }
         val i = cantidadDeBotones++
         botonId[i] = id
@@ -266,9 +269,15 @@ class JuegoGdx(
         botonX[i] = x
         botonY[i] = y
         botonRx[i] = anchoDelTexto / 2f + (if (grande) 56f else 38f) * d
-        botonRy[i] = fuente.capHeight * 0.5f + (if (grande) 30f else 22f) * d
+        botonRy[i] = fuente.capHeight * 0.5f + (if (grande) 26f else 18f) * d
         botonGrande[i] = grande
         botonOcupado[i] = ocupado
+    }
+
+    private fun agregarBotonExtra(id: Int, texto: String, y: Float): Int {
+        val antes = cantidadDeBotones
+        agregarBoton(id, texto, ancho / 2f, y, false)
+        return if (cantidadDeBotones > antes) cantidadDeBotones - 1 else -1
     }
 
     private fun construirBotones() {
@@ -279,20 +288,29 @@ class JuegoGdx(
         when (menu.pantalla) {
             Pantalla.MENU, Pantalla.SALIENDO -> {
                 if (!puente.tienePermiso) {
-                    if (puente.permisoDenegado) agregarBoton(B_AJUSTES, "Abrir ajustes", centro, alto * 0.48f + subida, true)
-                    else agregarBoton(B_PERMISO, "Dar permiso", centro, alto * 0.48f + subida, true)
+                    if (puente.permisoDenegado) agregarBoton(B_AJUSTES, "Abrir ajustes", centro, alto * 0.54f + subida, true)
+                    else agregarBoton(B_PERMISO, "Dar permiso", centro, alto * 0.54f + subida, true)
                 } else if (!puente.oidoDisponible) {
-                    agregarBoton(B_REINTENTAR, "Probar otra vez", centro, alto * 0.48f + subida, true)
+                    agregarBoton(B_REINTENTAR, "Probar otra vez", centro, alto * 0.54f + subida, true)
                 } else {
-                    agregarBoton(B_JUGAR, "Jugar", centro, alto * 0.48f + subida, true)
+                    agregarBoton(B_JUGAR, "Jugar", centro, alto * 0.54f + subida, true)
                 }
                 val estado = puente.estadoDeActualizacion
-                val ocupado = estado is EstadoDeActualizacion.Buscando || estado is EstadoDeActualizacion.Descargando
-                agregarBoton(B_BUSCAR, "Buscar actualización", centro, alto * 0.30f + subida, false, ocupado)
-                if (estado is EstadoDeActualizacion.Disponible) {
-                    agregarBoton(B_DESCARGAR, "Descargar", centro + ancho * 0.30f, alto * 0.30f + subida, false)
-                } else if (estado is EstadoDeActualizacion.ListoParaInstalar) {
-                    agregarBoton(B_INSTALAR, "Instalar", centro + ancho * 0.30f, alto * 0.30f + subida, false)
+                val ocupado = estado is EstadoDeActualizacion.Buscando || estado is EstadoDeActualizacion.Descargando ||
+                    estado is EstadoDeActualizacion.Disponible || estado is EstadoDeActualizacion.ListoParaInstalar
+                val filaY = alto * 0.31f + subida
+                agregarBoton(B_BUSCAR, "Buscar actualización", centro, filaY, false, ocupado)
+                val deBuscar = cantidadDeBotones - 1
+                val extra = when (estado) {
+                    is EstadoDeActualizacion.Disponible -> agregarBotonExtra(B_DESCARGAR, "Descargar", filaY)
+                    is EstadoDeActualizacion.ListoParaInstalar -> agregarBotonExtra(B_INSTALAR, "Instalar", filaY)
+                    else -> -1
+                }
+                if (extra >= 0) {
+                    val hueco = 24f * Gdx.graphics.density
+                    val total = 2f * botonRx[deBuscar] + hueco + 2f * botonRx[extra]
+                    botonX[deBuscar] = centro - total / 2f + botonRx[deBuscar]
+                    botonX[extra] = botonX[deBuscar] + botonRx[deBuscar] + hueco + botonRx[extra]
                 }
             }
             Pantalla.FIN -> {
@@ -318,6 +336,7 @@ class JuegoGdx(
     }
 
     private fun actualizarTextos() {
+        if (textoDeVersion.isEmpty()) textoDeVersion = "Versión ${puente.versionActual}"
         if (partida.esquivadas != esquivadasMostradas || partida.rachaActual != rachaMostrada) {
             esquivadasMostradas = partida.esquivadas
             rachaMostrada = partida.rachaActual
@@ -588,15 +607,16 @@ class JuegoGdx(
             fuenteTitulo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
             fuenteTitulo.draw(lote, "Juego de ritmo", 0f, alto * 0.90f + subida, ancho, Align.center, false)
             fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f * v)
-            fuentePequena.draw(lote, "Versión ${puente.versionActual}", 0f, alto * 0.745f + subida, ancho, Align.center, false)
+            fuentePequena.draw(lote, textoDeVersion, 0f, alto * 0.745f + subida, ancho, Align.center, false)
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
-            fuenteCuerpo.draw(lote, textoDeEstado, 0f, alto * 0.205f + subida, ancho, Align.center, false)
             val aviso = puente.avisoDeActualizacion
-            if (aviso.isNotEmpty()) fuentePequena.draw(lote, aviso, 0f, alto * 0.13f + subida, ancho, Align.center, false)
             val sugerencia = if (puente.oidoDisponible && ciclo.estado != Estado.OYENDO) mensaje(ciclo.estado) else ""
-            if (sugerencia.isNotEmpty()) {
+            val yDelTexto = alto * 0.20f
+            fuenteCuerpo.draw(lote, textoDeEstado, 0f, yDelTexto + subida, ancho, Align.center, false)
+            if (aviso.isNotEmpty()) fuentePequena.draw(lote, aviso, 0f, yDelTexto - alto * 0.07f + subida, ancho, Align.center, false)
+            if (sugerencia.isNotEmpty() && textoDeEstado.isEmpty()) {
                 fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.8f * v)
-                fuentePequena.draw(lote, sugerencia, 0f, alto * 0.095f + subida, ancho, Align.center, false)
+                fuentePequena.draw(lote, sugerencia, 0f, alto * 0.20f + subida, ancho, Align.center, false)
             }
         }
         if (enFin) {
@@ -663,6 +683,10 @@ class JuegoGdx(
     override fun pause() {}
 
     override fun resume() {
+        if (primerResume) {
+            primerResume = false
+            return
+        }
         if (!::fuenteTitulo.isInitialized) return
         fuenteTitulo.dispose()
         fuenteCuerpo.dispose()
