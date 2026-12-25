@@ -99,7 +99,7 @@ private fun seguirElPasillo(b: Banco) {
     val p = b.partida
     val xMira = MundoLateral.X_JUGADOR + 0.03f
     val objetivo = (b.mundo.perfil.sueloEn(xMira) + b.mundo.perfil.techoEn(xMira)) / 2f
-    p.sostenido = p.ola.y < objetivo
+    p.sostenido = (p.ola.y < objetivo) != p.ola.invertida
 }
 
 class PartidaTest {
@@ -851,5 +851,25 @@ class PartidaTest {
         irAEscena(b, Escena.ORBE)
         irAEscena(b, Escena.PRIMERA_PERSONA)
         assertEquals(2, b.partida.carrilesActivos)
+    }
+
+    @Test fun `en la ola o la nave la gravedad se invierte avisando y siguiendo el pasillo no cuesta vidas`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        irAEscena(b, Escena.OLA)
+        val vidas = b.partida.vertices
+        var giros = 0
+        var avisos = 0
+        var antes = b.partida.ola.invertida
+        b.correr(70f) { banco ->
+            esquivador(banco)
+            if (banco.partida.giroProximo) avisos++
+            if (banco.partida.ola.invertida != antes) giros++
+            antes = banco.partida.ola.invertida
+        }
+        assertTrue("giros $giros", giros >= 2)
+        assertTrue(avisos > 0)
+        assertTrue(b.partida.vertices >= vidas)
     }
 }

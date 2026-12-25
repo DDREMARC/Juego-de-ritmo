@@ -874,7 +874,8 @@ class JuegoGdx(
     private fun dibujarTriangulo(cx: Float, cy: Float, a: Float, d: Float) {
         val tam = alto * 0.04f
         val subiendo = partida.ola.subiendo
-        val angulo = atan2((if (subiendo) 1f else -1f) * partida.velocidadDeLaOla * alto, ciclo.mundo.velocidad * ancho)
+        val vertical = if (partida.nave) partida.ola.velocidadVertical else (if (subiendo) 1f else -1f) * partida.velocidadDeLaOla
+        val angulo = atan2(vertical * alto, ciclo.mundo.velocidad * ancho)
         val ca = cos(angulo)
         val sa = sin(angulo)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
@@ -892,6 +893,33 @@ class JuegoGdx(
             trazo(ax, ay, x, y, 2.4f * d)
             ax = x
             ay = y
+        }
+        if (partida.nave) {
+            val lado = tam * 0.95f
+            val ux = ca * lado
+            val uy = sa * lado
+            val vx = -sa * lado
+            val vy = ca * lado
+            formas.setColor(1f, 1f, 1f, 0.9f * a)
+            formas.triangle(cx - ux - vx, cy - uy - vy, cx + ux - vx, cy + uy - vy, cx + ux + vx, cy + uy + vy)
+            formas.triangle(cx - ux - vx, cy - uy - vy, cx + ux + vx, cy + uy + vy, cx - ux + vx, cy - uy + vy)
+            formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.3f * a)
+            trazo(cx - ux - vx, cy - uy - vy, cx + ux - vx, cy + uy - vy, 6f * d)
+            trazo(cx + ux - vx, cy + uy - vy, cx + ux + vx, cy + uy + vy, 6f * d)
+            trazo(cx + ux + vx, cy + uy + vy, cx - ux + vx, cy - uy + vy, 6f * d)
+            trazo(cx - ux + vx, cy - uy + vy, cx - ux - vx, cy - uy - vy, 6f * d)
+            if (subiendo) {
+                formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.8f * a)
+                formas.triangle(cx - ux - vx * 0.5f, cy - uy - vy * 0.5f, cx - ux + vx * 0.5f, cy - uy + vy * 0.5f, cx - ux * 2.2f, cy - uy * 2.2f)
+            }
+            formas.end()
+            lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+            lote.begin()
+            val aura = tam * 4f
+            lote.setColor(CIAN_R, CIAN_G, CIAN_B, 0.3f * a)
+            lote.draw(brillo, cx - aura / 2f, cy - aura / 2f, aura, aura)
+            lote.end()
+            return
         }
         val puntaX = cx + ca * tam * 1.5f
         val puntaY = cy + sa * tam * 1.5f
@@ -1196,8 +1224,9 @@ class JuegoGdx(
             val modo = partida.modo
             val aviso = when {
                 ciclo.estado != Estado.OYENDO -> mensaje(ciclo.estado)
+                partida.giroProximo -> TEXTO_GIRO
                 partida.fase == FaseDePartida.CALMA -> TEXTO_BUSCANDO
-                modo.enOla && !modo.transitando && modo.segundosEnElModo < 6f -> TEXTO_OLA
+                modo.enOla && !modo.transitando && modo.segundosEnElModo < 6f -> if (partida.nave) TEXTO_NAVE else TEXTO_OLA
                 modo.enPrimeraPersona && !modo.transitando && modo.segundosEnElModo < 6f -> TEXTO_PIANO
                 else -> ""
             }
@@ -1317,6 +1346,8 @@ class JuegoGdx(
         const val TINTA_B = 0.89f
         const val TEXTO_BUSCANDO = "Buscando el ritmo…\nArrastra el dedo para moverte"
         const val TEXTO_NIVEL = "¡Subiendo de nivel!"
+        const val TEXTO_GIRO = "¡La gravedad se invierte!"
+        const val TEXTO_NAVE = "Nave: mantén el dedo para subir y suéltalo para caer"
         const val TEXTO_OLA = "Ola: mantén el dedo para subir y suéltalo para bajar"
         const val TEXTO_PIANO = "Piano: toca los carriles con un dedo mientras mueves el polígono con el otro"
         const val CARACTERES_EXTRA = "áéíóúüñÁÉÍÓÚÜÑ¿¡…·–—«»"

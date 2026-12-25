@@ -62,6 +62,12 @@ class Partida(
         private set
     var subioDeNivelAhora = false
         private set
+    var nave = false
+        private set
+    private var segundosParaElGiro = 0f
+
+    val giroProximo: Boolean
+        get() = modo.enOla && !modo.transitando && segundosParaElGiro in 0f..SEGUNDOS_DE_AVISO_DEL_GIRO
     private var segundosDeGravesFuertes = 0f
     var yDelPortal = 0f
         private set
@@ -386,6 +392,10 @@ class Partida(
             return
         }
         if (escena == Escena.OLA) {
+            nave = azar() < 0.5f
+            ola.reiniciar()
+            ola.inercia = nave
+            segundosParaElGiro = PRIMER_GIRO_MIN + PRIMER_GIRO_EXTRA * azar()
             ola.y = dentroDelPasillo(jugadorY)
         } else if (escenaAnterior == Escena.OLA) {
             jugadorY = ola.y
@@ -411,6 +421,14 @@ class Partida(
         if (!olaActiva) {
             olaActiva = true
             invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_ENTRAR_EN_OLA)
+        }
+        if (!modo.transitando) {
+            segundosParaElGiro -= segundos
+            if (segundosParaElGiro <= 0f) {
+                ola.invertida = !ola.invertida
+                invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_GIRAR)
+                segundosParaElGiro = GIRO_MIN + GIRO_EXTRA * azar()
+            }
         }
         ola.avanzar(segundos, sostenido, velocidadDeLaOla)
         val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
@@ -679,6 +697,12 @@ class Partida(
         private const val NIVEL_PARA_SUBIR = 0.6f
         private const val SEGUNDOS_MINIMOS_PARA_SUBIR = 10f
         private const val SEGUNDOS_DE_GRAVES_PARA_SUBIR = 5f
+        const val SEGUNDOS_DE_AVISO_DEL_GIRO = 1.6f
+        private const val PRIMER_GIRO_MIN = 12f
+        private const val PRIMER_GIRO_EXTRA = 8f
+        private const val GIRO_MIN = 16f
+        private const val GIRO_EXTRA = 10f
+        private const val MS_DE_GRACIA_AL_GIRAR = 900.0
         const val PORTAL_RADIO = 0.055f
         const val PUNTOS_POR_ESQUIVAR = 10
         const val PUNTOS_PERFECTO = 50
