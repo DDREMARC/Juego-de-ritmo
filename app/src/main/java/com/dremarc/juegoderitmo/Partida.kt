@@ -43,6 +43,8 @@ class Partida(
         private set
     var falloDeNotaAhora = false
         private set
+    var grietas = 0
+        private set
     var aspecto = 2.2f
     var sostenido = false
 
@@ -131,6 +133,7 @@ class Partida(
         sostenido = false
         notas.reiniciar()
         patron.reiniciar()
+        grietas = 0
         acierroPendiente = Acierto.NADA
         escenaAnterior = modo.escena
         olaActiva = false
@@ -271,7 +274,18 @@ class Partida(
         patron.generar(predictor, tiempoMs, ANTICIPO_DE_NOTAS_MS, intensidad.valor)
         for (i in 0 until patron.cantidadPrevista) notas.agregar(patron.notasPrevistas[i], patron.tiemposPrevistos[i])
         notas.avanzar(tiempoMs)
-        if (notas.falloAhora) falloDeNotaAhora = true
+        if (notas.falloAhora) {
+            falloDeNotaAhora = true
+            agrietar()
+        }
+    }
+
+    private fun agrietar() {
+        grietas++
+        if (grietas >= GRIETAS_POR_VERTICE) {
+            grietas = 0
+            if (!invulnerable) recibirDano()
+        }
     }
 
     private fun recibirDano() {
@@ -462,6 +476,7 @@ class Partida(
         private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
+        const val GRIETAS_POR_VERTICE = 3
         private const val MAXIMO_DE_OBSTACULOS = 24
         private const val SEGUNDOS_DE_SEGUIMIENTO = 0.05f
         private const val CALMA_MINIMA = 4f

@@ -246,6 +246,7 @@ class JuegoGdx(
     private fun atenderToques() {
         val enJuego = (menu.pantalla == Pantalla.JUEGO || menu.pantalla == Pantalla.SALIENDO) &&
             partida.fase != FaseDePartida.TERMINADA
+        ruta.configurarPanel(ancho, alto, margenDerecho, margenSuperior, Gdx.graphics.density)
         val modo = partida.modo
         val conNotas = enJuego && modo.enPrimeraPersona && !modo.transitando && modo.mezcla > 0.6f &&
             partida.fase == FaseDePartida.JUGANDO
@@ -268,7 +269,7 @@ class JuegoGdx(
                             objetivoDelDedo = partida.jugadorY
                         }
                     }
-                    Zona.NINGUNA -> {}
+                    Zona.PANEL, Zona.NINGUNA -> {}
                 }
             }
             if (tocado && dedo == dedoDeArrastre && enJuego) {
@@ -674,17 +675,79 @@ class JuegoGdx(
         val alfa = alfaDelJugador()
         val aOrbe = (1f - mo) * alfa
         val aOla = mo * alfa
-        if (aOrbe > 0.01f) dibujarOrbe(cx, cy, aOrbe, d, e)
+        if (aOrbe > 0.01f) dibujarPoligono(cx, cy, aOrbe, d, e)
         if (aOla > 0.01f) dibujarTriangulo(cx, cy, aOla, d)
     }
 
-    private fun dibujarOrbe(cx: Float, cy: Float, a: Float, d: Float, e: Float) {
+    private fun dibujarPoligono(cx: Float, cy: Float, a: Float, d: Float, e: Float) {
+        val mundo = ciclo.mundo
+        val n = partida.vertices
+        val tamano = alto * TAMANO_DEL_JUGADOR
+        val ancha = 1f + (R_JUGADOR_X_FP * ancho / (alto * TAMANO_DEL_JUGADOR * 0.8f) - 1f) * e
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        formas.begin(ShapeRenderer.ShapeType.Filled)
+        for (i in 0 until n) {
+            val j = (i + 1) % n
+            val ri = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
+            val rj = mundo.radio(j * mundo.puntosDelPoligono / n) * tamano
+            val xi = cx + cosenos[n][i] * ri * ancha
+            val yi = cy + senos[n][i] * ri
+            val xj = cx + cosenos[n][j] * rj * ancha
+            val yj = cy + senos[n][j] * rj
+            formas.setColor(VERDE_R, VERDE_G, VERDE_B, (0.25f + 0.2f * mundo.pulso) * a)
+            formas.rectLine(xi, yi, xj, yj, 10f * d)
+            formas.setColor(1f, 1f, 1f, a)
+            formas.rectLine(xi, yi, xj, yj, 2.2f * d)
+            formas.setColor(1f, 1f, 1f, 0.18f * a)
+            formas.rectLine(cx, cy, xi, yi, d)
+        }
+        for (g in 0 until partida.grietas) {
+            val angulo = 0.7f + g * 2.3f
+            var ax = cx
+            var ay = cy
+            for (k in 1..3) {
+                val radio = tamano * (0.35f * k)
+                val desvio = (if ((g + k) % 2 == 0) 1f else -1f) * tamano * 0.14f
+                val x = cx + cos(angulo) * radio * ancha - sin(angulo) * desvio
+                val y = cy + sin(angulo) * radio + cos(angulo) * desvio
+                formas.setColor(1f, 1f, 1f, 0.95f * a)
+                formas.rectLine(ax, ay, x, y, 1.8f * d)
+                formas.setColor(ROJO_R, ROJO_G, ROJO_B, 0.4f * a)
+                formas.rectLine(ax, ay, x, y, 5f * d)
+                ax = x
+                ay = y
+            }
+        }
+        formas.end()
+
+        lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        lote.begin()
+        for (i in 0 until n) {
+            val r = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
+            val x = cx + cosenos[n][i] * r * ancha
+            val y = cy + senos[n][i] * r
+            val halo = 28f * d
+            lote.setColor(VERDE_R, VERDE_G, VERDE_B, 0.45f * a)
+            lote.draw(brillo, x - halo / 2f, y - halo / 2f, halo, halo)
+            val estrella = (22f + 10f * mundo.pulso) * d
+            lote.setColor(1f, 1f, 1f, a)
+            lote.draw(destello, x - estrella / 2f, y - estrella / 2f, estrella, estrella)
+        }
+        val aura = tamano * (3f + 2f * mundo.pulso)
+        lote.setColor(VERDE_R, VERDE_G, VERDE_B, (0.10f + 0.25f * mundo.pulso) * a)
+        lote.draw(brillo, cx - aura * ancha, cy - aura, aura * 2f * ancha, aura * 2f)
+        lote.end()
+    }
+
+    private fun dibujarOrbeDeSonido(a: Float, d: Float) {
         val mundo = ciclo.mundo
         val onda = ciclo.onda
         val n = onda.puntos
-        val nucleo = alto * RADIO_DEL_NUCLEO
-        val ancha = 1f + (R_JUGADOR_X_FP * ancho / (alto * Partida.R_JUGADOR) - 1f) * e
-        val anillo = nucleo * (1.7f + 0.15f * mundo.pulso)
+        val cx = ruta.orbeX
+        val cy = ruta.orbeY
+        val radio = ruta.orbeR
+        val nucleo = radio * 0.36f
+        val anillo = radio * (0.66f + 0.05f * mundo.pulso)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         formas.begin(ShapeRenderer.ShapeType.Filled)
         var ax = 0f
@@ -692,54 +755,25 @@ class JuegoGdx(
         for (i in 0..n) {
             val k = i % n
             val angulo = (2.0 * PI * k / n - PI / 2).toFloat()
-            val radio = anillo * (1f + 0.45f * onda.amplitud(k))
-            val x = cx + cos(angulo) * radio * ancha
-            val y = cy + sin(angulo) * radio
+            val r = anillo * (1f + 0.38f * onda.amplitud(k))
+            val x = cx + cos(angulo) * r
+            val y = cy + sin(angulo) * r
             if (i > 0) {
                 formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.24f * a)
-                formas.rectLine(ax, ay, x, y, 8f * d)
+                formas.rectLine(ax, ay, x, y, 6f * d)
                 formas.setColor(0.85f, 1f, 0.93f, a)
-                formas.rectLine(ax, ay, x, y, 2.2f * d)
+                formas.rectLine(ax, ay, x, y, 1.8f * d)
             }
             ax = x
             ay = y
         }
-        val aro = nucleo * 1.25f
-        for (k in 0 until PUNTOS_DEL_CIRCULO) {
-            formas.setColor(1f, 1f, 1f, 0.35f * a)
-            formas.rectLine(
-                cx + cosenosDelCirculo[k] * aro * ancha, cy + senosDelCirculo[k] * aro,
-                cx + cosenosDelCirculo[k + 1] * aro * ancha, cy + senosDelCirculo[k + 1] * aro,
-                1.2f * d,
-            )
-        }
         formas.end()
-
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         lote.begin()
-        lote.setColor(VERDE_R, VERDE_G, VERDE_B, (0.5f + 0.3f * mundo.pulso) * a)
-        lote.draw(brillo, cx - nucleo * 3.2f * ancha, cy - nucleo * 3.2f, nucleo * 6.4f * ancha, nucleo * 6.4f)
+        lote.setColor(VERDE_R, VERDE_G, VERDE_B, (0.45f + 0.3f * mundo.pulso) * a)
+        lote.draw(brillo, cx - nucleo * 3f, cy - nucleo * 3f, nucleo * 6f, nucleo * 6f)
         lote.setColor(1f, 1f, 1f, 0.95f * a)
-        lote.draw(brillo, cx - nucleo * ancha, cy - nucleo, nucleo * 2f * ancha, nucleo * 2f)
-        val vidas = partida.vertices
-        val orbita = anillo * 1.62f
-        for (i in 0 until Partida.MAXIMO_DE_VERTICES) {
-            val angulo = (2.0 * PI * i / Partida.MAXIMO_DE_VERTICES - PI / 2).toFloat()
-            val x = cx + cos(angulo) * orbita * ancha
-            val y = cy + sin(angulo) * orbita
-            if (i < vidas) {
-                val halo = 30f * d
-                lote.setColor(VERDE_R, VERDE_G, VERDE_B, 0.5f * a)
-                lote.draw(brillo, x - halo / 2f, y - halo / 2f, halo, halo)
-                val estrella = 20f * d
-                lote.setColor(1f, 1f, 1f, a)
-                lote.draw(destello, x - estrella / 2f, y - estrella / 2f, estrella, estrella)
-            } else {
-                val vacio = 9f * d
-                lote.setColor(TINTA_R, TINTA_G, TINTA_B, 0.22f * a)
-                lote.draw(brillo, x - vacio / 2f, y - vacio / 2f, vacio, vacio)
-            }
-        }
+        lote.draw(brillo, cx - nucleo, cy - nucleo, nucleo * 2f, nucleo * 2f)
         lote.end()
     }
 
@@ -906,14 +940,13 @@ class JuegoGdx(
     private fun dibujarMusica() {
         val d = Gdx.graphics.density
         val enJuego = menu.pantalla == Pantalla.JUEGO
-        val a = (if (enJuego) 0.4f else 0.9f) * (if (menu.pantalla == Pantalla.SALIENDO) 0.4f + 0.6f * menu.visibilidad else 1f)
-        val radio = alto * 0.05f
+        val a = (if (enJuego) 0.55f else 0.9f) * (if (menu.pantalla == Pantalla.SALIENDO) 0.55f + 0.45f * menu.visibilidad else 1f)
+        val radio = ruta.botonR
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         formas.begin(ShapeRenderer.ShapeType.Filled)
         for (i in 0 until 3) {
-            RutaDeToques.centroDeBoton(i, ancho, alto, centroAux)
-            val cx = centroAux[0]
-            val cy = centroAux[1]
+            val cx = ruta.xDelBoton(i)
+            val cy = ruta.yDelBoton()
             elipseAMano(cx, cy, radio * 1.05f, radio, 40 + i, TINTA_R, TINTA_G, TINTA_B, a, d * 0.8f)
             formas.setColor(TINTA_R, TINTA_G, TINTA_B, a)
             val t = radio * 0.42f
@@ -936,7 +969,9 @@ class JuegoGdx(
                 }
             }
         }
+        elipseAMano(ruta.orbeX, ruta.orbeY, ruta.orbeR * 1.1f, ruta.orbeR * 1.1f, 51, TINTA_R, TINTA_G, TINTA_B, a * 0.7f, d * 0.8f)
         formas.end()
+        dibujarOrbeDeSonido(a, d)
     }
 
     private fun dibujarPanel() {
@@ -968,7 +1003,7 @@ class JuegoGdx(
             }
         }
         if (hud > 0f) {
-            lineaOndulada(ancho - margenDerecho - 24f * d - 230f * d, ancho - margenDerecho - 24f * d, alto - margenSuperior - 34f * d, 5, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
+            lineaOndulada(margenIzquierdo + 24f * d, margenIzquierdo + 24f * d + 230f * d, alto - margenSuperior - 34f * d, 5, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
         }
         formas.end()
 
@@ -1014,10 +1049,11 @@ class JuegoGdx(
                 else -> ""
             }
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, hud)
-            fuenteCuerpo.draw(lote, aviso, margenIzquierdo + 32f * d, alto - margenSuperior - 24f * d, ancho - margenIzquierdo - margenDerecho - 64f * d, Align.center, true)
+            val anchoDelAviso = ruta.panelIzquierda - margenIzquierdo - 64f * d
+            fuenteCuerpo.draw(lote, aviso, margenIzquierdo + 32f * d, alto - margenSuperior - 60f * d, anchoDelAviso, Align.center, true)
             fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * hud)
-            if (!partida.modo.enOla) fuentePequena.draw(lote, textoDeRacha, 0f, alto - margenSuperior - 12f * d, ancho - margenDerecho - 24f * d, Align.right, false)
-            if (partida.modo.enPrimeraPersona) fuentePequena.draw(lote, textoDeNotas, 0f, alto - margenSuperior - 38f * d, ancho - margenDerecho - 24f * d, Align.right, false)
+            if (!partida.modo.enOla) fuentePequena.draw(lote, textoDeRacha, margenIzquierdo + 24f * d, alto - margenSuperior - 12f * d, ancho, Align.left, false)
+            if (partida.modo.enPrimeraPersona) fuentePequena.draw(lote, textoDeNotas, margenIzquierdo + 24f * d, alto - margenSuperior - 38f * d, ancho, Align.left, false)
         }
         fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.6f)
         fuentePequena.draw(lote, ciclo.datos, 0f, 30f * d, ancho, Align.center, false)

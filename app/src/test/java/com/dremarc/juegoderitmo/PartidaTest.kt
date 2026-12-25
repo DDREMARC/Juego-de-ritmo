@@ -658,21 +658,40 @@ class PartidaTest {
         assertTrue(b.partida.vertices >= vertices)
     }
 
-    @Test fun `dejar pasar las notas rompe la racha pero no cuesta vertices`() {
+    @Test fun `cada nota fallada agrieta al jugador y la tercera cuesta un vertice`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
         irAEscena(b, Escena.PRIMERA_PERSONA)
-        var vertices = b.partida.vertices
-        var vistoFallo = false
-        b.correr(40f) { banco ->
-            esquivador(banco)
-            if (banco.partida.falloDeNotaAhora) vistoFallo = true
-            vertices = maxOf(vertices, banco.partida.vertices)
+        val inicio = b.partida.vertices
+        val vistas = ArrayList<Pair<Int, Int>>()
+        var c = 0
+        while (b.partida.notas.fallos < Partida.GRIETAS_POR_VERTICE && c < 60 * 120 && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            esquivador(b)
+            if (b.partida.falloDeNotaAhora) vistas.add(b.partida.notas.fallos to b.partida.grietas)
+            c++
         }
-        assertTrue(vistoFallo)
-        assertTrue(b.partida.notas.fallos > 0)
+        assertTrue("fallos ${b.partida.notas.fallos}", b.partida.notas.fallos >= Partida.GRIETAS_POR_VERTICE)
+        assertEquals(1 to 1, vistas[0])
+        assertEquals(2 to 2, vistas[1])
+        assertEquals(3 to 0, vistas[2])
         assertEquals(0, b.partida.notas.racha)
-        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+        assertTrue(b.partida.vertices <= inicio - 1 || b.partida.invulnerable)
+    }
+
+    @Test fun `una nota acertada no agrieta`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        b.correr(30f) { banco ->
+            esquivador(banco)
+            val n = banco.partida.notas
+            for (i in 0 until n.cantidad) {
+                if (n.estado(i) == JuegoDeNotas.PENDIENTE && abs(n.tiempo(i) - banco.partida.tiempoMs) < 8.0) banco.partida.tocarNota(n.carril(i))
+            }
+        }
+        assertTrue(b.partida.notas.aciertos >= 8)
+        assertTrue(b.partida.grietas <= 1)
     }
 
     @Test fun `al salir de primera persona las notas desaparecen`() {
