@@ -36,6 +36,8 @@ fun PantallaCirculo(oido: FuenteDeAudio, audio: AudioManager) {
     LaunchedEffect(oido) {
         val motor = Latido()
         val silencio = DetectorDeSilencio()
+        val golpes = DetectorDeGolpes(oido.tasaDeMuestreoHz)
+        var totalGolpes = 0
         var antes = withFrameNanos { it }
         var cuadros = 0
         var reloj = 0f
@@ -47,6 +49,8 @@ fun PantallaCirculo(oido: FuenteDeAudio, audio: AudioManager) {
 
             val muestras = oido.leer()
             val fuerza = if (muestras == null) 0f else calcularFuerza(muestras)
+            // Hora en milisegundos, para medir cuánto pasa entre un golpe y otro.
+            if (muestras != null && golpes.procesar(muestras, ahora / 1_000_000.0)) totalGolpes++
             motor.avanzar(fuerza, segundos)
             latido = motor.valor
 
@@ -61,7 +65,7 @@ fun PantallaCirculo(oido: FuenteDeAudio, audio: AudioManager) {
             if (reloj >= 0.5f) {
                 val porSegundo = (cuadros / reloj).toInt()
                 val suena = if (hayMusica) "sí" else "no"
-                datos = "fuerza ${fuerza.toInt()}  ·  suena algo: $suena  ·  $porSegundo cuadros/s"
+                datos = "fuerza ${fuerza.toInt()}  ·  golpes $totalGolpes  ·  suena algo: $suena  ·  $porSegundo cuadros/s"
                 cuadros = 0
                 reloj = 0f
             }
