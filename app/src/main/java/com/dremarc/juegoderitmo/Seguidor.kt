@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.sin
 
 enum class FaseDelSeguidor { AUSENTE, SIGUIENDO, AVISO, FIJO }
@@ -27,6 +28,13 @@ class Seguidor {
         get() = fase != FaseDelSeguidor.AUSENTE && y <= 1.0f && x >= -0.02f && x <= 1.02f
 
     private var espera = 0.6f
+    private var travieso = false
+    private var segundosParaParar = 0f
+    private var segundosQuieto = 0f
+    private var yaParo = false
+
+    val quieto: Boolean
+        get() = segundosQuieto > 0f
     private var semilla = 0x5EED1234
 
     fun reiniciar(esperaInicial: Float = 0.6f) {
@@ -36,6 +44,7 @@ class Seguidor {
     }
 
     fun deshacerse(intensidad: Float) {
+        segundosQuieto = 0f
         fase = FaseDelSeguidor.AUSENTE
         espera = ESPERA_SUAVE + (ESPERA_DURA - ESPERA_SUAVE) * intensidad
         segundosEnLaFase = 0f
@@ -73,11 +82,19 @@ class Seguidor {
                 while (diferencia < -PI) diferencia += (2 * PI).toFloat()
                 val maximo = GIRO_MAXIMO * segundos
                 angulo += diferencia.coerceIn(-maximo, maximo)
+                if (travieso && !yaParo && segundosEnLaFase >= segundosParaParar) {
+                    yaParo = true
+                    segundosQuieto = SEGUNDOS_QUIETO
+                }
                 val enEspera = !puedeFijar
                 val freno = if (enEspera && distancia < DISTANCIA_PARA_FIJAR + 0.15f) 0f else if (enEspera) 0.5f else 1f
-                avanzarRecto(segundos, rapidez * freno, aspecto)
+                if (segundosQuieto > 0f) {
+                    segundosQuieto = max(0f, segundosQuieto - segundos)
+                } else {
+                    avanzarRecto(segundos, rapidez * freno, aspecto)
+                }
                 val listo = segundosEnLaFase >= SEGUNDOS_PARA_FIJAR || distancia <= DISTANCIA_PARA_FIJAR
-                if (puedeFijar && y <= 1f && listo && abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR) {
+                if (puedeFijar && segundosQuieto <= 0f && y <= 1f && listo && abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR) {
                     fase = FaseDelSeguidor.AVISO
                     segundosEnLaFase = 0f
                 } else if (segundosEnLaFase >= SEGUNDOS_PARA_RENDIRSE) {
@@ -121,6 +138,10 @@ class Seguidor {
             intentos++
         }
         angulo = (-PI / 2).toFloat()
+        travieso = azar() < PROBABILIDAD_DE_TRAVESURA
+        segundosParaParar = 0.5f + 0.7f * azar()
+        segundosQuieto = 0f
+        yaParo = false
         fase = FaseDelSeguidor.SIGUIENDO
         segundosEnLaFase = 0f
     }
@@ -138,6 +159,8 @@ class Seguidor {
 
     companion object {
         const val RADIO = 0.035f
+        const val PROBABILIDAD_DE_TRAVESURA = 0.3f
+        const val SEGUNDOS_QUIETO = 0.7f
         const val GIRO_MAXIMO = 1.5f
         const val SEGUNDOS_PARA_FIJAR = 1.7f
         const val DISTANCIA_PARA_FIJAR = 0.55f

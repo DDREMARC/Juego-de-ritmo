@@ -13,7 +13,7 @@ private val RALO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { if (it == 3
 
 private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO) {
     val mundo = MundoLateral()
-    val partida = Partida(mundo)
+    val partida = Partida(mundo).also { it.conPortal = false }
     val periodo = 60000.0 / bpm
     private val ritmo = conRitmo
     private var proximoPulso = 0.0
@@ -31,7 +31,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
             proximoPulso += periodo
         }
         cuadros++
-        mundo.avanzar(CUADRO, activo, 40f, 1f, 0.5f, espectro, golpe, 0.7f)
+        mundo.avanzar(CUADRO, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
         partida.avanzar(CUADRO, activo, subida, golpe, espectro)
         val p = partida
         for (i in 0 until p.cantidadDeObstaculos) {
@@ -58,12 +58,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
 }
 
 private fun pedirCambio(m: ModoDeVista) {
-    repeat(60 * 25) { m.avanzar(CUADRO, 0.1f) }
-    var c = 0
-    while (!m.pendiente && c < 600) {
-        m.avanzar(CUADRO, 1f)
-        c++
-    }
+    m.pedirCambio()
 }
 
 private fun libreDelSeguidor(p: Partida, y: Float): Boolean {
@@ -104,7 +99,7 @@ private fun seguirElPasillo(b: Banco) {
     val p = b.partida
     val xMira = MundoLateral.X_JUGADOR + 0.03f
     val objetivo = (b.mundo.perfil.sueloEn(xMira) + b.mundo.perfil.techoEn(xMira)) / 2f
-    p.sostenido = p.ola.y < objetivo
+    p.sostenido = (p.ola.y < objetivo) != p.ola.invertida
 }
 
 class PartidaTest {
@@ -664,11 +659,15 @@ class PartidaTest {
         irAEscena(b, Escena.PRIMERA_PERSONA)
         val inicio = b.partida.vertices
         val vistas = ArrayList<Pair<Int, Int>>()
+        var dano = false
         var c = 0
         while (b.partida.notas.fallos < Partida.GRIETAS_POR_VERTICE && c < 60 * 120 && b.partida.fase == FaseDePartida.JUGANDO) {
             b.cuadro()
             esquivador(b)
-            if (b.partida.falloDeNotaAhora) vistas.add(b.partida.notas.fallos to b.partida.grietas)
+            if (b.partida.falloDeNotaAhora) {
+                vistas.add(b.partida.notas.fallos to b.partida.grietas)
+                if (b.partida.notas.fallos == Partida.GRIETAS_POR_VERTICE && b.partida.choqueAhora) dano = true
+            }
             c++
         }
         assertTrue("fallos ${b.partida.notas.fallos}", b.partida.notas.fallos >= Partida.GRIETAS_POR_VERTICE)
@@ -676,7 +675,7 @@ class PartidaTest {
         assertEquals(2 to 2, vistas[1])
         assertEquals(3 to 0, vistas[2])
         assertEquals(0, b.partida.notas.racha)
-        assertEquals(inicio - 1, b.partida.vertices.coerceAtMost(inicio))
+        assertTrue(dano)
     }
 
     @Test fun `una nota acertada no agrieta`() {
@@ -703,5 +702,371 @@ class PartidaTest {
         assertTrue(b.partida.notas.cantidad > 0)
         irAEscena(b, Escena.ORBE)
         assertEquals(0, b.partida.notas.cantidad)
+    }
+
+    private fun chuparElPortal(b: Banco) {
+        val p = b.partida
+        if (!p.hayPortal || p.xDelPortal() - MundoLateral.X_JUGADOR >= 0.25f) return
+        if (p.modo.enOla) p.sostenido = (p.ola.y < p.yDelPortal) != p.ola.invertida else p.mover(p.yDelPortal)
+    }
+
+    @Test fun `sin portal el modo no cambia por mucho que suene la cancion`() {
+        val b = Banco(bpm = 174, espectro = LLENO)
+        b.partida.conPortal = false
+        b.correr(90f, ::esquivador)
+        assertEquals(Escena.ORBE, b.partida.modo.escena)
+        assertFalse(b.partida.hayPortal)
+    }
+
+    @Test fun `el portal aparece y recogerlo cambia de modo`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        var visto = false
+        var recogido = false
+        var destino = Escena.ORBE
+        var c = 0
+        while (c < 60 * 90 && b.partida.modo.escena == Escena.ORBE && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            esquivador(b)
+            if (b.partida.hayPortal) {
+                visto = true
+                destino = b.partida.destinoDelPortal
+            }
+            chuparElPortal(b)
+            if (b.partida.portalRecogidoAhora) recogido = true
+            c++
+        }
+        assertTrue(visto)
+        assertTrue(recogido)
+        assertEquals(destino, b.partida.modo.escena)
+        assertTrue(destino != Escena.ORBE)
+    }
+
+    @Test fun `un portal que se deja pasar no cambia el modo y vuelve a salir otro`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        var apariciones = 0
+        var habia = false
+        b.correr(100f) { banco ->
+            val p = banco.partida
+            esquivador(banco)
+            if (p.hayPortal && !habia) apariciones++
+            habia = p.hayPortal
+            if (p.hayPortal && p.xDelPortal() - MundoLateral.X_JUGADOR < 0.25f && abs(p.yDelPortal - p.jugadorY) < 0.2f) {
+                p.mover(if (p.yDelPortal > 0.5f) 0.1f else 0.9f)
+            }
+        }
+        assertTrue("apariciones $apariciones", apariciones >= 2)
+        assertEquals(Escena.ORBE, b.partida.modo.escena)
+    }
+
+    @Test fun `el portal lleva a un modo distinto del actual y no aparece durante una transicion`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        val destinos = HashSet<Escena>()
+        var c = 0
+        while (c < 60 * 1500 && b.partida.fase == FaseDePartida.JUGANDO && destinos.size < 2) {
+            val antes = b.partida.modo.escena
+            var destino: Escena? = null
+            var d = 0
+            while (d < 60 * 90 && b.partida.modo.escena == antes && b.partida.fase == FaseDePartida.JUGANDO) {
+                b.cuadro()
+                esquivador(b)
+                if (b.partida.hayPortal) destino = b.partida.destinoDelPortal
+                chuparElPortal(b)
+                d++
+                c++
+            }
+            if (destino != null && b.partida.modo.escena != antes) {
+                assertEquals(destino, b.partida.modo.escena)
+                destinos.add(destino)
+            }
+            while (b.partida.modo.transitando) {
+                b.cuadro()
+                esquivador(b)
+                assertFalse(b.partida.hayPortal)
+            }
+        }
+        assertEquals("destinos $destinos", 2, destinos.size)
+    }
+
+    @Test fun `esquivar suma puntos y la salud baja con el dano`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        assertEquals(0.5f, b.partida.salud, 1e-4f)
+        b.correr(40f, ::esquivador)
+        assertTrue(b.partida.puntos >= b.partida.esquivadas * Partida.PUNTOS_POR_ESQUIVAR)
+        assertTrue(b.partida.puntos > 0)
+        val c = Banco(bpm = 120)
+        jugarHastaEstarJugando(c)
+        var inicio = c.partida.salud
+        var c0 = 0
+        while (c.partida.vertices >= Partida.VERTICES_INICIALES && c0 < 60 * 120) {
+            c.cuadro()
+            c0++
+        }
+        assertTrue(c.partida.salud < inicio)
+    }
+
+    @Test fun `los obstaculos obligan a moverse aunque el jugador se quede quieto`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        var c = 0
+        while (b.partida.vertices >= Partida.VERTICES_INICIALES && b.partida.fase == FaseDePartida.JUGANDO && c < 60 * 40) {
+            b.cuadro()
+            c++
+        }
+        assertTrue("quieto no es seguro", b.partida.vertices < Partida.VERTICES_INICIALES || b.partida.fase == FaseDePartida.TERMINADA)
+    }
+
+    @Test fun `los graves fuertes suben el nivel de graves y los agudos el de agudos`() {
+        val mundo = MundoLateral()
+        val partida = Partida(mundo)
+        repeat(60 * 6) {
+            mundo.avanzar(CUADRO, true, 40f, 1f, 0.01f, PLANO, false, 0.3f)
+            partida.avanzar(CUADRO, true, 0f, false, PLANO)
+        }
+        assertTrue(partida.nivelGraves > 0.7f)
+        assertTrue(partida.nivelAgudos < 0.3f)
+    }
+
+    @Test fun `el piano empieza con dos carriles y sube a cuatro con graves fuertes sostenidos`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        assertEquals(2, b.partida.carrilesActivos)
+        var subio = false
+        var c = 0
+        while (c < 60 * 60 && b.partida.carrilesActivos == 2 && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            esquivador(b)
+            for (i in 0 until b.partida.notas.cantidad) assertTrue(b.partida.notas.carril(i) < b.partida.carrilesActivos)
+            if (b.partida.subioDeNivelAhora) subio = true
+            c++
+        }
+        assertTrue(subio)
+        assertEquals(4, b.partida.carrilesActivos)
+        irAEscena(b, Escena.ORBE)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        assertEquals(2, b.partida.carrilesActivos)
+    }
+
+    @Test fun `en la ola o la nave la gravedad se invierte avisando y siguiendo el pasillo no cuesta vidas`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        irAEscena(b, Escena.OLA)
+        val vidas = b.partida.vertices
+        var giros = 0
+        var avisos = 0
+        var antes = b.partida.ola.invertida
+        b.correr(70f) { banco ->
+            esquivador(banco)
+            if (banco.partida.giroProximo) avisos++
+            if (banco.partida.ola.invertida != antes) giros++
+            antes = banco.partida.ola.invertida
+        }
+        assertTrue("giros $giros", giros >= 2)
+        assertTrue(avisos > 0)
+        assertTrue(b.partida.vertices >= vidas)
+    }
+
+    @Test fun `con agudos fuertes el seguidor igual llega a fijarse`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        var fijados = 0
+        var antes = FaseDelSeguidor.AUSENTE
+        b.correr(120f) { banco ->
+            esquivador(banco)
+            val fase = banco.partida.seguidor.fase
+            if (fase == FaseDelSeguidor.AVISO && antes != FaseDelSeguidor.AVISO) fijados++
+            antes = fase
+        }
+        assertTrue("fijados $fijados", fijados >= 3)
+    }
+
+    @Test fun `ningun obstaculo llega cerca del portal`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        var cerca = 0
+        b.correr(200f) { banco ->
+            val p = banco.partida
+            esquivador(banco)
+            if (p.hayPortal) {
+                val llegada = p.tiempoMs + (p.xDelPortal() - MundoLateral.X_JUGADOR) / banco.mundo.velocidad * 1000.0
+                for (i in 0 until p.cantidadDeObstaculos) {
+                    if (!p.resueltoElObstaculo(i) && abs(p.llegadaDelObstaculo(i) - llegada) < 600.0) cerca++
+                }
+            }
+        }
+        assertEquals(0, cerca)
+    }
+
+    @Test fun `con dos carriles ninguna nota repite carril en menos de 280 ms`() {
+        val b = Banco(bpm = 120, espectro = LLENO)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var revisadas = 0
+        b.correr(25f) { banco ->
+            esquivador(banco)
+            val n = banco.partida.notas
+            if (banco.partida.carrilesActivos == 2) {
+                for (i in 0 until n.cantidad) for (j in i + 1 until n.cantidad) {
+                    if (n.carril(i) == n.carril(j)) assertTrue(abs(n.tiempo(i) - n.tiempo(j)) >= 280.0)
+                }
+                revisadas += n.cantidad
+            }
+        }
+        assertTrue(revisadas > 0)
+    }
+
+    @Test fun `la ola y la nave se pasan sin dano con la gravedad invertida`() {
+        val vistas = HashSet<Boolean>()
+        var entradas = 0
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        while (vistas.size < 2 && entradas < 12) {
+            irAEscena(b, Escena.OLA)
+            vistas.add(b.partida.nave)
+            val vidas = b.partida.vertices
+            b.correr(25f) { esquivador(it) }
+            assertTrue(b.partida.vertices >= vidas)
+            irAEscena(b, Escena.ORBE)
+            entradas++
+        }
+        assertEquals(2, vistas.size)
+    }
+
+    private fun irAMonigote(b: Banco) {
+        b.partida.modo.pedirCambio(Escena.MONIGOTE)
+        var c = 0
+        while ((b.partida.modo.escena != Escena.MONIGOTE || b.partida.modo.transitando) && c < 60 * 30) {
+            b.cuadro()
+            esquivador(b)
+            c++
+        }
+        assertEquals(Escena.MONIGOTE, b.partida.modo.escena)
+        assertFalse(b.partida.modo.transitando)
+    }
+
+    private fun saltador(b: Banco) {
+        val p = b.partida
+        val m = p.monigote
+        var proximo = -1
+        for (i in 0 until p.pinchos.cantidad) {
+            if (p.pinchos.resuelto(i)) continue
+            if (proximo < 0 || p.pinchos.llegada(i) < p.pinchos.llegada(proximo)) proximo = i
+        }
+        if (proximo < 0) return
+        val t = ((p.pinchos.llegada(proximo) - p.tiempoMs) / 1000.0).toFloat()
+        if (t <= 0f || t > 0.3f) return
+        if (m.enSuelo) {
+            p.saltar()
+        } else if (m.saltos == 1 && (if (m.invertido) m.vy > 0f else m.vy < 0f) && m.alturaSobreLaSuperficie < 0.2f) {
+            p.saltar()
+        }
+    }
+
+    @Test fun `el monigote se pasa saltando y doble saltando sin recibir dano a distintos ritmos`() {
+        for ((bpm, espectro) in listOf(80 to RALO, 120 to PLANO, 174 to LLENO)) {
+            val b = Banco(bpm = bpm, espectro = espectro)
+            jugarHastaEstarJugando(b)
+            irAMonigote(b)
+            val vidas = b.partida.vertices
+            var pares = 0
+            var vueltas = 0
+            var antes = b.partida.monigote.invertido
+            var info = ""
+            b.correr(150f) { banco ->
+                saltador(banco)
+                if (banco.partida.choqueAhora && info.isEmpty()) {
+                    val p = banco.partida
+                    val m = p.monigote
+                    info = "t=${p.tiempoMs} y=${m.alturaSobreLaSuperficie} vy=${m.vy} saltos=${m.saltos} inv=${m.invertido} cae=${m.cayendoAlOtroLado} pinchos=" + (0 until p.pinchos.cantidad).joinToString { "${(p.pinchos.llegada(it) - p.tiempoMs).toInt()}/${p.pinchos.resuelto(it)}/${p.pinchos.enElTecho(it)}" }
+                }
+                if (banco.partida.monigote.invertido != antes) vueltas++
+                antes = banco.partida.monigote.invertido
+                val p = banco.partida
+                for (i in 0 until p.pinchos.cantidad) {
+                    for (j in i + 1 until p.pinchos.cantidad) {
+                        if (kotlin.math.abs(p.pinchos.llegada(i) - p.pinchos.llegada(j)) in 600.0..700.0) pares++
+                    }
+                }
+            }
+            assertEquals("bpm $bpm $info", FaseDePartida.JUGANDO, b.partida.fase)
+            assertTrue("bpm $bpm vidas ${b.partida.vertices} de $vidas", b.partida.vertices >= vidas)
+            assertTrue("bpm $bpm esquivadas ${b.partida.esquivadas}", b.partida.esquivadas >= 10)
+            if (bpm == 174) assertTrue("vueltas $vueltas", vueltas >= 1)
+            if (bpm == 174) assertTrue("pares $pares", pares > 0)
+        }
+    }
+
+    @Test fun `el monigote no recibe dano si no hay pinchos en su lado y quedarse quieto si lo cuesta`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        val vidas = b.partida.vertices
+        b.correr(60f)
+        assertTrue(b.partida.vertices < vidas || b.partida.fase == FaseDePartida.TERMINADA)
+    }
+
+    @Test fun `no hay pinchos en el modo normal ni al salir del monigote`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        assertEquals(0, b.partida.pinchos.cantidad)
+        irAMonigote(b)
+        b.correr(10f) { saltador(it) }
+        b.partida.modo.pedirCambio(Escena.ORBE)
+        var c = 0
+        while (b.partida.modo.escena == Escena.MONIGOTE && c < 60 * 10) {
+            b.cuadro()
+            saltador(b)
+            c++
+        }
+        b.correr(3f) { esquivador(it) }
+        assertEquals(0, b.partida.pinchos.cantidad)
+        assertEquals(Escena.ORBE, b.partida.modo.escena)
+    }
+
+    @Test fun `en el monigote el portal se alcanza con un salto centrado y nunca queda del lado equivocado`() {
+        val b = Banco(bpm = 100, espectro = LLENO)
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.conPortal = true
+        var recogidos = 0
+        var malLado = 0
+        var llegadas = 0
+        var habia = false
+        var yAnterior = 0f
+        var c = 0
+        while (c < 60 * 400 && b.partida.modo.escena == Escena.MONIGOTE && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            saltador(b)
+            val p = b.partida
+            if (p.hayPortal) {
+                val restante = (p.xDelPortal() - MundoLateral.X_JUGADOR) / b.mundo.velocidad
+                if (restante in 0.05f..0.45f && p.monigote.enSuelo && abs(p.yDelPortal - Monigote.SUELO_Y) < 0.4f && !p.monigote.invertido) {
+                    if (restante < 0.40f && restante > 0.30f) p.saltar()
+                }
+                if (restante in 0.05f..0.45f && p.monigote.enSuelo && p.monigote.invertido) {
+                    if (restante < 0.40f && restante > 0.30f) p.saltar()
+                }
+                yAnterior = p.yDelPortal
+                if ((yAnterior > 0.5f) != p.monigote.invertido && restante < 0.2f) malLado++
+            }
+            if (habia && !p.hayPortal) llegadas++
+            habia = p.hayPortal
+            if (p.portalRecogidoAhora) recogidos++
+            c++
+        }
+        assertEquals(0, malLado)
+        assertTrue("llegadas $llegadas recogidos $recogidos", recogidos >= 1)
     }
 }

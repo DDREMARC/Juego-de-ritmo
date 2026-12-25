@@ -11,7 +11,7 @@ private val PLANO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f }
 
 private fun errorDeLasOndas(bpm: Int, latenciaMs: Double, retrasoMs: Double): List<Double> {
     val mundo = MundoLateral()
-    val partida = Partida(mundo)
+    val partida = Partida(mundo).also { it.conPortal = false }
     partida.retrasoMs = retrasoMs
     val periodo = 60000.0 / bpm
     var proximoPulso = 0.0

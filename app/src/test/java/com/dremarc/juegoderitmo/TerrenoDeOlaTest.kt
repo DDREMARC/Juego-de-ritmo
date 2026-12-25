@@ -155,4 +155,43 @@ class TerrenoDeOlaTest {
             }
         }
     }
+
+    @Test fun `una nave con inercia que sigue el centro del pasillo tampoco choca aunque se invierta la gravedad`() {
+        for (intensidad in listOf(0f, 0.5f, 1f)) {
+            for (semilla in listOf(1, 2, 3)) {
+                val mundo = MundoLateral()
+                mundo.intensidad = intensidad
+                val ola = Ola()
+                ola.inercia = true
+                ola.y = 0.5f
+                val azar = Azar(semilla * 17)
+                val velocidad = MundoLateral.VELOCIDAD * mundo.aspecto
+                var choques = 0
+                var cuadros = 0
+                correrTerreno(mundo, 180f, { if (azar.siguiente() > 0.5f) 1f else 0.05f }, { if (azar.siguiente() > 0.5f) 1f else 0.05f }, 2.5f) { m ->
+                    if (m.perfil.cantidad > 3) {
+                        if (cuadros % 900 == 600) ola.invertida = !ola.invertida
+                        val xMira = MundoLateral.X_JUGADOR + 0.03f
+                        val objetivo = (m.perfil.sueloEn(xMira) + m.perfil.techoEn(xMira)) / 2f
+                        ola.avanzar(CUADRO, (ola.y < objetivo) != ola.invertida, velocidad)
+                        val suelo = m.perfil.sueloEn(MundoLateral.X_JUGADOR)
+                        val techo = m.perfil.techoEn(MundoLateral.X_JUGADOR)
+                        if (cuadros > 120 && (ola.y - Ola.RADIO < suelo || ola.y + Ola.RADIO > techo)) choques++
+                    }
+                    cuadros++
+                }
+                assertEquals("intensidad $intensidad semilla $semilla", 0, choques)
+            }
+        }
+    }
+
+    @Test fun `la gravedad invertida cambia que hace el dedo`() {
+        val ola = Ola()
+        ola.invertida = true
+        ola.y = 0.5f
+        repeat(30) { ola.avanzar(CUADRO, true, 0.5f) }
+        assertEquals(0.25f, ola.y, 0.01f)
+        repeat(30) { ola.avanzar(CUADRO, false, 0.5f) }
+        assertEquals(0.5f, ola.y, 0.01f)
+    }
 }
