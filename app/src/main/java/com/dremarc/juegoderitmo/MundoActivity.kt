@@ -27,6 +27,7 @@ class MundoActivity : AndroidApplication() {
             useGyroscope = false
             useWakelock = false
             useImmersiveMode = true
+            numSamples = 2
         }
         val nuevo = JuegoGdx(
             oido,

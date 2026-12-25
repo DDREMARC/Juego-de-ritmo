@@ -50,14 +50,14 @@ class CicloDelMundo(
             golpe = golpeAhora,
             medios = golpes.niveles[1],
         )
-        partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora)
+        partida.avanzar(segundos, activo, golpes.ultimaSubida.toFloat(), golpeAhora, golpes.espectro)
 
         cuadros++
         reloj += segundos
         if (reloj >= 0.5f) {
             val porSegundo = (cuadros / reloj).toInt()
             val texto = if (suena) "sí" else "no"
-            datos = "fuerza ${fuerza.toInt()}  ·  golpes $totalGolpes  ·  suena algo: $texto  ·  ritmo ${partida.predictor.bpm.toInt()} (${(partida.predictor.confianza * 100).toInt()} %)  ·  $porSegundo cuadros/s"
+            datos = "fuerza ${fuerza.toInt()}  ·  golpes $totalGolpes  ·  suena algo: $texto  ·  ritmo ${partida.predictor.bpm.toInt()} (${(partida.predictor.confianza * 100).toInt()} %)  ·  peso ${(partida.intensidad.valor * 100).toInt()} %  ·  $porSegundo cuadros/s"
             cuadros = 0
             reloj = 0f
         }
