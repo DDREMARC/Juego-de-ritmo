@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un triángulo de vértices sobre un hilo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30,68 L54,34 L78,68 Z"
+        android:strokeWidth="3"
+        android:strokeColor="#3DFFA2"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#3DFFA2"
+        android:pathData="M54,29 a5,5 0 1,0 0.01,0 Z M30,63 a5,5 0 1,0 0.01,0 Z M78,63 a5,5 0 1,0 0.01,0 Z" />
+</vector>
