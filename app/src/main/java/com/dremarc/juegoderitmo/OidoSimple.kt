@@ -12,6 +12,10 @@ class OidoSimple : FuenteDeAudio {
     private var bytes = ByteArray(0)
     private var muestras = IntArray(0)
 
+    // Visualizer da la tasa en milihercios (44100000 = 44100 Hz). Si falla, se asume 44100.
+    override var tasaDeMuestreoHz = 44100
+        private set
+
     override fun abrir(): Boolean {
         if (visualizer != null) return true
         try {
@@ -24,6 +28,8 @@ class OidoSimple : FuenteDeAudio {
             nuevo.scalingMode = Visualizer.SCALING_MODE_AS_PLAYED
             bytes = ByteArray(nuevo.captureSize)
             muestras = IntArray(bytes.size)
+            val tasa = nuevo.samplingRate / 1000
+            if (tasa > 0) tasaDeMuestreoHz = tasa
             nuevo.enabled = true
             if (nuevo.enabled) return true
         } catch (e: RuntimeException) {

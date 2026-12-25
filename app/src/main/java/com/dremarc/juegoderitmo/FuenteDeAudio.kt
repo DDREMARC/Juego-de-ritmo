@@ -11,6 +11,9 @@ interface FuenteDeAudio {
     /** El último pedacito de sonido, con valores de -128 a 127 (0 es silencio). Null si no hay. */
     fun leer(): IntArray?
 
+    /** Muestras por segundo del sonido que se lee. Solo vale después de abrir(). */
+    val tasaDeMuestreoHz: Int
+
     /** Deja de escuchar. */
     fun cerrar()
 }
