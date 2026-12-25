@@ -64,7 +64,7 @@ class PartidaTest {
         b.correr(3f)
         assertEquals(FaseDePartida.CALMA, b.partida.fase)
         assertEquals(0, b.partida.cantidadDeObstaculos)
-        assertEquals(3, b.partida.vertices)
+        assertEquals(Partida.VERTICES_INICIALES, b.partida.vertices)
     }
 
     @Test fun `con ritmo claro sale de la calma y crea obstaculos`() {
@@ -129,14 +129,21 @@ class PartidaTest {
         assertEquals(0, movidos)
     }
 
-    @Test fun `si no se hace nada el primer obstaculo choca y se acaba con tres vertices`() {
+    @Test fun `si no se hace nada hacen falta tres choques para perder`() {
         val b = Banco()
         var choques = 0
-        b.correr(30f) { if (it.partida.choqueAhora) choques++ }
+        var terminadaTrasUnChoque = false
+        b.correr(60f) {
+            if (it.partida.choqueAhora) {
+                choques++
+                if (choques == 1) terminadaTrasUnChoque = it.partida.fase == FaseDePartida.TERMINADA
+            }
+        }
+        assertFalse(terminadaTrasUnChoque)
         assertEquals(FaseDePartida.TERMINADA, b.partida.fase)
-        assertEquals(1, choques)
+        assertEquals(3, choques)
         assertEquals(2, b.partida.vertices)
-        assertEquals(0, b.partida.esquivadas)
+        assertTrue(b.partida.esquivadas <= 1)
     }
 
     @Test fun `esquivar suma esquivadas y racha y un salto cerca del golpe da un vertice`() {
@@ -150,7 +157,7 @@ class PartidaTest {
         assertEquals(FaseDePartida.JUGANDO, p.fase)
         assertTrue("esquivadas ${p.esquivadas}", p.esquivadas >= 8)
         assertEquals(p.esquivadas, p.mejorRacha)
-        assertTrue("tope $topeVertices", topeVertices > 3)
+        assertTrue("tope $topeVertices", topeVertices > Partida.VERTICES_INICIALES)
         assertTrue(topeVertices <= Partida.MAXIMO_DE_VERTICES)
     }
 
@@ -163,12 +170,12 @@ class PartidaTest {
     @Test fun `tras un choque hay un momento de invulnerabilidad que se acaba`() {
         val b = Banco(bpm = 120)
         var cuadros = 0
-        while (b.partida.vertices < 5 && cuadros < 60 * 400) {
+        while (b.partida.vertices < 7 && cuadros < 60 * 400) {
             b.cuadro()
             b.esquivador()(b)
             cuadros++
         }
-        assertTrue("vertices ${b.partida.vertices}", b.partida.vertices >= 5)
+        assertTrue("vertices ${b.partida.vertices}", b.partida.vertices >= 7)
         var segundosDeInvulnerabilidad = 0f
         var choco = false
         var cuadrosExtra = 0
@@ -187,7 +194,7 @@ class PartidaTest {
         }
         assertTrue(choco)
         assertTrue("invulnerable $segundosDeInvulnerabilidad s", segundosDeInvulnerabilidad in 1.3f..1.7f)
-        assertTrue(b.partida.vertices >= 4)
+        assertTrue(b.partida.vertices >= 6)
     }
 
     @Test fun `con silencio el mundo se pausa y no mata`() {
@@ -250,7 +257,7 @@ class PartidaTest {
 
     @Test fun `terminada no avanza y reiniciar la deja como nueva`() {
         val b = Banco()
-        b.correr(30f)
+        b.correr(60f)
         assertEquals(FaseDePartida.TERMINADA, b.partida.fase)
         val tiempo = b.partida.tiempoMs
         b.correr(2f)
@@ -259,7 +266,7 @@ class PartidaTest {
         b.partida.saltar()
         b.partida.reiniciar()
         assertEquals(FaseDePartida.CALMA, b.partida.fase)
-        assertEquals(3, b.partida.vertices)
+        assertEquals(Partida.VERTICES_INICIALES, b.partida.vertices)
         assertEquals(0, b.partida.esquivadas)
         assertEquals(0, b.partida.cantidadDeObstaculos)
     }

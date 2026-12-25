@@ -250,7 +250,7 @@ class Partida(
     }
 
     companion object {
-        const val VERTICES_INICIALES = 3
+        const val VERTICES_INICIALES = 5
         const val MAXIMO_DE_VERTICES = 8
         const val VERTICES_PARA_PERDER = 2
         const val UMBRAL_DE_CONFIANZA = 0.35f
