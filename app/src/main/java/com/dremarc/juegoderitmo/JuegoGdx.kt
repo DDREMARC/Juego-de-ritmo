@@ -404,7 +404,7 @@ class JuegoGdx(
                 val etiqueta = puente.etiquetaDeSincronia
                 if (etiqueta.isNotEmpty()) {
                     val d = Gdx.graphics.density
-                    val ySincro = alto * 0.11f + subida
+                    val ySincro = max(alto * 0.11f, 64f * d) + subida
                     agregarBoton(B_SINCRO_MENOS, "-", margenIzquierdo + 24f * d, ySincro, false)
                     val menos = cantidadDeBotones - 1
                     botonX[menos] = margenIzquierdo + 24f * d + botonRx[menos]
@@ -1132,7 +1132,7 @@ class JuegoGdx(
             fuenteCuerpo.draw(lote, gradoTexto, gradoX - ancho0 / 2f, alto * (RutaDeToques.NOTAS_ABAJO + 0.16f) + t * alto * 0.14f, ancho0, Align.center, false)
         }
         fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.6f)
-        fuentePequena.draw(lote, ciclo.datos, 0f, 30f * d, ancho, Align.center, false)
+        if (menu.pantalla == Pantalla.JUEGO) fuentePequena.draw(lote, ciclo.datos, 0f, 30f * d, ancho, Align.center, false)
         lote.end()
     }
 

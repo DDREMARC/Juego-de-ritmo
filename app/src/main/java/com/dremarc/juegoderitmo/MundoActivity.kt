@@ -31,8 +31,8 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private var yaBusco = false
     private var ultimaOferta: Lanzamiento? = null
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
-    private var rutaDeSalida = "cable"
-    private var latenciaBaseMs = LATENCIA_DEL_CABLE_MS
+    @Volatile private var rutaDeSalida = "cable"
+    @Volatile private var latenciaBaseMs = LATENCIA_DEL_CABLE_MS
     private val alCambiarLaSalida = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(agregados: Array<out AudioDeviceInfo>?) = detectarLaSalida()
 
@@ -227,8 +227,11 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     }
 
     override fun ajustarSincronia(deltaMs: Int) {
-        val actual = preferencias.getInt(CLAVE_AJUSTE + rutaDeSalida, 0)
-        preferencias.edit().putInt(CLAVE_AJUSTE + rutaDeSalida, (actual + deltaMs).coerceIn(-AJUSTE_MAXIMO_MS, AJUSTE_MAXIMO_MS)).apply()
+        val ruta = rutaDeSalida
+        val base = latenciaBaseMs
+        val actual = preferencias.getInt(CLAVE_AJUSTE + ruta, 0)
+        val tope = minOf(AJUSTE_MAXIMO_MS, LATENCIA_MAXIMA_MS - base)
+        preferencias.edit().putInt(CLAVE_AJUSTE + ruta, (actual + deltaMs).coerceIn(-base, tope)).apply()
         calcularLaLatencia()
     }
 

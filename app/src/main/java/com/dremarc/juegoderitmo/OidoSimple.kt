@@ -12,6 +12,8 @@ class OidoSimple : FuenteDeAudio {
     private var lectura = IntArray(0)
     private var capturaNs = 0L
     private var contador = 0L
+    private var contadorLeido = 0L
+    private var edadLeida = 0f
     private var hilo: Thread? = null
 
     @Volatile private var escuchando = false
@@ -20,7 +22,7 @@ class OidoSimple : FuenteDeAudio {
         private set
 
     override val capturas: Long
-        get() = synchronized(this) { contador }
+        get() = synchronized(this) { contadorLeido }
 
     @Synchronized
     override fun abrir(): Boolean {
@@ -36,6 +38,7 @@ class OidoSimple : FuenteDeAudio {
             captura = IntArray(bytes.size)
             lectura = IntArray(bytes.size)
             contador = 0L
+            contadorLeido = 0L
             val tasa = nuevo.samplingRate / 1000
             if (tasa > 0) tasaDeMuestreoHz = tasa
             nuevo.enabled = true
@@ -59,25 +62,17 @@ class OidoSimple : FuenteDeAudio {
 
     private fun sondear() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        var privado = ByteArray(0)
         while (escuchando) {
-            synchronized(this) {
-                val actual = visualizer
-                if (actual != null) {
-                    val resultado = try {
-                        actual.getWaveForm(bytes)
-                    } catch (e: IllegalStateException) {
-                        Visualizer.ERROR
-                    }
-                    if (resultado == Visualizer.SUCCESS) {
-                        val ahora = System.nanoTime()
-                        if (!bytes.contentEquals(anteriores)) {
-                            System.arraycopy(bytes, 0, anteriores, 0, bytes.size)
-                            for (i in bytes.indices) captura[i] = (bytes[i].toInt() and 0xFF) - 128
-                            capturaNs = ahora
-                            contador++
-                        }
-                    }
+            val actual = synchronized(this) { visualizer }
+            if (actual != null) {
+                if (privado.size != bytes.size) privado = ByteArray(bytes.size)
+                val resultado = try {
+                    actual.getWaveForm(privado)
+                } catch (e: RuntimeException) {
+                    Visualizer.ERROR
                 }
+                if (resultado == Visualizer.SUCCESS) publicar(privado)
             }
             try {
                 Thread.sleep(PAUSA_ENTRE_LECTURAS_MS)
@@ -87,16 +82,29 @@ class OidoSimple : FuenteDeAudio {
         }
     }
 
+    private fun publicar(privado: ByteArray) {
+        val ahora = System.nanoTime()
+        synchronized(this) {
+            if (visualizer == null || privado.size != anteriores.size) return
+            if (privado.contentEquals(anteriores)) return
+            System.arraycopy(privado, 0, anteriores, 0, privado.size)
+            for (i in privado.indices) captura[i] = (privado[i].toInt() and 0xFF) - 128
+            capturaNs = ahora
+            contador++
+        }
+    }
+
     @Synchronized
     override fun leer(): IntArray? {
         if (visualizer == null || contador == 0L) return null
         System.arraycopy(captura, 0, lectura, 0, captura.size)
+        contadorLeido = contador
+        edadLeida = (System.nanoTime() - capturaNs) / 1_000_000f
         return lectura
     }
 
     @Synchronized
-    override fun edadDelAudioMs(): Float =
-        if (contador == 0L) 0f else (System.nanoTime() - capturaNs) / 1_000_000f
+    override fun edadDelAudioMs(): Float = edadLeida
 
     override fun cerrar() {
         escuchando = false
@@ -110,6 +118,8 @@ class OidoSimple : FuenteDeAudio {
             visualizer?.release()
             visualizer = null
             contador = 0L
+            contadorLeido = 0L
+            edadLeida = 0f
         }
     }
 
