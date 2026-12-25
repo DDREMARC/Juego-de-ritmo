@@ -9,6 +9,7 @@ class CicloDelMundo(
 ) {
     val mundo = MundoLateral()
     val partida = Partida(mundo)
+    val onda = OndaCircular()
 
     var jugando = false
 
@@ -25,7 +26,8 @@ class CicloDelMundo(
     private var golpes = DetectorDeGolpes(tasaUsada)
     private val silencio = DetectorDeSilencio()
     private val espectroTranquilo = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO)
-    private var suena = false
+    var suena = false
+        private set
     private var volumenActual = 0
     private var segundosSinPreguntar = SEGUNDOS_ENTRE_PREGUNTAS
     private var cuadros = 0
@@ -55,6 +57,7 @@ class CicloDelMundo(
         estado = silencio.revisar(muestras, segundos, suena, volumenActual)
 
         val activo = estado == Estado.OYENDO && suena && muestras != null
+        onda.avanzar(segundos, if (activo) muestras else null)
         if (activo || jugando) {
             mundo.avanzar(
                 segundos = segundos,

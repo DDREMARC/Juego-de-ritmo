@@ -15,4 +15,5 @@ interface PuenteConLaApp {
     fun descargar()
     fun instalar()
     fun alEmpezarAJugar()
+    fun controlDeMusica(boton: Int)
 }

@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.WindowManager
 import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
@@ -190,6 +191,19 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
                 avisoDeActualizacion = "Activa «instalar apps desconocidas» para esta app y toca Instalar otra vez."
                 actualizador.abrirPermisoDeInstalar()
             }
+        }
+    }
+
+    override fun controlDeMusica(boton: Int) {
+        val codigo = when (boton) {
+            RutaDeToques.ANTERIOR -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            RutaDeToques.SIGUIENTE -> KeyEvent.KEYCODE_MEDIA_NEXT
+            else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        }
+        runOnUiThread {
+            val audio = getSystemService(AudioManager::class.java) ?: return@runOnUiThread
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, codigo))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, codigo))
         }
     }
 
