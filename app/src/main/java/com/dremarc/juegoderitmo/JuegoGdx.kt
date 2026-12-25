@@ -998,24 +998,25 @@ class JuegoGdx(
             trazo(xi, yi, px, py, 2f * d)
         }
         val pulso = if (s.fase == FaseDelSeguidor.AVISO) 1.4f + 0.4f * sin(reloj * 24f) else 1.2f
-        aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.5f, 2f * d * pesc)
+        val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO) 0.45f else 1f
+        aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.5f * fantasma, 2f * d * pesc)
         val giro = reloj * 4f
         for (k in 0 until 4) {
             val ang = giro + k * (PI / 2).toFloat()
-            formas.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.9f)
+            formas.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.9f * fantasma)
             formas.triangle(
                 cx + cos(ang) * rx * 1.5f, cy + sin(ang) * ry * 1.5f,
                 cx + cos(ang + 0.5f) * rx * 0.6f, cy + sin(ang + 0.5f) * ry * 0.6f,
                 cx + cos(ang - 0.5f) * rx * 0.6f, cy + sin(ang - 0.5f) * ry * 0.6f,
             )
         }
-        formas.setColor(1f, 0.85f, 0.95f, 0.95f)
+        formas.setColor(1f, 0.85f, 0.95f, 0.95f * fantasma)
         formas.triangle(cx, cy + ry * 0.7f, cx - rx * 0.7f, cy, cx + rx * 0.7f, cy)
         formas.triangle(cx, cy - ry * 0.7f, cx - rx * 0.7f, cy, cx + rx * 0.7f, cy)
         formas.end()
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         lote.begin()
-        lote.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.4f)
+        lote.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.4f * fantasma)
         lote.draw(brillo, cx - rx * 3f, cy - ry * 3f, rx * 6f, ry * 6f)
         lote.end()
     }

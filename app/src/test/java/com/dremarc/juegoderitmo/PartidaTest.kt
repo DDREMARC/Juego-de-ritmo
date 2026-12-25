@@ -11,12 +11,13 @@ private val PLANO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f }
 private val LLENO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 1f }
 private val RALO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { if (it == 3) 1f else 0.05f }
 
-private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO) {
+private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO, val gravesCada: Int = 1) {
     val mundo = MundoLateral()
     val partida = Partida(mundo).also { it.conPortal = false }
     val periodo = 60000.0 / bpm
     private val ritmo = conRitmo
     private var proximoPulso = 0.0
+    private var pulsos = 0
     var cuadros = 0
     val llegadasPorOnda = HashMap<Int, Double>()
     val obstaculosPorOnda = HashMap<Int, MutableList<Pair<Float, Float>>>()
@@ -29,10 +30,11 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
             subida = 1f
             golpe = true
             proximoPulso += periodo
+            pulsos++
         }
         cuadros++
         mundo.avanzar(CUADRO, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
-        partida.avanzar(CUADRO, activo, subida, golpe, espectro)
+        partida.avanzar(CUADRO, activo, subida, golpe, espectro, 0f, golpe && pulsos % gravesCada == 0 && espectro[0] >= 0.5f)
         val p = partida
         for (i in 0 until p.cantidadDeObstaculos) {
             val onda = p.ondaDelObstaculo(i)
@@ -63,12 +65,116 @@ private fun pedirCambio(m: ModoDeVista) {
 
 private fun libreDelSeguidor(p: Partida, y: Float): Boolean {
     val s = p.seguidor
+    if (s.fase == FaseDelSeguidor.AUSENTE) return true
+    if (kotlin.math.hypot((s.x - MundoLateral.X_JUGADOR) * p.aspecto, s.y - y) < 0.22f) return false
     if (s.fase != FaseDelSeguidor.AVISO && s.fase != FaseDelSeguidor.FIJO) return true
     val c = kotlin.math.cos(s.angulo)
     val sn = kotlin.math.sin(s.angulo)
     val dx = MundoLateral.X_JUGADOR * p.aspecto - s.x * p.aspecto
+    if (dx * c <= 0f) return true
+    if (s.segundosParaCruzar(MundoLateral.X_JUGADOR, p.aspecto, p.nivelGraves, p.velocidadCancion.factor) > 0.6f) return true
     val distancia = abs(dx * sn - (y - s.y) * c)
     return distancia >= Seguidor.RADIO + Partida.R_JUGADOR + 0.04f
+}
+
+private fun centroDelPasillo(p: Partida, onda: Int): Float {
+    var mejorCentro = 0.5f
+    var mejorAncho = -1f
+    var desde = 0.04f
+    val bloqueos = ArrayList<Pair<Float, Float>>()
+    for (i in 0 until p.cantidadDeObstaculos) {
+        if (p.ondaDelObstaculo(i) != onda) continue
+        val m = p.radioDelObstaculo(i) + Partida.R_JUGADOR
+        bloqueos.add((p.yDelObstaculo(i) - m) to (p.yDelObstaculo(i) + m))
+    }
+    bloqueos.sortBy { it.first }
+    for ((a, c) in bloqueos) {
+        if (a - desde > mejorAncho) {
+            mejorAncho = a - desde
+            mejorCentro = (a + desde) / 2f
+        }
+        desde = maxOf(desde, c)
+    }
+    if (0.96f - desde > mejorAncho) mejorCentro = (0.96f + desde) / 2f
+    return mejorCentro
+}
+
+private fun objetivoDelBot(p: Partida, actual: Float, velocidad: Float = 0.9f): Float {
+    val bins = 43
+    val pasos = 36
+    val dt = 0.05f
+    val maxSalto = maxOf(1, (velocidad * dt / 0.02f).toInt())
+    val bloqueado = Array(pasos + 1) { BooleanArray(bins) }
+    val s = p.seguidor
+    val rapidez = (Seguidor.RAPIDEZ_SUAVE + (Seguidor.RAPIDEZ_DURA - Seguidor.RAPIDEZ_SUAVE) * p.nivelGraves) * p.velocidadCancion.factor
+    for (k in 0..pasos) {
+        val tk = k * dt
+        val sx: Float
+        val sy: Float
+        val activo = s.fase != FaseDelSeguidor.AUSENTE
+        if (activo) {
+            val avance = if (s.fase == FaseDelSeguidor.AVISO) 0.5f * rapidez * minOf(tk, 0.4f - s.segundosEnLaFase).coerceAtLeast(0f) + rapidez * (tk - minOf(tk, 0.4f - s.segundosEnLaFase).coerceAtLeast(0f)) else rapidez * tk
+            sx = s.x + kotlin.math.cos(s.angulo) * avance / p.aspecto
+            sy = s.y + kotlin.math.sin(s.angulo) * avance
+        } else {
+            sx = 0f
+            sy = 0f
+        }
+        for (j in 0 until bins) {
+            val y = 0.08f + 0.02f * j
+            var malo = false
+            if (activo && kotlin.math.hypot((sx - MundoLateral.X_JUGADOR) * p.aspecto, sy - y) < Seguidor.RADIO + Partida.R_JUGADOR + 0.035f) malo = true
+            if (!malo) {
+                for (i in 0 until p.cantidadDeObstaculos) {
+                    if (p.resueltoElObstaculo(i)) continue
+                    val restante = p.segundosParaLlegar(i) - tk
+                    if (restante > 0.05f || restante < -0.05f) continue
+                    if (abs(p.yDelObstaculo(i) - y) < p.radioDelObstaculo(i) + Partida.R_JUGADOR + 0.03f) { malo = true; break }
+                }
+            }
+            bloqueado[k][j] = malo
+        }
+    }
+    val alcanzable = Array(pasos + 1) { BooleanArray(bins) }
+    val padre = Array(pasos + 1) { IntArray(bins) { -1 } }
+    val inicio = ((actual - 0.08f) / 0.02f).toInt().coerceIn(0, bins - 1)
+    alcanzable[0][inicio] = true
+    for (k in 1..pasos) {
+        for (j in 0 until bins) {
+            if (bloqueado[k][j]) continue
+            for (d in -maxSalto..maxSalto) {
+                val i = j + d
+                if (i in 0 until bins && alcanzable[k - 1][i]) {
+                    if (padre[k][j] < 0 || abs(d) < abs(padre[k][j] - j)) padre[k][j] = i
+                    alcanzable[k][j] = true
+                }
+            }
+        }
+    }
+    var ultimo = pasos
+    while (ultimo > 0 && alcanzable[ultimo].none { it }) ultimo--
+    if (ultimo == 0) return actual
+    var mejor = -1
+    var mejorMargen = -1
+    for (j in 0 until bins) {
+        if (!alcanzable[ultimo][j]) continue
+        var margen = 0
+        while (j - margen - 1 >= 0 && !bloqueado[ultimo][j - margen - 1]) margen++
+        var der = 0
+        while (j + der + 1 < bins && !bloqueado[ultimo][j + der + 1]) der++
+        val m = minOf(margen, der)
+        if (m > mejorMargen) {
+            mejorMargen = m
+            mejor = j
+        }
+    }
+    var j = mejor
+    var k = ultimo
+    while (k > 1) {
+        j = padre[k][j]
+        k--
+    }
+    return 0.08f + 0.02f * j
 }
 
 private fun esquivador(b: Banco) {
@@ -77,22 +183,7 @@ private fun esquivador(b: Banco) {
         seguirElPasillo(b)
         return
     }
-    var mejor = p.jugadorY
-    var mejorDist = Float.MAX_VALUE
-    var y = 0.08f
-    while (y <= 0.92f) {
-        var libre = libreDelSeguidor(p, y)
-        for (i in 0 until p.cantidadDeObstaculos) {
-            if (p.resueltoElObstaculo(i) || p.segundosParaLlegar(i) > 1.6f) continue
-            if (abs(p.yDelObstaculo(i) - y) < p.radioDelObstaculo(i) + Partida.R_JUGADOR + 0.01f) libre = false
-        }
-        if (libre && abs(y - p.jugadorY) < mejorDist) {
-            mejorDist = abs(y - p.jugadorY)
-            mejor = y
-        }
-        y += 0.02f
-    }
-    p.mover(mejor)
+    p.mover(objetivoDelBot(p, p.jugadorY, 1.2f))
 }
 
 private fun seguirElPasillo(b: Banco) {
@@ -370,21 +461,7 @@ class PartidaTest {
         var objetivo = 0.5f
         b.correr(120f) { banco ->
             val p = banco.partida
-            var mejor = objetivo
-            var mejorDist = Float.MAX_VALUE
-            var y = 0.08f
-            while (y <= 0.92f) {
-                var libre = libreDelSeguidor(p, y)
-                for (i in 0 until p.cantidadDeObstaculos) {
-                    if (p.resueltoElObstaculo(i) || p.segundosParaLlegar(i) > 1.6f) continue
-                    if (abs(p.yDelObstaculo(i) - y) < p.radioDelObstaculo(i) + Partida.R_JUGADOR + 0.015f) libre = false
-                }
-                if (libre && abs(y - objetivo) < mejorDist) {
-                    mejorDist = abs(y - objetivo)
-                    mejor = y
-                }
-                y += 0.02f
-            }
+            val mejor = objetivoDelBot(p, objetivo)
             val paso = 0.9f * CUADRO
             objetivo += (mejor - objetivo).coerceIn(-paso, paso)
             p.mover(objetivo)
@@ -707,7 +784,14 @@ class PartidaTest {
     private fun chuparElPortal(b: Banco) {
         val p = b.partida
         if (!p.hayPortal || p.xDelPortal() - MundoLateral.X_JUGADOR >= 0.25f) return
-        if (p.modo.enOla) p.sostenido = (p.ola.y < p.yDelPortal) != p.ola.invertida else p.mover(p.yDelPortal)
+        if (p.modo.enOla) {
+            p.sostenido = (p.ola.y < p.yDelPortal) != p.ola.invertida
+        } else if (p.modo.enMonigote) {
+            val restante = (p.xDelPortal() - MundoLateral.X_JUGADOR) / b.mundo.velocidad
+            if (restante < 0.40f && restante > 0.30f) p.saltar()
+        } else {
+            p.mover(p.yDelPortal)
+        }
     }
 
     @Test fun `sin portal el modo no cambia por mucho que suene la cancion`() {
@@ -775,6 +859,7 @@ class PartidaTest {
             while (d < 60 * 90 && b.partida.modo.escena == antes && b.partida.fase == FaseDePartida.JUGANDO) {
                 b.cuadro()
                 esquivador(b)
+                saltador(b)
                 if (b.partida.hayPortal) destino = b.partida.destinoDelPortal
                 chuparElPortal(b)
                 d++
@@ -790,7 +875,7 @@ class PartidaTest {
                 assertFalse(b.partida.hayPortal)
             }
         }
-        assertEquals("destinos $destinos", 2, destinos.size)
+        assertEquals("destinos $destinos c=$c fase=${b.partida.fase} esc=${b.partida.modo.escena} vert=${b.partida.vertices}", 2, destinos.size)
     }
 
     @Test fun `esquivar suma puntos y la salud baja con el dano`() {
@@ -1106,5 +1191,61 @@ class PartidaTest {
         val fuerte = ondas(LLENO)
         val suave = ondas(RALO)
         assertTrue("fuerte $fuerte suave $suave", fuerte > suave)
+    }
+
+    @Test fun `cada golpe de graves separado cuenta y llama a un orbe o saca un obstaculo`() {
+        val b = Banco(bpm = 120, espectro = LLENO, gravesCada = 2)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        b.correr(120f, ::esquivador)
+        val p = b.partida
+        assertTrue("recibidos ${p.golpesDeGravesRecibidos}", p.golpesDeGravesRecibidos >= 90)
+        assertTrue("contados ${p.golpesDeGravesContados} de ${p.golpesDeGravesRecibidos}", p.golpesDeGravesContados >= p.golpesDeGravesRecibidos * 0.85)
+        assertTrue(p.seguidoresLlamados >= 15)
+        assertEquals(FaseDePartida.JUGANDO, p.fase)
+    }
+
+    @Test fun `con graves densos la mayoria de golpes cuenta y se pasa siempre`() {
+        val b = Banco(bpm = 120, espectro = LLENO, gravesCada = 1)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        b.correr(120f, ::esquivador)
+        val p = b.partida
+        assertTrue("contados ${p.golpesDeGravesContados} de ${p.golpesDeGravesRecibidos}", p.golpesDeGravesContados >= p.golpesDeGravesRecibidos * 0.5)
+        assertEquals(FaseDePartida.JUGANDO, p.fase)
+    }
+
+    @Test fun `siguen saliendo ondas mientras un orbe esta afuera`() {
+        val b = Banco(bpm = 120, espectro = LLENO, gravesCada = 2)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        val vistas = HashSet<Int>()
+        var conOrbe = 0
+        var total = 0
+        b.correr(120f) { banco ->
+            esquivador(banco)
+            val p = banco.partida
+            for (i in 0 until p.cantidadDeObstaculos) {
+                if (vistas.add(p.ondaDelObstaculo(i))) {
+                    total++
+                    if (p.seguidor.fase != FaseDelSeguidor.AUSENTE) conOrbe++
+                }
+            }
+        }
+        assertTrue("con orbe $conOrbe de $total", conOrbe >= total * 0.3)
+    }
+
+    @Test fun `un orbe que persigue no hace dano hasta fijar su camino`() {
+        val s = Seguidor()
+        s.reiniciar(0f)
+        var siguiendoCerca = 0
+        repeat(60 * 4) {
+            s.avanzar(CUADRO, 2.2f, 0.2f, 0.5f, 0.5f, false, true, puedeFijar = false)
+            if (s.fase == FaseDelSeguidor.SIGUIENDO) {
+                assertFalse(s.peligroso)
+                siguiendoCerca++
+            }
+        }
+        assertTrue(siguiendoCerca > 0)
     }
 }

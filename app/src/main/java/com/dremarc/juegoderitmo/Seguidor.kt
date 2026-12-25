@@ -25,7 +25,7 @@ class Seguidor {
         private set
 
     val peligroso: Boolean
-        get() = fase != FaseDelSeguidor.AUSENTE && y <= 1.0f && x >= -0.02f && x <= 1.02f
+        get() = (fase == FaseDelSeguidor.AVISO || fase == FaseDelSeguidor.FIJO) && y <= 1.0f && x >= -0.02f && x <= 1.02f
 
     private var espera = 0.6f
     private var travieso = false
@@ -122,6 +122,23 @@ class Seguidor {
             }
             FaseDelSeguidor.AUSENTE -> {}
         }
+    }
+
+    fun segundosParaCruzar(jugadorX: Float, aspecto: Float, intensidad: Float, factorDeVelocidad: Float): Float {
+        if (fase == FaseDelSeguidor.AUSENTE) return Float.POSITIVE_INFINITY
+        val dureza = intensidad.coerceIn(0f, 1f)
+        val rapidez = (RAPIDEZ_SUAVE + (RAPIDEZ_DURA - RAPIDEZ_SUAVE) * dureza) * factorDeVelocidad.coerceIn(0.5f, 1.5f)
+        val dx = (jugadorX - x) * aspecto
+        val vx = cos(angulo) * rapidez
+        if (dx * vx <= 0f) return Float.POSITIVE_INFINITY
+        val restoDelAviso = when (fase) {
+            FaseDelSeguidor.SIGUIENDO -> SEGUNDOS_DE_AVISO
+            FaseDelSeguidor.AVISO -> (SEGUNDOS_DE_AVISO - segundosEnLaFase).coerceAtLeast(0f)
+            else -> 0f
+        }
+        val recorridoEnElAviso = vx * 0.5f * restoDelAviso
+        if (abs(dx) <= abs(recorridoEnElAviso)) return abs(dx) / (abs(vx) * 0.5f)
+        return restoDelAviso + (abs(dx) - abs(recorridoEnElAviso)) / abs(vx)
     }
 
     fun golpeo(jugadorX: Float, jugadorY: Float, aspecto: Float, radioDelJugador: Float): Boolean {

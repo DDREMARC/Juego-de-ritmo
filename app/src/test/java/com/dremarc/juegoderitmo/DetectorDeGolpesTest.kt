@@ -129,3 +129,57 @@ class DetectorDeGolpesTest {
         assertTrue(detector.espectro[0] > detector.espectro[DetectorDeGolpes.PUNTOS_DE_ESPECTRO - 1])
     }
 }
+
+private fun escucharGraves(audio: DoubleArray, volumen: Double): List<Double> {
+    val detector = DetectorDeGolpes(TASA)
+    val golpes = mutableListOf<Double>()
+    val ventana = IntArray(1024)
+    var hora = 1024.0 / TASA * 1000
+    while (hora < audio.size * 1000.0 / TASA) {
+        val fin = (hora * TASA / 1000).toInt()
+        for (i in 0 until 1024) ventana[i] = (audio[fin - 1024 + i] * volumen * 127).roundToInt().coerceIn(-128, 127)
+        detector.procesar(ventana, hora)
+        if (detector.golpeDeGraves) golpes.add(hora)
+        hora += CUADRO_MS
+    }
+    return golpes
+}
+
+private fun platillos(segundos: Int, cadaMs: Int): DoubleArray {
+    val salida = DoubleArray(TASA * segundos)
+    var inicio = 0
+    while (inicio < salida.size) {
+        for (i in 0 until 600) {
+            if (inicio + i >= salida.size) break
+            val t = i / TASA.toDouble()
+            salida[inicio + i] += 0.6 * sin(2 * PI * 7000 * t) * exp(-t / 0.01)
+        }
+        inicio += TASA * cadaMs / 1000
+    }
+    return salida
+}
+
+class GolpesDeGravesTest {
+    @Test fun `cada bombo separado da un golpe de graves`() {
+        val audio = musicaFalsa(60, 20, true)
+        val golpes = escucharGraves(audio, 0.8).filter { it > 2000.0 }
+        assertTrue("golpes ${golpes.size}", golpes.size in 14..19)
+    }
+
+    @Test fun `bombos a mitad de ritmo tambien cuentan uno por uno`() {
+        val audio = musicaFalsa(120, 12, false)
+        val golpes = escucharGraves(audio, 0.8).filter { it > 1500.0 }
+        assertTrue("golpes ${golpes.size}", golpes.size >= 14)
+    }
+
+    @Test fun `solo platillos no dan golpes de graves`() {
+        val golpes = escucharGraves(platillos(10, 250), 0.8).filter { it > 1500.0 }
+        assertEquals(0, golpes.size)
+    }
+
+    @Test fun `el golpe de graves dura una sola lectura`() {
+        val audio = musicaFalsa(60, 8, true)
+        val golpes = escucharGraves(audio, 0.8)
+        for (i in 1 until golpes.size) assertTrue(golpes[i] - golpes[i - 1] >= 100.0)
+    }
+}
