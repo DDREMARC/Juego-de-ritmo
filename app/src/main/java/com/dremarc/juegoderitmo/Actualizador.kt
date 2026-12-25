@@ -33,6 +33,9 @@ class Actualizador(private val contexto: Context) {
 
     suspend fun buscar(): Lanzamiento? = withContext(Dispatchers.IO) {
         val texto = leerTexto(URL_DE_LANZAMIENTOS)
+        if (!texto.trimStart().startsWith("[")) {
+            throw ErrorDeActualizacion("GitHub contestó algo que no entiendo. Prueba en un rato.")
+        }
         LectorDeLanzamientos.masNuevo(texto, versionActual())
     }
 
@@ -43,8 +46,9 @@ class Actualizador(private val contexto: Context) {
         carpeta.listFiles()?.forEach { it.delete() }
         val archivo = File(carpeta, lanzamiento.nombreApk.replace(Regex("[^A-Za-z0-9._-]"), "_"))
         val huella = MessageDigest.getInstance("SHA-256")
+        var verificado = false
         try {
-            val conexion = abrir(lanzamiento.urlApk)
+            val conexion = abrir(lanzamiento.urlApk, null)
             val total = conexion.contentLengthLong.takeIf { it > 0 } ?: lanzamiento.bytes
             conexion.inputStream.use { entrada ->
                 archivo.outputStream().use { salida ->
@@ -61,19 +65,20 @@ class Actualizador(private val contexto: Context) {
                         val porcentaje = if (total > 0) (leidos * 100 / total).toInt().coerceIn(0, 100) else 0
                         if (porcentaje != ultimo) {
                             ultimo = porcentaje
-                            progreso(porcentaje)
+                            withContext(Dispatchers.Main) { progreso(porcentaje) }
                         }
                     }
                 }
             }
+            val obtenida = huella.digest().joinToString("") { "%02x".format(it) }
+            if (obtenida != esperado) {
+                throw ErrorDeActualizacion("El archivo bajado no coincide con el original. Lo borré; inténtalo otra vez.")
+            }
+            verificado = true
         } catch (e: IOException) {
-            archivo.delete()
-            throw ErrorDeActualizacion(SIN_RED)
-        }
-        val obtenida = huella.digest().joinToString("") { "%02x".format(it) }
-        if (obtenida != esperado) {
-            archivo.delete()
-            throw ErrorDeActualizacion("El archivo bajado no coincide con el original. Lo borré; inténtalo otra vez.")
+            throw ErrorDeActualizacion("No pude bajar el archivo. Revisa tu internet y el espacio del teléfono.")
+        } finally {
+            if (!verificado) archivo.delete()
         }
         archivo
     }
@@ -98,17 +103,17 @@ class Actualizador(private val contexto: Context) {
 
     private fun leerTexto(direccion: String): String {
         try {
-            return abrir(direccion).inputStream.bufferedReader().use { it.readText() }
+            return abrir(direccion, "application/vnd.github+json").inputStream.bufferedReader().use { it.readText() }
         } catch (e: IOException) {
             throw ErrorDeActualizacion(SIN_RED)
         }
     }
 
-    private fun abrir(direccion: String): HttpURLConnection {
+    private fun abrir(direccion: String, acepta: String?): HttpURLConnection {
         val conexion = URL(direccion).openConnection() as HttpURLConnection
         conexion.connectTimeout = 10_000
         conexion.readTimeout = 20_000
-        conexion.setRequestProperty("Accept", "application/vnd.github+json")
+        if (acepta != null) conexion.setRequestProperty("Accept", acepta)
         conexion.setRequestProperty("User-Agent", "JuegoDeRitmo")
         val codigo = conexion.responseCode
         if (codigo == 403 || codigo == 429) {

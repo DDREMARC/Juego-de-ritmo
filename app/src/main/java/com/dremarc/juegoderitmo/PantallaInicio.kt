@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 
 @Composable
@@ -49,7 +50,9 @@ fun PantallaInicio(actualizador: Actualizador, enSegundoPlano: Boolean, alJugar:
     fun descargar(lanzamiento: Lanzamiento) {
         estado = EstadoDeActualizacion.Descargando(0)
         aviso = ""
+        val anterior = trabajo
         trabajo = alcance.launch {
+            anterior?.cancelAndJoin()
             estado = try {
                 val archivo = actualizador.descargar(lanzamiento) { estado = EstadoDeActualizacion.Descargando(it) }
                 EstadoDeActualizacion.ListoParaInstalar(archivo)
