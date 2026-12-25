@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             when (paso) {
-                Paso.JUGAR -> PantallaCirculo(oido, audio)
+                Paso.JUGAR -> PantallaMundo(oido, audio)
                 Paso.PEDIR_PERMISO -> Aviso(
                     "Para seguir la música necesito permiso de audio.\n\n" +
                         "Android lo llama micrófono, pero el juego solo oye lo que suena dentro del teléfono. " +
