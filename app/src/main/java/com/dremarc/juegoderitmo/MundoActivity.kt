@@ -8,9 +8,11 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Display
 import android.view.KeyEvent
 import android.view.WindowManager
 import com.badlogic.gdx.backends.android.AndroidApplication
@@ -94,6 +96,30 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         )
         juego = nuevo
         initialize(nuevo, config)
+        pedirLaFrecuenciaMasAlta()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pedirLaFrecuenciaMasAlta() {
+        val pantalla: Display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay) ?: return
+        val actual = pantalla.mode ?: return
+        val modos = pantalla.supportedModes ?: return
+        var mejor = actual
+        for (m in modos) {
+            if (m.physicalWidth != actual.physicalWidth || m.physicalHeight != actual.physicalHeight) continue
+            if (m.refreshRate > mejor.refreshRate) mejor = m
+        }
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = mejor.modeId
+            preferredRefreshRate = mejor.refreshRate
+        }
+    }
+
+    override val historialDeModos: String
+        get() = preferencias.getString(CLAVE_DE_MODOS, "") ?: ""
+
+    override fun guardarHistorialDeModos(texto: String) {
+        preferencias.edit().putString(CLAVE_DE_MODOS, texto).apply()
     }
 
     override fun onResume() {
@@ -333,5 +359,6 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         const val LATENCIA_MAXIMA_MS = 600
         const val AJUSTE_MAXIMO_MS = 300
         const val CLAVE_AJUSTE = "ajuste_"
+        const val CLAVE_DE_MODOS = "historial_de_modos"
     }
 }

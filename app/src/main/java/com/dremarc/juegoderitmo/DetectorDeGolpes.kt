@@ -6,201 +6,209 @@ import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Busca los golpes del ritmo en el sonido que sale del teléfono.
- * No usa nada de Android: recibe números y dice si hubo un golpe, así se puede probar en el computador.
- *
- * Cómo funciona, en corto:
- * 1. Saca las frecuencias del pedacito de sonido (FFT).
- * 2. Las junta en tres bandas: graves, medios y agudos.
- * 3. Mide cuánto SUBIÓ cada banda desde la lectura anterior (bajar no cuenta).
- * 4. Hay golpe si esa subida supera el promedio del último segundo por un buen margen.
- */
-class DetectorDeGolpes(
-    /** Muestras por segundo del sonido. Viene de Visualizer.samplingRate dividido entre 1000. */
-    private val tasaHz: Int,
-    private val bandas: List<Banda> = BANDAS_NORMALES,
-    private val msDeMemoria: Double = 1000.0,
-    private val desviacionesSobreElPromedio: Double = 1.5,
-    private val msEntreGolpes: Double = 200.0,
-    /** Subida mínima para contar como golpe. Evita que el ruido de fondo parezca un golpe. */
-    private val subidaMinima: Double = 0.05,
-) {
-    /** Una zona de frecuencias y cuánto pesa en la suma. */
-    data class Banda(val desdeHz: Double, val hastaHz: Double, val peso: Double)
+class DetectorDeGolpes(private val tasaHz: Int) {
 
-    /** La subida (ya con pesos) de la última lectura. Sirve para mostrar o ajustar. */
     var ultimaSubida = 0.0
         private set
 
-    val golpeDeBanda = BooleanArray(bandas.size)
+    val golpeDeBanda = BooleanArray(TECLAS)
 
     val golpeDeGraves: Boolean
         get() = golpeDeBanda[0]
 
-    private val horasPorBanda = Array(bandas.size) { DoubleArray(CAPACIDAD) }
-    private val subidasPorBanda = Array(bandas.size) { DoubleArray(CAPACIDAD) }
-    private val primeroPorBanda = IntArray(bandas.size)
-    private val cantidadPorBanda = IntArray(bandas.size)
-    private val horaDelUltimoGolpePorBanda = DoubleArray(bandas.size) { Double.NEGATIVE_INFINITY }
-    private val subidaPorBanda = DoubleArray(bandas.size)
-
-    // Lo que valía cada banda en la lectura anterior.
-    private val anterior = DoubleArray(bandas.size)
-
-    private val ahoraAntes = DoubleArray(bandas.size)
-
-    val niveles = FloatArray(bandas.size)
-
+    val niveles = FloatArray(TECLAS)
     val espectro = FloatArray(PUNTOS_DE_ESPECTRO)
-    private val bandasDelEspectro = List(PUNTOS_DE_ESPECTRO) { i ->
-        val razon = Math.pow(ESPECTRO_HASTA_HZ / ESPECTRO_DESDE_HZ, 1.0 / PUNTOS_DE_ESPECTRO)
-        Banda(ESPECTRO_DESDE_HZ * Math.pow(razon, i.toDouble()), ESPECTRO_DESDE_HZ * Math.pow(razon, i + 1.0), 1.0)
-    }
 
-    // Las subidas del último segundo: un anillo con su hora.
-    private val horas = DoubleArray(CAPACIDAD)
-    private val subidas = DoubleArray(CAPACIDAD)
-    private var primero = 0
-    private var cantidad = 0
+    val flujoDeBanda = DoubleArray(BANDAS)
+    val puntajeDeBanda = DoubleArray(BANDAS)
 
+    private val ventanas = Array(BANDAS) { VentanaOrdenada(CAPACIDAD) }
+    private val energias = VentanaOrdenada(CAPACIDAD)
+    private val candidata = BooleanArray(BANDAS)
+    private val teclaElegida = BooleanArray(TECLAS)
+    private val horaDelUltimoGolpePorTecla = DoubleArray(TECLAS) { Double.NEGATIVE_INFINITY }
     private var horaDelUltimoGolpe = Double.NEGATIVE_INFINITY
 
-    // Todo esto se prepara una sola vez por tamaño, para no gastar batería en cada lectura.
+    private val anterior = DoubleArray(TECLAS)
+    private val desdeViejas = IntArray(TECLAS)
+    private val hastaViejas = IntArray(TECLAS)
+    private val desdeEspectro = IntArray(PUNTOS_DE_ESPECTRO)
+    private val hastaEspectro = IntArray(PUNTOS_DE_ESPECTRO)
+    private val desdeBanda = IntArray(BANDAS)
+    private val hastaBanda = IntArray(BANDAS)
+    private var ultimoBinUtil = 0
+
     private var tamano = 0
     private var ventana = DoubleArray(0)
     private var coseno = DoubleArray(0)
     private var seno = DoubleArray(0)
     private var re = DoubleArray(0)
     private var im = DoubleArray(0)
+    private var magnitud = DoubleArray(0)
+    private var logaritmo = DoubleArray(0)
+    private var logaritmoAnterior = DoubleArray(0)
+    private var logaritmoAnteriorDos = DoubleArray(0)
 
-    /**
-     * [muestras]: valores de -128 a 127 (0 es silencio). [hora]: milisegundos, siempre creciendo.
-     * Devuelve true si en esta lectura hubo un golpe.
-     */
+    private var nivelUltimo = 0f
+    private var flujoUltimo = 0f
+    private var planitudUltima = 0f
+    private var centroideUltimo = 0f
+    private var percusivoUltimo = 0f
+    private var golpeUltimo = false
+    private var hayAnterior = false
+
     fun procesar(muestras: IntArray, hora: Double): Boolean {
         for (k in golpeDeBanda.indices) golpeDeBanda[k] = false
+        golpeUltimo = false
         val n = potenciaDeDosHasta(muestras.size)
         if (n < 8) return false
         preparar(n)
 
-        // La ventana de Hann suaviza los bordes del pedazo; sin ella aparecen frecuencias falsas.
+        var energia = 0.0
         for (i in 0 until n) {
-            re[i] = muestras[i] * ventana[i] / 128.0
+            val m = muestras[i]
+            energia += m.toDouble() * m
+            re[i] = m * ventana[i] / 128.0
             im[i] = 0.0
         }
         fft(n)
 
+        val factor = 4.0 / n
+        val ultimo = ultimoBinUtil
+        var sumaMag = 0.0
+        var sumaMagPorHz = 0.0
+        var sumaLn = 0.0
+        val hzPorBin = tasaHz.toDouble() / n
+        for (b in 1..ultimo) {
+            val m = sqrt(re[b] * re[b] + im[b] * im[b]) * factor
+            magnitud[b] = m
+            logaritmo[b] = ln(1.0 + COMPRESION * m)
+            sumaMag += m
+            sumaMagPorHz += m * b * hzPorBin
+            sumaLn += ln(m + PISO_PLANITUD)
+        }
+
         var suma = 0.0
-        for ((k, banda) in bandas.withIndex()) {
-            ahoraAntes[k] = anterior[k]
-            val ahora = valorDeBanda(banda, n)
-            // «Solo sube»: lo que baja se descarta.
+        for (k in 0 until TECLAS) {
+            val ahora = promedioLogaritmico(desdeViejas[k], hastaViejas[k])
             val subida = ahora - anterior[k]
-            if (subida > 0) suma += banda.peso * subida
-            subidaPorBanda[k] = if (subida > 0) subida else 0.0
+            if (subida > 0) suma += PESOS_DE_SUBIDA[k] * subida
             anterior[k] = ahora
             niveles[k] = ahora.toFloat()
         }
-        for (i in 0 until PUNTOS_DE_ESPECTRO) espectro[i] = valorDeBanda(bandasDelEspectro[i], n).toFloat()
+        for (i in 0 until PUNTOS_DE_ESPECTRO) espectro[i] = promedioLogaritmico(desdeEspectro[i], hastaEspectro[i]).toFloat()
         ultimaSubida = suma
 
-        val golpe = suma > subidaMinima &&
-            suma > promedio() + desviacionesSobreElPromedio * desviacion() &&
-            hora - horaDelUltimoGolpe >= msEntreGolpes
-        if (golpe) horaDelUltimoGolpe = hora
-        recordar(hora, suma)
-        for (k in golpeDeBanda.indices) {
-            val minima = if (k == 0) maxOf(SUBIDA_MINIMA_DE_GRAVES, FRACCION_DE_SUBIDA_DE_GRAVES * ahoraAntes[k]) else maxOf(if (k == 1) PISO_DE_SUBIDA_DE_MEDIOS else PISO_DE_SUBIDA_DE_AGUDOS, (if (k == 1) FRACCION_DE_SUBIDA_DE_MEDIOS else FRACCION_DE_SUBIDA_DE_AGUDOS) * ahoraAntes[k])
-            golpeDeBanda[k] = subidaPorBanda[k] > minima &&
-                subidaPorBanda[k] > promedioDeBanda(k) + desviacionesSobreElPromedio * desviacionDeBanda(k) &&
-                hora - horaDelUltimoGolpePorBanda[k] >= MS_ENTRE_GOLPES_DE_BANDA
-            if (golpeDeBanda[k]) horaDelUltimoGolpePorBanda[k] = hora
-            recordarEnBanda(k, hora, subidaPorBanda[k])
+        var flujoTotal = 0.0
+        for (k in 0 until BANDAS) {
+            val d = desdeBanda[k]
+            val h = hastaBanda[k]
+            if (h < d || !hayAnterior) {
+                flujoDeBanda[k] = 0.0
+                puntajeDeBanda[k] = 0.0
+                candidata[k] = false
+                continue
+            }
+            var f = 0.0
+            for (b in d..h) {
+                var p = logaritmoAnterior[b]
+                val i = logaritmoAnterior[b - 1]
+                val s = logaritmoAnterior[b + 1]
+                if (i > p) p = i
+                if (s > p) p = s
+                val l2 = logaritmoAnteriorDos[b]
+                if (l2 > p) p = l2
+                val x = logaritmo[b] - p
+                if (x > 0.0) f += x
+            }
+            f /= (h - d + 1)
+            flujoDeBanda[k] = f
+            val v = ventanas[k]
+            val mediana = v.mediana()
+            val desvio = 1.4826 * v.desviacionAbsoluta(mediana)
+            var escala = v.cuantil(CUANTIL_DE_COLA) - mediana
+            if (desvio > escala) escala = desvio
+            val relativa = FRACCION_DE_LA_MEDIANA * mediana
+            if (relativa > escala) escala = relativa
+            if (PISO_DE_ESCALA[k] > escala) escala = PISO_DE_ESCALA[k]
+            val puntaje = (f - mediana) / escala
+            puntajeDeBanda[k] = puntaje
+            candidata[k] = puntaje > PUNTAJE_MINIMO
+            if (puntaje > PUNTAJE_DE_RUIDO) flujoTotal += ln(1.0 + puntaje - PUNTAJE_DE_RUIDO)
+            v.agregar(hora, f)
         }
+
+        var algunGolpe = false
+        if (hayAnterior) {
+            val z = puntajeDeBanda
+            val grave = maxOf(z[0], z[1])
+            val medio = maxOf(z[2], z[3])
+            val eligeGraves = (candidata[0] || candidata[1]) && medio <= grave * LIMITE_DE_MEDIOS_SOBRE_GRAVES
+            val formante = candidata[4] && z[3] >= FRACCION_DE_FORMANTE * z[4]
+            val eligeMedios = (candidata[2] || candidata[3] || formante) && grave <= medioMaximo(z) * LIMITE_DE_GRAVES_SOBRE_MEDIOS
+            val eligeAgudos = (candidata[5] || (candidata[4] && !formante)) &&
+                grave <= maxOf(z[4], z[5]) * LIMITE_DE_GRAVES_SOBRE_AGUDOS
+            teclaElegida[0] = eligeGraves
+            teclaElegida[1] = eligeMedios
+            teclaElegida[2] = eligeAgudos
+            for (t in 0 until TECLAS) {
+                if (teclaElegida[t] && hora - horaDelUltimoGolpePorTecla[t] >= MS_ENTRE_GOLPES_DE_TECLA) {
+                    golpeDeBanda[t] = true
+                    horaDelUltimoGolpePorTecla[t] = hora
+                    algunGolpe = true
+                }
+            }
+        }
+        val golpe = algunGolpe && hora - horaDelUltimoGolpe >= MS_ENTRE_GOLPES
+        if (golpe) horaDelUltimoGolpe = hora
+        golpeUltimo = golpe
+
+        val rms = sqrt(energia / n) / 128.0
+        nivelUltimo = if (rms <= 1e-6) 0f else limitar(((20.0 * Math.log10(rms) + DB_DE_NIVEL_MINIMO) / (DB_DE_NIVEL_MINIMO - DB_DE_NIVEL_MAXIMO)).toFloat())
+        flujoUltimo = limitar((flujoTotal * GANANCIA_DE_FLUJO).toFloat())
+        if (sumaMag > PISO_DE_MAGNITUD) {
+            val media = sumaMag / ultimo
+            planitudUltima = limitar((Math.exp(sumaLn / ultimo) / media).toFloat())
+            centroideUltimo = (sumaMagPorHz / sumaMag).toFloat()
+            val tipica = energias.mediana()
+            percusivoUltimo = if (tipica > PISO_DE_MAGNITUD) limitar(((sumaMag / tipica - 1.0) * GANANCIA_DE_PERCUSION).toFloat()) else 0f
+            energias.agregar(hora, sumaMag)
+        } else {
+            planitudUltima = 0f
+            centroideUltimo = 0f
+            percusivoUltimo = 0f
+            energias.agregar(hora, sumaMag)
+        }
+
+        val tmp = logaritmoAnteriorDos
+        logaritmoAnteriorDos = logaritmoAnterior
+        logaritmoAnterior = logaritmo
+        logaritmo = tmp
+        hayAnterior = true
         return golpe
     }
 
-    /** ln(1 + 10 * promedio de magnitudes): el logaritmo hace que un golpe suave también se note. */
-    private fun valorDeBanda(banda: Banda, n: Int): Double {
-        val primerBin = maxOf(1, Math.ceil(banda.desdeHz * n / tasaHz).toInt())
-        val ultimoBin = minOf(n / 2 - 1, Math.floor(banda.hastaHz * n / tasaHz).toInt())
-        if (ultimoBin < primerBin) return 0.0 // esta banda no cabe en esta tasa de muestreo
+    fun llenar(c: Caracteristicas) {
+        c.nivel = nivelUltimo
+        c.flujo = flujoUltimo
+        c.planitud = planitudUltima
+        c.centroideHz = centroideUltimo
+        c.percusivo = percusivoUltimo
+        c.golpes = if (golpeUltimo) 1 else 0
+    }
+
+    private fun medioMaximo(z: DoubleArray): Double = maxOf(z[2], z[3], z[4])
+
+    private fun promedioLogaritmico(desde: Int, hasta: Int): Double {
+        if (hasta < desde) return 0.0
         var suma = 0.0
-        for (b in primerBin..ultimoBin) suma += sqrt(re[b] * re[b] + im[b] * im[b])
-        // El 4 / n deja la magnitud en «fracción del volumen máximo» (la Hann resta la mitad).
-        val promedio = suma / (ultimoBin - primerBin + 1) * 4.0 / n
-        return ln(1.0 + 10.0 * promedio)
+        for (b in desde..hasta) suma += magnitud[b]
+        return ln(1.0 + 10.0 * suma / (hasta - desde + 1))
     }
 
-    private fun recordar(hora: Double, valor: Double) {
-        // Tira lo que ya tiene más de un segundo.
-        while (cantidad > 0 && hora - horas[primero] > msDeMemoria) {
-            primero = (primero + 1) % CAPACIDAD
-            cantidad--
-        }
-        if (cantidad == CAPACIDAD) { // lleno: se va el más viejo
-            primero = (primero + 1) % CAPACIDAD
-            cantidad--
-        }
-        val lugar = (primero + cantidad) % CAPACIDAD
-        horas[lugar] = hora
-        subidas[lugar] = valor
-        cantidad++
-    }
+    private fun limitar(v: Float): Float = if (v < 0f) 0f else if (v > 1f) 1f else v
 
-    private fun recordarEnBanda(k: Int, hora: Double, valor: Double) {
-        val horas = horasPorBanda[k]
-        val subidas = subidasPorBanda[k]
-        while (cantidadPorBanda[k] > 0 && hora - horas[primeroPorBanda[k]] > msDeMemoria) {
-            primeroPorBanda[k] = (primeroPorBanda[k] + 1) % CAPACIDAD
-            cantidadPorBanda[k]--
-        }
-        if (cantidadPorBanda[k] == CAPACIDAD) {
-            primeroPorBanda[k] = (primeroPorBanda[k] + 1) % CAPACIDAD
-            cantidadPorBanda[k]--
-        }
-        val lugar = (primeroPorBanda[k] + cantidadPorBanda[k]) % CAPACIDAD
-        horas[lugar] = hora
-        subidas[lugar] = valor
-        cantidadPorBanda[k]++
-    }
-
-    private fun promedioDeBanda(k: Int): Double {
-        if (cantidadPorBanda[k] == 0) return 0.0
-        var suma = 0.0
-        for (i in 0 until cantidadPorBanda[k]) suma += subidasPorBanda[k][(primeroPorBanda[k] + i) % CAPACIDAD]
-        return suma / cantidadPorBanda[k]
-    }
-
-    private fun desviacionDeBanda(k: Int): Double {
-        if (cantidadPorBanda[k] == 0) return 0.0
-        val media = promedioDeBanda(k)
-        var suma = 0.0
-        for (i in 0 until cantidadPorBanda[k]) {
-            val d = subidasPorBanda[k][(primeroPorBanda[k] + i) % CAPACIDAD] - media
-            suma += d * d
-        }
-        return sqrt(suma / cantidadPorBanda[k])
-    }
-
-    private fun promedio(): Double {
-        if (cantidad == 0) return 0.0
-        var suma = 0.0
-        for (i in 0 until cantidad) suma += subidas[(primero + i) % CAPACIDAD]
-        return suma / cantidad
-    }
-
-    private fun desviacion(): Double {
-        if (cantidad == 0) return 0.0
-        val media = promedio()
-        var suma = 0.0
-        for (i in 0 until cantidad) {
-            val d = subidas[(primero + i) % CAPACIDAD] - media
-            suma += d * d
-        }
-        return sqrt(suma / cantidad)
-    }
+    private fun bin(hz: Double, n: Int): Double = hz * n / tasaHz
 
     private fun preparar(n: Int) {
         if (n == tamano) return
@@ -210,11 +218,33 @@ class DetectorDeGolpes(
         seno = DoubleArray(n / 2) { -sin(2 * PI * it / n) }
         re = DoubleArray(n)
         im = DoubleArray(n)
+        val tope = n / 2 - 1
+        magnitud = DoubleArray(n / 2 + 1)
+        logaritmo = DoubleArray(n / 2 + 1)
+        logaritmoAnterior = DoubleArray(n / 2 + 1)
+        logaritmoAnteriorDos = DoubleArray(n / 2 + 1)
+        hayAnterior = false
+        for (k in 0 until TECLAS) {
+            desdeViejas[k] = maxOf(1, Math.ceil(bin(BORDES_VIEJOS[k], n)).toInt())
+            hastaViejas[k] = minOf(tope, Math.floor(bin(BORDES_VIEJOS[k + 1], n)).toInt())
+        }
+        val razon = Math.pow(ESPECTRO_HASTA_HZ / ESPECTRO_DESDE_HZ, 1.0 / PUNTOS_DE_ESPECTRO)
+        for (i in 0 until PUNTOS_DE_ESPECTRO) {
+            desdeEspectro[i] = maxOf(1, Math.ceil(bin(ESPECTRO_DESDE_HZ * Math.pow(razon, i.toDouble()), n)).toInt())
+            hastaEspectro[i] = minOf(tope, Math.floor(bin(ESPECTRO_DESDE_HZ * Math.pow(razon, i + 1.0), n)).toInt())
+        }
+        var utiles = 1
+        for (k in 0 until BANDAS) {
+            desdeBanda[k] = maxOf(2, Math.ceil(bin(BORDES_DE_BANDA[k], n)).toInt())
+            hastaBanda[k] = minOf(tope - 1, Math.floor(bin(BORDES_DE_BANDA[k + 1], n)).toInt())
+            if (hastaBanda[k] >= desdeBanda[k] && hastaBanda[k] + 1 > utiles) utiles = hastaBanda[k] + 1
+        }
+        for (k in 0 until TECLAS) if (hastaViejas[k] > utiles) utiles = hastaViejas[k]
+        for (i in 0 until PUNTOS_DE_ESPECTRO) if (hastaEspectro[i] > utiles) utiles = hastaEspectro[i]
+        ultimoBinUtil = minOf(tope, utiles)
     }
 
-    /** FFT clásica «mariposa» (Cooley-Tukey): el resultado queda en re e im. */
     private fun fft(n: Int) {
-        // Primero se reordenan las muestras por bits invertidos.
         var j = 0
         for (i in 1 until n) {
             var bit = n shr 1
@@ -255,25 +285,103 @@ class DetectorDeGolpes(
         return if (x < 1) 0 else p
     }
 
-    companion object {
-        /** Graves (bombo), medios (voz, caja) y agudos (platillos). Los graves pesan más. */
-        val BANDAS_NORMALES = listOf(
-            Banda(40.0, 150.0, 1.5),
-            Banda(150.0, 2000.0, 1.0),
-            Banda(2000.0, 10000.0, 0.5),
-        )
+    private class VentanaOrdenada(private val capacidad: Int) {
+        private val horas = DoubleArray(capacidad)
+        private val valores = DoubleArray(capacidad)
+        private val ordenados = DoubleArray(capacidad)
+        private var primero = 0
+        private var cantidad = 0
 
-        // Alcanza de sobra para un segundo de lecturas, incluso a 240 por segundo.
-        private const val CAPACIDAD = 512
+        fun agregar(hora: Double, valor: Double) {
+            while (cantidad > 0 && hora - horas[primero] > MS_DE_MEMORIA) quitarPrimero()
+            if (cantidad == capacidad) quitarPrimero()
+            val lugar = (primero + cantidad) % capacidad
+            horas[lugar] = hora
+            valores[lugar] = valor
+            cantidad++
+            var i = cantidad - 1
+            while (i > 0 && ordenados[i - 1] > valor) {
+                ordenados[i] = ordenados[i - 1]
+                i--
+            }
+            ordenados[i] = valor
+        }
+
+        private fun quitarPrimero() {
+            val v = valores[primero]
+            var lo = 0
+            var hi = cantidad - 1
+            while (lo < hi) {
+                val medio = (lo + hi) ushr 1
+                if (ordenados[medio] < v) lo = medio + 1 else hi = medio
+            }
+            System.arraycopy(ordenados, lo + 1, ordenados, lo, cantidad - lo - 1)
+            primero = (primero + 1) % capacidad
+            cantidad--
+        }
+
+        fun mediana(): Double {
+            if (cantidad == 0) return 0.0
+            return if (cantidad % 2 == 1) ordenados[cantidad / 2] else 0.5 * (ordenados[cantidad / 2 - 1] + ordenados[cantidad / 2])
+        }
+
+        fun cuantil(q: Double): Double {
+            if (cantidad == 0) return 0.0
+            return ordenados[((cantidad - 1) * q).toInt()]
+        }
+
+        fun desviacionAbsoluta(mediana: Double): Double {
+            if (cantidad < 2) return 0.0
+            var hi = 0
+            while (hi < cantidad && ordenados[hi] < mediana) hi++
+            var lo = hi - 1
+            val quiero = (cantidad + 1) / 2
+            var ultima = 0.0
+            for (paso in 0 until quiero) {
+                val dl = if (lo >= 0) mediana - ordenados[lo] else Double.MAX_VALUE
+                val dh = if (hi < cantidad) ordenados[hi] - mediana else Double.MAX_VALUE
+                if (dl <= dh) {
+                    ultima = dl
+                    lo--
+                } else {
+                    ultima = dh
+                    hi++
+                }
+            }
+            return ultima
+        }
+    }
+
+    companion object {
+        const val TECLAS = 3
+        const val BANDAS = 6
         const val PUNTOS_DE_ESPECTRO = 8
-        private const val SUBIDA_MINIMA_DE_GRAVES = 0.04
-        private const val FRACCION_DE_SUBIDA_DE_GRAVES = 0.12
-        private const val PISO_DE_SUBIDA_DE_AGUDOS = 0.0008
-        private const val PISO_DE_SUBIDA_DE_MEDIOS = 0.01
-        private const val FRACCION_DE_SUBIDA_DE_MEDIOS = 0.35
-        private const val FRACCION_DE_SUBIDA_DE_AGUDOS = 0.25
-        private const val MS_ENTRE_GOLPES_DE_BANDA = 120.0
+
+        private val BORDES_DE_BANDA = doubleArrayOf(40.0, 100.0, 220.0, 700.0, 2200.0, 5500.0, 12000.0)
+        private val BORDES_VIEJOS = doubleArrayOf(40.0, 150.0, 2000.0, 10000.0)
+        private val PESOS_DE_SUBIDA = doubleArrayOf(1.5, 1.0, 0.5)
+        private val PISO_DE_ESCALA = doubleArrayOf(0.2, 0.16, 0.07, 0.035, 0.02, 0.012)
+
+        private const val CAPACIDAD = 512
+        private const val PUNTAJE_DE_RUIDO = 2.0
+        private const val MS_DE_MEMORIA = 1500.0
+        private const val COMPRESION = 1500.0
+        private const val PUNTAJE_MINIMO = 4.5
+        private const val CUANTIL_DE_COLA = 0.75
+        private const val FRACCION_DE_LA_MEDIANA = 0.3
+        private const val LIMITE_DE_MEDIOS_SOBRE_GRAVES = 2.5
+        private const val LIMITE_DE_GRAVES_SOBRE_MEDIOS = 0.7
+        private const val LIMITE_DE_GRAVES_SOBRE_AGUDOS = 2.0
+        private const val FRACCION_DE_FORMANTE = 0.15
+        private const val MS_ENTRE_GOLPES_DE_TECLA = 120.0
+        private const val MS_ENTRE_GOLPES = 200.0
         private const val ESPECTRO_DESDE_HZ = 40.0
         private const val ESPECTRO_HASTA_HZ = 10000.0
+        private const val PISO_PLANITUD = 1e-6
+        private const val PISO_DE_MAGNITUD = 1e-4
+        private const val DB_DE_NIVEL_MINIMO = 48.0
+        private const val DB_DE_NIVEL_MAXIMO = 6.0
+        private const val GANANCIA_DE_FLUJO = 0.25
+        private const val GANANCIA_DE_PERCUSION = 0.5
     }
 }

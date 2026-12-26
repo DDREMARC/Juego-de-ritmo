@@ -486,29 +486,19 @@ class PartidaTest {
         assertTrue(b.partida.esquivadas >= 15)
     }
 
-    @Test fun `reiniciar en pleno cambio de vista limpia las ondas y la vista vuelve de lado sin saltos`() {
+    @Test fun `reiniciar en pleno cambio de vista limpia las ondas y se queda en el modo de destino`() {
         val b = Banco(bpm = 120)
         b.correr(14f, ::esquivador)
         b.partida.modo.forzarCambio()
         repeat(40) { b.cuadro() }
-        val antes = b.partida.modo.mezcla
         b.partida.reiniciar()
-        assertEquals(antes, b.partida.modo.mezcla, 0f)
         assertEquals(0, b.partida.cantidadDeObstaculos)
-        var anterior = b.partida.modo.mezcla
-        var cuadros = 0
-        while (cuadros < 60 * 6 && (b.partida.modo.transitando || b.partida.modo.enPrimeraPersona)) {
-            b.cuadro()
-            if (!b.partida.modo.transitando) b.partida.animarVista(CUADRO)
-            assertTrue(abs(b.partida.modo.mezcla - anterior) < 0.1f)
-            anterior = b.partida.modo.mezcla
-            cuadros++
-        }
-        assertEquals(0f, b.partida.modo.mezcla, 0f)
-        assertFalse(b.partida.modo.enPrimeraPersona)
+        assertFalse(b.partida.modo.transitando)
+        assertTrue(b.partida.modo.enPrimeraPersona)
+        assertEquals(1f, b.partida.modo.mezcla, 0f)
     }
 
-    @Test fun `tras perder en primera persona al reiniciar no quedan obstaculos y la vista regresa animada`() {
+    @Test fun `tras perder en primera persona al reiniciar no quedan obstaculos y se sigue en el mismo modo`() {
         val b = Banco()
         b.partida.modo.forzarCambio()
         var cuadros = 0
@@ -521,10 +511,9 @@ class PartidaTest {
         b.partida.reiniciar()
         assertEquals(0, b.partida.cantidadDeObstaculos)
         assertEquals(FaseDePartida.CALMA, b.partida.fase)
-        assertTrue(b.partida.modo.transitando)
-        assertEquals(1f, b.partida.modo.mezcla, 0.01f)
-        repeat(60 * 2) { b.partida.animarVista(CUADRO) }
-        assertEquals(0f, b.partida.modo.mezcla, 0f)
+        assertFalse(b.partida.modo.transitando)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        assertEquals(1f, b.partida.modo.mezcla, 0f)
     }
 
     @Test fun `mientras la vista cambia no nacen ondas nuevas`() {
@@ -613,7 +602,7 @@ class PartidaTest {
 
     private fun irAEscena(b: Banco, escena: Escena) {
         var vueltas = 0
-        while (b.partida.modo.escena != escena && vueltas < 3) {
+        while (b.partida.modo.escena != escena && vueltas < 4) {
             b.partida.modo.forzarCambio()
             var c = 0
             while (b.partida.modo.transitando && c < 60 * 4) {
@@ -745,7 +734,8 @@ class PartidaTest {
             esquivador(b)
         }
         val yOla = b.partida.ola.y
-        b.partida.modo.forzarCambio()
+        b.partida.modo.pedirCambio(Escena.ORBE)
+        b.partida.modo.comenzarCambio()
         b.cuadro()
         assertEquals(Escena.ORBE, b.partida.modo.escena)
         assertEquals(yOla, b.partida.jugadorY, 0.05f)
@@ -1607,6 +1597,175 @@ class PartidaTest {
         assertTrue("notas por segundo $porSegundo", porSegundo <= 2.5f && vistas.size > 10)
     }
 
+    private fun rasgosCalmos(c: Caracteristicas) {
+        c.nivel = 0.15f
+        c.flujo = 0.05f
+        c.percusivo = 0.05f
+        c.planitud = 0.2f
+        c.centroideHz = 1500f
+        c.golpes = 0
+    }
+
+    private fun rasgosFuertes(i: Int, c: Caracteristicas) {
+        val golpe = i % 15 == 0
+        c.nivel = 0.9f
+        c.flujo = if (golpe) 0.6f else 0.35f
+        c.percusivo = 0.9f
+        c.planitud = 0.2f
+        c.centroideHz = 3000f
+        c.golpes = if (golpe) 1 else 0
+    }
+
+    private fun cancionCalma(): Pair<PerfilDeCancion, PartesDeLaCancion> {
+        val perfil = PerfilDeCancion()
+        val partes = PartesDeLaCancion()
+        val c = Caracteristicas()
+        repeat(60 * 12) {
+            rasgosCalmos(c)
+            perfil.avanzar(CUADRO, c)
+            partes.avanzar(CUADRO, c)
+        }
+        assertEquals(PartesDeLaCancion.Parte.CALMA, partes.parte)
+        return perfil to partes
+    }
+
+    private fun cancionClimax(): Pair<PerfilDeCancion, PartesDeLaCancion> {
+        val perfil = PerfilDeCancion()
+        val partes = PartesDeLaCancion()
+        val c = Caracteristicas()
+        repeat(60 * 10) {
+            rasgosCalmos(c)
+            perfil.avanzar(CUADRO, c)
+            partes.avanzar(CUADRO, c)
+        }
+        var i = 0
+        while (partes.parte != PartesDeLaCancion.Parte.CLIMAX && i < 60 * 40) {
+            rasgosFuertes(i, c)
+            perfil.avanzar(CUADRO, c)
+            partes.avanzar(CUADRO, c)
+            i++
+        }
+        assertEquals(PartesDeLaCancion.Parte.CLIMAX, partes.parte)
+        return perfil to partes
+    }
+
+    private fun ondasEnOrbe(perfil: PerfilDeCancion?, partes: PartesDeLaCancion?): Int {
+        val b = Banco(bpm = 120)
+        b.partida.cancion = perfil
+        b.partida.partesDeCancion = partes
+        jugarHastaEstarJugando(b)
+        var c = 0
+        while (c < 60 * 60 && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            esquivador(b)
+            c++
+        }
+        return b.obstaculosPorOnda.values.sumOf { it.size }
+    }
+
+    @Test fun `sin cancion la partida se comporta como siempre`() {
+        val a = ondasEnOrbe(null, null)
+        val b = ondasEnOrbe(null, null)
+        assertEquals(a, b)
+        assertTrue(a > 5)
+    }
+
+    @Test fun `una cancion calma da menos ondas y un climax mas`() {
+        val (pc, tc) = cancionCalma()
+        val (pk, tk) = cancionClimax()
+        val neutra = ondasEnOrbe(null, null)
+        val calma = ondasEnOrbe(pc, tc)
+        val climax = ondasEnOrbe(pk, tk)
+        assertTrue("calma $calma neutra $neutra", calma < neutra)
+        assertTrue("climax $climax neutra $neutra", climax > neutra)
+        assertTrue("climax $climax calma $calma", climax > calma)
+        assertTrue(climax <= neutra * 1.6)
+        assertTrue(calma >= neutra * 0.5)
+    }
+
+    @Test fun `un piano que entra durante la calma conserva intro y gracia al empezar a jugar`() {
+        val b = Banco(bpm = 120, espectro = RALO)
+        b.partida.conPortal = false
+        b.partida.modo.empezarEn(Escena.PRIMERA_PERSONA)
+        var c = 0
+        while (b.partida.fase != FaseDePartida.JUGANDO && c < 60 * 30) {
+            b.cuadro()
+            c++
+        }
+        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        assertTrue(b.partida.modo.segundosEnElModo < 0.5f)
+        b.cuadro()
+        b.cuadro()
+        assertTrue(b.partida.pistaDelPiano != 0)
+    }
+
+    private fun notasDelPiano(perfil: PerfilDeCancion?): Int {
+        val b = Banco(bpm = 120, conRitmo = false, espectro = RALO, generador = { t -> booleanArrayOf(false, false, cadaMs(650.0, 0.0, t)) })
+        b.partida.conPortal = false
+        b.partida.cancion = perfil
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        val vistas = HashSet<Long>()
+        var c = 0
+        while (b.partida.modo.segundosEnElModo < 40f && b.partida.fase == FaseDePartida.JUGANDO && c < 60 * 60) {
+            b.cuadro()
+            val n = b.partida.notas
+            for (i in 0 until n.cantidad) vistas.add(n.carril(i) * 1_000_000_000L + n.tiempo(i).toLong())
+            c++
+        }
+        return vistas.size
+    }
+
+    @Test fun `la separacion de notas del piano escala con el perfil`() {
+        val (pc, _) = cancionCalma()
+        val (pk, _) = cancionClimax()
+        assertTrue(pk.separacionDeNotasMs() > pc.separacionDeNotasMs())
+        assertTrue(pc.separacionDeNotasMs() < 480f)
+        val neutro = notasDelPiano(null)
+        val apretado = notasDelPiano(pc)
+        assertTrue("neutro $neutro", neutro > 5)
+        assertTrue("apretado $apretado neutro $neutro", apretado > neutro)
+        assertTrue(apretado <= neutro * 2)
+    }
+
+    private fun apariciones(conPartes: Boolean, segundoFuerte: Double): List<Double> {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        val perfil = PerfilDeCancion()
+        val partes = PartesDeLaCancion()
+        if (conPartes) {
+            b.partida.cancion = null
+            b.partida.partesDeCancion = partes
+        }
+        jugarHastaEstarJugando(b)
+        val c = Caracteristicas()
+        val lista = ArrayList<Double>()
+        var habia = false
+        var i = 0
+        while (b.partida.tiempoMs < 60000.0 && b.partida.fase == FaseDePartida.JUGANDO && b.partida.modo.escena == Escena.ORBE) {
+            if (b.partida.tiempoMs < segundoFuerte * 1000.0) rasgosCalmos(c) else rasgosFuertes(i, c)
+            perfil.avanzar(CUADRO, c)
+            partes.avanzar(CUADRO, c)
+            b.cuadro()
+            esquivador(b)
+            val p = b.partida
+            if (p.hayPortal && !habia) lista.add(p.tiempoMs)
+            habia = p.hayPortal
+            if (p.hayPortal && p.xDelPortal() - MundoLateral.X_JUGADOR < 0.25f) p.mover(if (p.yDelPortal > 0.5f) 0.1f else 0.9f)
+            i++
+        }
+        return lista
+    }
+
+    @Test fun `el portal sale antes cuando la cancion sube al climax`() {
+        val sin = apariciones(false, 24.0)
+        val con = apariciones(true, 24.0)
+        assertTrue(sin.size >= 2 && con.size >= 2)
+        assertEquals(sin[0], con[0], 1e-6)
+        assertTrue("sin $sin con $con", con[1] < sin[1] - 1000.0)
+    }
+
     private class ResultadoDePatron(val fallos: Int, val aciertos: Int, val aciertosEnAgudos: Int, val rachaMaxima: Int, val carriles: Int, val momentos: String = "")
 
     private fun probarPatron(
@@ -1699,5 +1858,100 @@ class PartidaTest {
             if (b.partida.aciertoDeNotaAhora != Acierto.NADA) grande = b.partida.modo.segundosEnElModo
         }
         assertTrue("grande $grande", grande in 0f..7.3f)
+    }
+
+    @Test fun `al entrar el modo inicial respeta la memoria guardada y la anota`() {
+        repeat(40) {
+            val b = Banco()
+            val guardados = ArrayList<String>()
+            b.partida.alCambiarElHistorial = { guardados.add(it) }
+            b.partida.entrar("123")
+            val e = b.partida.modo.escena
+            assertTrue(e == Escena.ORBE || e == Escena.MONIGOTE)
+            assertEquals(1, guardados.size)
+            assertTrue(guardados[0].endsWith("12"))
+            assertTrue(guardados[0][0] == '0' || guardados[0][0] == '4')
+        }
+    }
+
+    @Test fun `al entrar con memoria vacia o rota arranca en cualquiera de los cinco`() {
+        val vistos = HashSet<String>()
+        repeat(200) {
+            val b = Banco()
+            b.partida.entrar(if (it % 2 == 0) null else "zz")
+            vistos.add(b.partida.modo.escena.name + b.partida.nave)
+        }
+        assertEquals(5, vistos.size)
+    }
+
+    @Test fun `reintentar tras perder se queda en el mismo modo y no cuenta en la memoria`() {
+        repeat(20) {
+            val b = Banco()
+            val guardados = ArrayList<String>()
+            b.partida.alCambiarElHistorial = { guardados.add(it) }
+            b.partida.entrar("---")
+            val escena = b.partida.modo.escena
+            val nave = b.partida.nave
+            repeat(3) {
+                b.partida.reiniciar()
+                b.correr(1f, ::esquivador)
+                assertEquals(escena, b.partida.modo.escena)
+                assertEquals(nave, b.partida.nave)
+                assertFalse(b.partida.modo.transitando)
+            }
+            assertEquals(1, guardados.size)
+        }
+    }
+
+    @Test fun `los cambios por portal nunca repiten uno de los tres ultimos modos`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        val guardados = ArrayList<String>()
+        b.partida.alCambiarElHistorial = { guardados.add(it) }
+        b.partida.entrar("---")
+        jugarHastaEstarJugando(b)
+        var cambios = 0
+        var cuadros = 0
+        var ultimo = 0
+        val forzados = HashSet<Int>()
+        while (cambios < 10 && cuadros < 60 * 60 * 30) {
+            b.cuadro()
+            esquivador(b)
+            cuadros++
+            if (cuadros - ultimo > 60 * 60 && b.partida.modo.escena != Escena.ORBE && !b.partida.modo.transitando) {
+                forzados.add(guardados.size)
+                b.partida.modo.pedirCambio(Escena.ORBE)
+                b.partida.modo.comenzarCambio()
+                b.cuadro()
+                ultimo = cuadros
+            }
+            if (b.partida.fase == FaseDePartida.TERMINADA) {
+                b.partida.reiniciar()
+                jugarHastaEstarJugando(b)
+            }
+            if (b.partida.hayPortal && b.partida.modo.segundosEnElModo > 1f && !b.partida.modo.transitando && !b.partida.modo.pendiente) {
+                val antes = guardados.size
+                b.partida.irAlDestinoDelPortal()
+                if (b.partida.modo.pendiente) b.partida.modo.comenzarCambio()
+                var c = 0
+                while ((b.partida.modo.transitando || guardados.size == antes) && c < 60 * 4) {
+                    b.cuadro()
+                    esquivador(b)
+                    if (b.partida.fase == FaseDePartida.TERMINADA) break
+                    c++
+                }
+                if (guardados.size > antes) {
+                    cambios++
+                    ultimo = cuadros
+                }
+            }
+        }
+        assertTrue("cambios=$cambios hist=$guardados", cambios >= 8)
+        for (i in 1 until guardados.size) {
+            if (i in forzados) continue
+            val nuevo = guardados[i][0]
+            val previos = guardados[i - 1]
+            assertFalse("$nuevo en $previos i=$i forz=$forzados hist=$guardados", previos.indexOf(nuevo) >= 0)
+        }
     }
 }

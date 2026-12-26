@@ -67,7 +67,7 @@ class ModoDeVistaTest {
         assertFalse(m.transitando)
     }
 
-    @Test fun `con cambios de energia recorre orbe, primera persona, ola y otra vez orbe`() {
+    @Test fun `con cambios de energia recorre orbe, primera persona, ola, monigote y otra vez orbe`() {
         val m = ModoDeVista()
         val vistas = ArrayList<Escena>()
         repeat(4) {
@@ -83,7 +83,7 @@ class ModoDeVistaTest {
             while (m.transitando) m.avanzar(CUADRO, 0.1f)
             repeat(60 * 12) { m.avanzar(CUADRO, 1f) }
         }
-        assertEquals(listOf(Escena.PRIMERA_PERSONA, Escena.OLA, Escena.ORBE, Escena.PRIMERA_PERSONA), vistas)
+        assertEquals(listOf(Escena.PRIMERA_PERSONA, Escena.OLA, Escena.MONIGOTE, Escena.ORBE), vistas)
     }
 
     @Test fun `de primera persona a lado la mezcla baja sin saltos`() {
