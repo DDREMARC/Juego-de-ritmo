@@ -56,6 +56,20 @@ class JuegoDeNotas {
         return true
     }
 
+    fun quitarPendiente(carril: Int, desdeMs: Double): Boolean {
+        for (i in 0 until cantidad) {
+            if (estados[i] != PENDIENTE || carriles[i] != carril || tiempos[i] < desdeMs) continue
+            for (j in i until cantidad - 1) {
+                carriles[j] = carriles[j + 1]
+                tiempos[j] = tiempos[j + 1]
+                estados[j] = estados[j + 1]
+            }
+            cantidad--
+            return true
+        }
+        return false
+    }
+
     fun tocar(carril: Int, tMs: Double): Acierto {
         var mejor = -1
         var mejorDistancia = Double.MAX_VALUE
@@ -124,8 +138,8 @@ class JuegoDeNotas {
         const val PENDIENTE = 0
         const val ACERTADA = 1
         const val FALLADA = 2
-        const val VENTANA_PERFECTO_MS = 60.0
-        const val VENTANA_BIEN_MS = 150.0
+        const val VENTANA_PERFECTO_MS = 100.0
+        const val VENTANA_BIEN_MS = 230.0
         private const val CAPACIDAD = 24
         private const val MS_DE_GRACIA = 20.0
         private const val MS_EN_PANTALLA_DESPUES = 500.0

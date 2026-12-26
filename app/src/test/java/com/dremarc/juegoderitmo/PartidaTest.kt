@@ -11,7 +11,7 @@ private val PLANO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f }
 private val LLENO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 1f }
 private val RALO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { if (it == 3) 1f else 0.05f }
 
-private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO, val gravesCada: Int = 1, val bandasDeLosGolpes: IntArray = intArrayOf(0, 2), val todasLasBandas: Boolean = false) {
+private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO, val gravesCada: Int = 1, val bandasDeLosGolpes: IntArray = intArrayOf(0, 2), val todasLasBandas: Boolean = false, val generador: ((Double) -> BooleanArray)? = null) {
     val mundo = MundoLateral()
     val partida = Partida(mundo).also { it.conPortal = false }
     val periodo = 60000.0 / bpm
@@ -34,6 +34,11 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
             pulsos++
             golpesDeBanda[bandasDeLosGolpes[pulsos % bandasDeLosGolpes.size]] = true
             if (todasLasBandas) for (k in golpesDeBanda.indices) golpesDeBanda[k] = true
+        }
+        if (generador != null) {
+            val propios = generador.invoke(partida.tiempoMs)
+            for (k in 0 until 3) if (propios[k]) golpesDeBanda[k] = true
+            if (propios.any { it }) golpe = true
         }
         cuadros++
         mundo.avanzar(CUADRO, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
@@ -782,13 +787,15 @@ class PartidaTest {
         val grietasAntes = b.partida.grietas
         val vistas = ArrayList<Int>()
         var dano = false
+        var previas = grietasAntes
         c = 0
         while (vistas.size < Partida.GRIETAS_POR_VERTICE && c < 60 * 60 && b.partida.fase == FaseDePartida.JUGANDO) {
             b.cuadro()
-            if (b.partida.falloDeNotaAhora) {
+            if (b.partida.falloDeNotaAhora && b.partida.grietas != previas) {
                 vistas.add(b.partida.grietas)
                 if (b.partida.choqueAhora) dano = true
             }
+            previas = b.partida.grietas
             c++
         }
         assertEquals(Partida.GRIETAS_POR_VERTICE, vistas.size)
@@ -804,12 +811,12 @@ class PartidaTest {
         val vidas = b.partida.vertices
         var fallos = 0
         var c = 0
-        while (c < 60 * 5) {
+        while (c < 60 * 7) {
             b.cuadro()
             if (b.partida.falloDeNotaAhora) fallos++
             c++
         }
-        assertTrue("fallos $fallos", fallos >= 2)
+        assertTrue("fallos $fallos", fallos >= 1)
         assertEquals(vidas, b.partida.vertices)
         assertEquals(0, b.partida.grietas)
     }
@@ -1484,5 +1491,118 @@ class PartidaTest {
         }
         assertTrue("great $great", great >= 12)
         assertTrue("bad $bad", bad <= 2)
+    }
+
+    private fun cadaMs(periodo: Double, desfase: Double, t: Double): Boolean {
+        val f = (t - desfase) % periodo
+        return t >= desfase && f >= 0 && f < 17.0
+    }
+
+    private fun cancionOcupada(t: Double) = booleanArrayOf(cadaMs(260.0, 0.0, t), cadaMs(310.0, 50.0, t), cadaMs(170.0, 20.0, t))
+
+    @Test fun `una tecla inactiva nunca crea notas ni castiga el toque`() {
+        val b = Banco(bpm = 120, conRitmo = false, espectro = RALO, generador = { t -> booleanArrayOf(false, cadaMs(300.0, 0.0, t), false) })
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        assertEquals(2, b.partida.carrilesActivos)
+        var c = 0
+        while (c < 60 * 12 && b.partida.carrilesActivos == 2) {
+            b.cuadro()
+            esquivador(b)
+            if (c % 9 == 0) assertEquals(Acierto.NADA, b.partida.tocarNota(1))
+            assertEquals(0, b.partida.notas.cantidad)
+            assertFalse(b.partida.falloDeNotaAhora)
+            assertEquals(0, b.partida.grietas)
+            c++
+        }
+        assertEquals(0, b.partida.notas.fallos)
+    }
+
+    @Test fun `fallar notas del piano no rompe la racha de esquivar`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        b.correr(30f) { esquivador(it) }
+        val racha = b.partida.rachaActual
+        assertTrue("racha $racha", racha >= 3)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        val vidas = b.partida.vertices
+        var c = 0
+        while (c < 60 * 40 && b.partida.vertices >= vidas && b.partida.fase == FaseDePartida.JUGANDO && b.partida.modo.escena == Escena.PRIMERA_PERSONA) {
+            b.cuadro()
+            assertTrue(b.partida.rachaActual >= racha)
+            c++
+        }
+        assertTrue("sin dano en ${c / 60} s", b.partida.vertices < vidas)
+        assertTrue(b.partida.rachaActual >= racha)
+    }
+
+    @Test fun `no hay notas en los primeros cinco segundos del piano`() {
+        val b = Banco(bpm = 120, espectro = RALO)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var vistas = 0
+        var c = 0
+        while (b.partida.modo.segundosEnElModo < 4.9f && c < 60 * 10) {
+            b.cuadro()
+            vistas += b.partida.notas.cantidad
+            c++
+        }
+        assertEquals(0, vistas)
+        var luego = 0
+        while (b.partida.modo.segundosEnElModo < 9f && c < 60 * 20) {
+            b.cuadro()
+            luego += b.partida.notas.cantidad
+            c++
+        }
+        assertTrue(luego > 0)
+    }
+
+    @Test fun `tras abrir la tecla de medios pasan cuatro segundos sin notas de medios`() {
+        val b = Banco(bpm = 120, conRitmo = false, espectro = LLENO, generador = { t -> booleanArrayOf(cadaMs(500.0, 0.0, t), cadaMs(250.0, 100.0, t), false) })
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var c = 0
+        while (c < 60 * 60 && b.partida.carrilesActivos == 2 && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            val n = b.partida.notas
+            for (i in 0 until n.cantidad) if (n.estado(i) == JuegoDeNotas.PENDIENTE && abs(n.tiempo(i) - b.partida.tiempoMs) < 8.0) b.partida.tocarNota(n.carril(i))
+            c++
+        }
+        assertEquals(3, b.partida.carrilesActivos)
+        val desde = b.partida.tiempoMs
+        var medios = 0
+        var despues = 0
+        while (b.partida.tiempoMs < desde + 8000.0 && b.partida.modo.escena == Escena.PRIMERA_PERSONA && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            val n = b.partida.notas
+            for (i in 0 until n.cantidad) if (n.carril(i) == 1) {
+                if (b.partida.tiempoMs < desde + 3900.0) medios++ else despues++
+            }
+        }
+        assertEquals(0, medios)
+        assertTrue("despues $despues", despues > 0)
+    }
+
+    @Test fun `en una cancion muy ocupada el piano no pide mas de dos notas y media por segundo`() {
+        val b = Banco(bpm = 120, conRitmo = false, espectro = RALO, generador = { t -> cancionOcupada(t) })
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        val vistas = HashSet<Long>()
+        var c = 0
+        var inicio = -1.0
+        while (b.partida.modo.segundosEnElModo < 30f && b.partida.fase == FaseDePartida.JUGANDO && c < 60 * 40) {
+            b.cuadro()
+            val n = b.partida.notas
+            for (i in 0 until n.cantidad) vistas.add(n.carril(i) * 1_000_000_000L + n.tiempo(i).toLong())
+            c++
+        }
+        val segundos = b.partida.modo.segundosEnElModo - 5f
+        val porSegundo = vistas.size / segundos
+        assertTrue("notas por segundo $porSegundo", porSegundo <= 2.5f && vistas.size > 10)
     }
 }

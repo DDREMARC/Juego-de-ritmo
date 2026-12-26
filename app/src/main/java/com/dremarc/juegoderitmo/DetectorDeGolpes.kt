@@ -48,6 +48,8 @@ class DetectorDeGolpes(
     // Lo que valía cada banda en la lectura anterior.
     private val anterior = DoubleArray(bandas.size)
 
+    private val ahoraAntes = DoubleArray(bandas.size)
+
     val niveles = FloatArray(bandas.size)
 
     val espectro = FloatArray(PUNTOS_DE_ESPECTRO)
@@ -91,6 +93,7 @@ class DetectorDeGolpes(
 
         var suma = 0.0
         for ((k, banda) in bandas.withIndex()) {
+            ahoraAntes[k] = anterior[k]
             val ahora = valorDeBanda(banda, n)
             // «Solo sube»: lo que baja se descarta.
             val subida = ahora - anterior[k]
@@ -108,7 +111,7 @@ class DetectorDeGolpes(
         if (golpe) horaDelUltimoGolpe = hora
         recordar(hora, suma)
         for (k in golpeDeBanda.indices) {
-            val minima = if (k == 0) SUBIDA_MINIMA_DE_GRAVES else SUBIDA_MINIMA_DE_OTRAS_BANDAS
+            val minima = if (k == 0) maxOf(SUBIDA_MINIMA_DE_GRAVES, FRACCION_DE_SUBIDA_DE_GRAVES * ahoraAntes[k]) else maxOf(PISO_DE_SUBIDA_DE_OTRAS_BANDAS, (if (k == 1) FRACCION_DE_SUBIDA_DE_MEDIOS else FRACCION_DE_SUBIDA_DE_AGUDOS) * ahoraAntes[k])
             golpeDeBanda[k] = subidaPorBanda[k] > minima &&
                 subidaPorBanda[k] > promedioDeBanda(k) + desviacionesSobreElPromedio * desviacionDeBanda(k) &&
                 hora - horaDelUltimoGolpePorBanda[k] >= MS_ENTRE_GOLPES_DE_BANDA
@@ -264,7 +267,10 @@ class DetectorDeGolpes(
         private const val CAPACIDAD = 512
         const val PUNTOS_DE_ESPECTRO = 8
         private const val SUBIDA_MINIMA_DE_GRAVES = 0.04
-        private const val SUBIDA_MINIMA_DE_OTRAS_BANDAS = 0.03
+        private const val FRACCION_DE_SUBIDA_DE_GRAVES = 0.12
+        private const val PISO_DE_SUBIDA_DE_OTRAS_BANDAS = 0.0008
+        private const val FRACCION_DE_SUBIDA_DE_MEDIOS = 0.35
+        private const val FRACCION_DE_SUBIDA_DE_AGUDOS = 0.25
         private const val MS_ENTRE_GOLPES_DE_BANDA = 120.0
         private const val ESPECTRO_DESDE_HZ = 40.0
         private const val ESPECTRO_HASTA_HZ = 10000.0
