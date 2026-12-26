@@ -45,6 +45,7 @@ class CicloDelMundo(
     private var reloj = 0f
     private var segundosTranquilos = 0f
     private var capturaAnterior = -1L
+    private var ultimaFuerza = 0f
 
     fun empezarPartida() {
         partida.reiniciar()
@@ -58,10 +59,11 @@ class CicloDelMundo(
             golpes = DetectorDeGolpes(tasaUsada)
         }
         val muestras = oido.leer()
-        val fuerza = if (muestras == null) 0f else calcularFuerza(muestras)
         val capturaActual = oido.capturas
         val capturaNueva = capturaActual == 0L || capturaActual != capturaAnterior
         capturaAnterior = capturaActual
+        if (muestras == null) ultimaFuerza = 0f else if (capturaNueva) ultimaFuerza = calcularFuerza(muestras)
+        val fuerza = ultimaFuerza
         val edad = oido.edadDelAudioMs().toDouble()
         val procesada = muestras != null && capturaNueva
         golpeAhora = procesada && golpes.procesar(muestras!!, horaMs - edad)

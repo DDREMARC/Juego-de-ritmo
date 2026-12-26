@@ -53,4 +53,32 @@ class BarrasDeEcualizadorTest {
         correr(b, 1f, floatArrayOf(0f, 0f, 0f), e)
         assertTrue(b.altura(2) > b.altura(12))
     }
+
+    @Test
+    fun enSilencioTodasSeVuelvenUnPunto() {
+        val b = BarrasDeEcualizador(15)
+        correr(b, 0.5f, floatArrayOf(1f, 1f, 1f))
+        assertTrue(!b.esPunto(7))
+        correr(b, 4f, floatArrayOf(0f, 0f, 0f))
+        for (i in 0 until 15) {
+            assertTrue(b.esPunto(i))
+            assertEquals(0f, BarrasDeEcualizador.mitadDeBarra(b.altura(i), 20f), 0f)
+        }
+    }
+
+    @Test
+    fun ruidoBajoNoLevantaBarras() {
+        val b = BarrasDeEcualizador(15)
+        correr(b, 1f, floatArrayOf(0.06f, 0.06f, 0.06f))
+        for (i in 0 until 15) assertTrue(b.esPunto(i))
+    }
+
+    @Test
+    fun unGolpeSaltaClaroEnPocosCuadros() {
+        val b = BarrasDeEcualizador(15)
+        correr(b, 0.1f, floatArrayOf(1f, 1f, 1f))
+        assertTrue(BarrasDeEcualizador.mitadDeBarra(b.altura(7), 20f) > 17f)
+        assertEquals(0f, BarrasDeEcualizador.mitadDeBarra(0.01f, 20f), 0f)
+        assertEquals(20f, BarrasDeEcualizador.mitadDeBarra(1.5f, 20f), 0f)
+    }
 }

@@ -1,5 +1,6 @@
 package com.dremarc.juegoderitmo
 
+import kotlin.math.abs
 import kotlin.math.hypot
 
 enum class Zona { NINGUNA, ARRASTRE, NOTA, MUSICA, PANEL }
@@ -100,18 +101,34 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         const val REPRODUCIR = 1
         const val SIGUIENTE = 2
         const val ANCHO_DE_PISTA = 0.9f
-        const val TECLA_ABAJO = 0.05f
-        const val TECLA_ALTO = 0.26f
+        const val TECLA_ABAJO = 0.09f
+        const val TECLA_ALTO = 0.17f
+        const val TECLA_ANCHO = 0.6f
+        const val MARGEN_DE_TECLA = 1.3f
         const val BANDA_DE_NOTAS = TECLA_ABAJO + TECLA_ALTO + 0.03f
         const val RADIO_DEL_ORBE = 0.075f
         const val RADIO_DEL_BOTON = 0.048f
         private const val MARGEN_DEL_BOTON = 1.25f
 
         fun carrilDeNota(x: Float, y: Float, ancho: Float, alto: Float, hayArrastre: Boolean, carriles: Int = CARRILES): Int {
-            if (!hayArrastre && y / alto > BANDA_DE_NOTAS) return -1
             val u = (x / ancho - 0.5f) / ANCHO_DE_PISTA + 0.5f
             if (u < 0f || u >= 1f) return -1
-            return (u * carriles).toInt().coerceIn(0, carriles - 1)
+            val carril = (u * carriles).toInt().coerceIn(0, carriles - 1)
+            if (hayArrastre) return carril
+            return if (enTecla(x, y, ancho, alto, carril, carriles, MARGEN_DE_TECLA)) carril else -1
+        }
+
+        fun mediaAnchoDeTecla(ancho: Float, carriles: Int = CARRILES_DEL_PIANO): Float =
+            ancho * ANCHO_DE_PISTA / carriles * TECLA_ANCHO * 0.5f
+
+        fun mediaAltoDeTecla(alto: Float): Float = alto * TECLA_ALTO * 0.5f
+
+        fun yCentroDeTecla(alto: Float): Float = alto * (TECLA_ABAJO + TECLA_ALTO * 0.5f)
+
+        fun enTecla(x: Float, y: Float, ancho: Float, alto: Float, carril: Int, carriles: Int, margen: Float): Boolean {
+            val rx = mediaAnchoDeTecla(ancho, carriles) * margen
+            val ry = mediaAltoDeTecla(alto) * margen
+            return abs(x - centroDeCarril(carril, ancho, carriles)) / rx + abs(y - yCentroDeTecla(alto)) / ry <= 1f
         }
 
         fun centroDeCarril(i: Int, ancho: Float, carriles: Int = CARRILES): Float =

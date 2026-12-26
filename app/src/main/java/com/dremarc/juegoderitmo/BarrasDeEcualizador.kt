@@ -17,6 +17,8 @@ class BarrasDeEcualizador(val cantidad: Int = 15) {
 
     fun envolvente(i: Int): Float = envolvente[i]
 
+    fun esPunto(i: Int): Boolean = alturas[i] < UMBRAL_DE_PUNTO
+
     fun reiniciar() {
         alturas.fill(0f)
     }
@@ -31,7 +33,8 @@ class BarrasDeEcualizador(val cantidad: Int = 15) {
             if (espectro != null && cantidadDeEspectro > 1) {
                 lectura = 0.5f * lectura + 0.5f * delEspectro(u, espectro, cantidadDeEspectro)
             }
-            val meta = min(1f, max(0f, lectura)) * envolvente[i]
+            val limpia = max(0f, lectura - PISO_DE_RUIDO) / (1f - PISO_DE_RUIDO)
+            val meta = min(1f, limpia) * envolvente[i]
             alturas[i] += (meta - alturas[i]) * (if (meta > alturas[i]) subida else bajada)
         }
     }
@@ -51,8 +54,13 @@ class BarrasDeEcualizador(val cantidad: Int = 15) {
     }
 
     companion object {
-        const val SEGUNDOS_DE_SUBIDA = 0.04f
+        const val SEGUNDOS_DE_SUBIDA = 0.025f
         const val SEGUNDOS_DE_BAJADA = 0.35f
         const val MINIMO_DE_ENVOLVENTE = 0.25f
+        const val PISO_DE_RUIDO = 0.08f
+        const val UMBRAL_DE_PUNTO = 0.04f
+
+        fun mitadDeBarra(altura: Float, mitadMaxima: Float): Float =
+            if (altura < UMBRAL_DE_PUNTO) 0f else mitadMaxima * min(1f, altura)
     }
 }
