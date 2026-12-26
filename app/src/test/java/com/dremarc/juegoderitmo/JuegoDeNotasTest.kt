@@ -24,15 +24,24 @@ class JuegoDeNotasTest {
         assertEquals(0, j.aciertos)
     }
 
-    @Test fun `un toque sin nota rompe la racha`() {
+    @Test fun `un toque sin nota no rompe la racha`() {
         val j = JuegoDeNotas()
         j.agregar(0, 1000.0)
         j.agregar(0, 2000.0)
         assertEquals(Acierto.PERFECTO, j.tocar(0, 1000.0))
         assertEquals(1, j.racha)
         assertEquals(Acierto.NADA, j.tocar(3, 1500.0))
-        assertEquals(0, j.racha)
+        assertEquals(1, j.racha)
         assertEquals(1, j.mejorRacha)
+    }
+
+    @Test fun `romper la racha la deja en cero`() {
+        val j = JuegoDeNotas()
+        j.acertarSinNota()
+        j.acertarSinNota()
+        j.romperRacha()
+        assertEquals(0, j.racha)
+        assertEquals(2, j.mejorRacha)
     }
 
     @Test fun `una nota se acierta una sola vez`() {

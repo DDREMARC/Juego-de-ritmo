@@ -1,6 +1,7 @@
 package com.dremarc.juegoderitmo
 
 import kotlin.math.abs
+import kotlin.math.max
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1604,5 +1605,99 @@ class PartidaTest {
         val segundos = b.partida.modo.segundosEnElModo - 5f
         val porSegundo = vistas.size / segundos
         assertTrue("notas por segundo $porSegundo", porSegundo <= 2.5f && vistas.size > 10)
+    }
+
+    private class ResultadoDePatron(val fallos: Int, val aciertos: Int, val aciertosEnAgudos: Int, val rachaMaxima: Int, val carriles: Int, val momentos: String = "")
+
+    private fun probarPatron(
+        ciclo: Double,
+        golpes: List<Pair<Int, Double>>,
+        toques: List<Pair<Int, Double>>,
+        segundosMax: Float,
+        esperaSeg: Float,
+        retraso: Double = 0.0,
+    ): ResultadoDePatron {
+        val b = Banco(bpm = 120, conRitmo = false, espectro = RALO, generador = { t -> BooleanArray(3) { k -> golpes.any { it.first == k && t >= it.second && (t - it.second) % ciclo < 15.0 } } })
+        b.partida.conPortal = false
+        b.partida.retrasoMs = retraso
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var fallos = 0
+        var aciertos = 0
+        var agudos = 0
+        var racha = 0
+        var momentos = ""
+        while (b.partida.modo.segundosEnElModo < segundosMax && b.partida.fase == FaseDePartida.JUGANDO) {
+            b.cuadro()
+            if (b.partida.modo.segundosEnElModo >= esperaSeg) {
+                for ((carril, desfase) in toques) {
+                    val fase = b.partida.tiempoMs - desfase
+                    if (fase >= 0 && fase % ciclo < 16.6) b.partida.tocarNota(carril)
+                }
+            }
+            if (b.partida.falloDeNotaAhora) { fallos++; momentos += " ${b.partida.modo.segundosEnElModo}/${b.partida.carrilDelFalloAhora}" }
+            if (b.partida.aciertoDeNotaAhora != Acierto.NADA) {
+                aciertos++
+                if (b.partida.carrilDelAciertoAhora == 2) agudos++
+            }
+            racha = max(racha, b.partida.notas.racha)
+        }
+        return ResultadoDePatron(fallos, aciertos, agudos, racha, b.partida.carrilesActivos, momentos)
+    }
+
+    @Test fun `tocar cada bombo rapido no frena la racha y abre la tecla de medios`() {
+        val r = probarPatron(400.0, listOf(0 to 0.0), listOf(0 to 100.0), 40f, 0f)
+        assertEquals("racha ${r.rachaMaxima}", 3, r.carriles)
+    }
+
+    @Test fun `un agudo desalojado por un bombo cercano se perdona al tocarlo`() {
+        val r = probarPatron(2000.0, listOf(2 to 0.0, 0 to 100.0), listOf(2 to 110.0, 0 to 210.0), 20f, 5.3f)
+        assertEquals(r.momentos, 0, r.fallos)
+        assertTrue("aciertos ${r.aciertos}", r.aciertos >= 3)
+    }
+
+    @Test fun `un agudo pegado a un bombo se perdona al tocar las dos teclas`() {
+        val r = probarPatron(2000.0, listOf(0 to 0.0, 2 to 50.0), listOf(0 to 110.0, 2 to 160.0), 20f, 5.3f)
+        assertEquals(r.momentos, 0, r.fallos)
+        assertTrue("aciertos ${r.aciertos}", r.aciertos >= 3)
+    }
+
+    @Test fun `con retraso de salida el toque tardio sobre un golpe desechado no da Bad`() {
+        val r = probarPatron(2000.0, listOf(0 to 0.0, 0 to 400.0), listOf(0 to 330.0, 0 to 730.0), 13f, 5.3f, retraso = 200.0)
+        assertEquals(r.momentos, 0, r.fallos)
+        assertTrue("aciertos ${r.aciertos}", r.aciertos >= 3)
+    }
+
+    @Test fun `los golpes de los cinco segundos tranquilos del piano se perdonan al tocarlos`() {
+        val r = probarPatron(1000.0, listOf(0 to 0.0), listOf(0 to 100.0), 4.8f, 0.2f)
+        assertEquals(r.momentos, 0, r.fallos)
+    }
+
+    @Test fun `un bombo rechazado por la regla de una tecla no desaloja al agudo pendiente`() {
+        val r = probarPatron(3000.0, listOf(0 to 0.0, 2 to 500.0, 0 to 550.0), listOf(0 to 110.0, 2 to 610.0, 0 to 660.0), 13f, 4f)
+        assertTrue("agudos ${r.aciertosEnAgudos}", r.aciertosEnAgudos >= 2)
+        assertEquals(r.momentos, 0, r.fallos)
+    }
+
+    @Test fun `un parpadeo corto del sonido sostenido no bloquea la retencion`() {
+        val espectro = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 1f }
+        val b = Banco(bpm = 120, conRitmo = false, espectro = espectro)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var parpadeado = false
+        var grande = -1f
+        while (b.partida.modo.segundosEnElModo < 9f && grande < 0f && b.partida.fase == FaseDePartida.JUGANDO) {
+            val parpadeo = !parpadeado && b.partida.modo.segundosEnElModo >= 5.4f
+            if (parpadeo) parpadeado = true
+            val guardado = espectro.copyOf()
+            if (parpadeo) espectro.fill(0f)
+            b.partida.teclaAbajo(0, true)
+            b.partida.teclaAbajo(2, true)
+            b.cuadro()
+            if (parpadeo) guardado.copyInto(espectro)
+            if (b.partida.aciertoDeNotaAhora != Acierto.NADA) grande = b.partida.modo.segundosEnElModo
+        }
+        assertTrue("grande $grande", grande in 0f..7.3f)
     }
 }

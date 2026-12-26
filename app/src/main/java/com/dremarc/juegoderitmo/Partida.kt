@@ -272,7 +272,7 @@ class Partida(
             puntos += if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN
             acierroPendiente = resultado
             carrilPendiente = carril
-        } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO) {
+        } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
             tapHuerfano[carril] = tiempoMs
         }
         return resultado
@@ -791,9 +791,16 @@ class Partida(
             pistaDelPiano = PISTA_TECLA_NUEVA
             segundosDeLaPista = 0f
             notas.limpiar()
+            for (k in 0 until 3) ultimoGolpeOidoPorCarrilMs[k] = tiempoMs
         }
         val bandaOida = elegirBanda(golpesDeBanda)
         val carrilOido = if (bandaOida >= 0) carrilDeBanda(bandaOida) else -1
+        for (banda in 0 until 3) {
+            if (!golpesDeBanda[banda]) continue
+            val carril = carrilDeBanda(banda)
+            if (carril < 0) continue
+            if (banda != bandaOida || tiempoMs < silencioHastaPorCarrilMs[carril]) ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
+        }
         if (carrilOido >= 0 && tiempoMs >= silencioHastaPorCarrilMs[carrilOido]) {
             if (tiempoMs - tapHuerfano[carrilOido] <= MS_DE_TOQUE_ADELANTADO) {
                 tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
@@ -813,6 +820,7 @@ class Partida(
             falloDeNotaAhora = true
             carrilDelFalloAhora = k
             carrilPendiente = k
+            notas.romperRacha()
             if (!enGracia && tiempoMs - ultimoCastigoPorTocarMs >= MS_ENTRE_CASTIGOS_POR_TOCAR) {
                 ultimoCastigoPorTocarMs = tiempoMs
                 agrietar()
@@ -829,7 +837,7 @@ class Partida(
             if (golpesDeBanda[banda]) segundosSinGolpe[banda] = 0f else segundosSinGolpe[banda] += segundos
             val sostenida = tiempoMs >= silencioHastaPorCarrilMs[carril] && tiempoMs - ultimoFinDeSostenidoMs[carril] >= MS_ENTRE_SOSTENIDOS && alturaDeBanda(banda) >= UMBRAL_DE_SOSTENIDO && nivelAbsolutoDeBanda(banda, espectro) >= NIVEL_ABSOLUTO_PARA_SOSTENER && segundosSinGolpe[banda] >= SEGUNDOS_SIN_GOLPE_PARA_SOSTENER
             if (!sostenida) {
-                if (segundosSostenida[banda] > 0f) ultimoFinDeSostenidoMs[carril] = tiempoMs
+                if (segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER) ultimoFinDeSostenidoMs[carril] = tiempoMs
                 segundosSostenida[banda] = 0f
                 retencionConfirmada[banda] = false
                 retencionFallida[banda] = false
@@ -861,14 +869,16 @@ class Partida(
     private fun pedirNota(carril: Int) {
         val llegada = tiempoMs + retrasoMs + MS_DE_REACCION - edadActual
         val cerca = tiempoMs - ultimaNotaMs < MS_ENTRE_NOTAS_DEL_PIANO
-        if (carril == 0 && cerca && carrilDeLaUltimaNota > 0) {
-            notas.quitarPendiente(carrilDeLaUltimaNota, horaDeLaUltimaNota - 1.0)
-            ultimaNotaMs = Double.NEGATIVE_INFINITY
-        } else if (cerca) {
+        if (tiempoMs - ultimaNotaPorCarrilMs[carril] < MS_ENTRE_NOTAS_DE_UNA_TECLA) {
             ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
             return
         }
-        if (tiempoMs - ultimaNotaPorCarrilMs[carril] < MS_ENTRE_NOTAS_DE_UNA_TECLA) {
+        if (carril == 0 && cerca && carrilDeLaUltimaNota > 0) {
+            if (notas.quitarPendiente(carrilDeLaUltimaNota, horaDeLaUltimaNota - 1.0)) {
+                ultimoGolpeOidoPorCarrilMs[carrilDeLaUltimaNota] = tiempoMs
+            }
+            ultimaNotaMs = Double.NEGATIVE_INFINITY
+        } else if (cerca) {
             ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
             return
         }

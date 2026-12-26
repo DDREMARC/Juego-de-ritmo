@@ -81,10 +81,7 @@ class JuegoDeNotas {
                 mejor = i
             }
         }
-        if (mejor < 0) {
-            racha = 0
-            return Acierto.NADA
-        }
+        if (mejor < 0) return Acierto.NADA
         estados[mejor] = ACERTADA
         aciertos++
         racha++
@@ -120,6 +117,10 @@ class JuegoDeNotas {
             escritos++
         }
         cantidad = escritos
+    }
+
+    fun romperRacha() {
+        racha = 0
     }
 
     fun acertarSinNota() {

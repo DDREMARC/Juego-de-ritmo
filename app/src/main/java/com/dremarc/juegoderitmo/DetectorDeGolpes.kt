@@ -111,7 +111,7 @@ class DetectorDeGolpes(
         if (golpe) horaDelUltimoGolpe = hora
         recordar(hora, suma)
         for (k in golpeDeBanda.indices) {
-            val minima = if (k == 0) maxOf(SUBIDA_MINIMA_DE_GRAVES, FRACCION_DE_SUBIDA_DE_GRAVES * ahoraAntes[k]) else maxOf(PISO_DE_SUBIDA_DE_OTRAS_BANDAS, (if (k == 1) FRACCION_DE_SUBIDA_DE_MEDIOS else FRACCION_DE_SUBIDA_DE_AGUDOS) * ahoraAntes[k])
+            val minima = if (k == 0) maxOf(SUBIDA_MINIMA_DE_GRAVES, FRACCION_DE_SUBIDA_DE_GRAVES * ahoraAntes[k]) else maxOf(if (k == 1) PISO_DE_SUBIDA_DE_MEDIOS else PISO_DE_SUBIDA_DE_AGUDOS, (if (k == 1) FRACCION_DE_SUBIDA_DE_MEDIOS else FRACCION_DE_SUBIDA_DE_AGUDOS) * ahoraAntes[k])
             golpeDeBanda[k] = subidaPorBanda[k] > minima &&
                 subidaPorBanda[k] > promedioDeBanda(k) + desviacionesSobreElPromedio * desviacionDeBanda(k) &&
                 hora - horaDelUltimoGolpePorBanda[k] >= MS_ENTRE_GOLPES_DE_BANDA
@@ -268,7 +268,8 @@ class DetectorDeGolpes(
         const val PUNTOS_DE_ESPECTRO = 8
         private const val SUBIDA_MINIMA_DE_GRAVES = 0.04
         private const val FRACCION_DE_SUBIDA_DE_GRAVES = 0.12
-        private const val PISO_DE_SUBIDA_DE_OTRAS_BANDAS = 0.0008
+        private const val PISO_DE_SUBIDA_DE_AGUDOS = 0.0008
+        private const val PISO_DE_SUBIDA_DE_MEDIOS = 0.01
         private const val FRACCION_DE_SUBIDA_DE_MEDIOS = 0.35
         private const val FRACCION_DE_SUBIDA_DE_AGUDOS = 0.25
         private const val MS_ENTRE_GOLPES_DE_BANDA = 120.0

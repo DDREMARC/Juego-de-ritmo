@@ -79,4 +79,37 @@ class PianoDeOidoTest {
         val c = contarBandas(ruidoSolo)
         assertTrue("graves=${c[0]} medios=${c[1]} agudos=${c[2]}", c[0] == 0 && c[1] <= 1 && c[2] <= 3)
     }
+
+    @Test fun `el ruido de captura sin tono no da golpes de medios`() {
+        for (amplitud in listOf(0.004, 0.01, 0.05)) {
+            val ruido = DoubleArray(TASA_P * 20)
+            var r = 4321
+            for (i in ruido.indices) {
+                r = r * 1103515245 + 12345
+                ruido[i] = amplitud * ((r shr 16 and 0x7FFF) / 16384.0 - 1.0)
+            }
+            val c = contarBandas(ruido)
+            assertTrue("amplitud=$amplitud medios=${c[1]} agudos=${c[2]}", c[1] <= 3)
+        }
+    }
+
+    @Test fun `una nota suave de medios sobre ruido de captura sigue dando golpe de medios`() {
+        val audio = DoubleArray(TASA_P * 20)
+        var r = 4321
+        for (i in audio.indices) {
+            r = r * 1103515245 + 12345
+            audio[i] = 0.004 * ((r shr 16 and 0x7FFF) / 16384.0 - 1.0)
+        }
+        var inicio = TASA_P / 2
+        while (inicio < audio.size) {
+            for (i in 0 until 6000) {
+                if (inicio + i >= audio.size) break
+                val t = i / TASA_P.toDouble()
+                audio[inicio + i] += 0.12 * sin(2 * PI * 800 * t) * exp(-t / 0.08)
+            }
+            inicio += TASA_P
+        }
+        val c = contarBandas(audio)
+        assertTrue("medios=${c[1]} de 17", c[1] >= 12)
+    }
 }
