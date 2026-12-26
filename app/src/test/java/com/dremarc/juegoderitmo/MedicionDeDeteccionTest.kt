@@ -23,6 +23,8 @@ class MedicionDeDeteccionTest {
         val r = ArrayList<Resultado>()
         for (c in CorpusSintetico.todas(false)) r.add(evaluar(c, detector()))
         for (c in CorpusSintetico.todas(true)) r.add(evaluar(renombrar(c, "_bajo"), detector()))
+        for (c in CorpusSintetico.graves(false)) r.add(evaluar(c, detector()))
+        for (c in CorpusSintetico.graves(true)) r.add(evaluar(renombrar(c, "_bajo"), detector()))
         for (c in CorpusSintetico.ruidos()) r.add(evaluar(c, detector()))
         r.add(evaluar(ceros(), detector()))
         return r
@@ -98,5 +100,37 @@ class MedicionDeDeteccionTest {
     fun noInventaGolpesEnLasTeclasSinVerdadEnPiano() {
         val r = evaluar(CorpusSintetico.e(false), detector())
         assertTrue("graves ${r.teclas[0].falsas} agudos ${r.teclas[2].falsas}", r.teclas[0].falsas + r.teclas[2].falsas <= 30)
+    }
+
+    @Test
+    fun elBajoFuerteDespuesDeUnBomboNoSePierde() {
+        val minimos = mapOf("h_bombo_y_nota" to 0.85, "i_sub_sostenido" to 0.9, "j_bombo_con_click" to 0.9, "k_bajo_denso" to 0.95)
+        for (c in CorpusSintetico.graves(false)) {
+            val g = evaluar(c, detector()).teclas[0]
+            val acierto = g.halladas.toDouble() / g.verdad
+            assertTrue("${c.nombre}: acierto de graves $acierto", acierto >= minimos[c.nombre]!!)
+            assertTrue("${c.nombre}: ${g.falsas} falsas de graves", g.falsas <= 6)
+        }
+    }
+
+    @Test
+    fun elBajoSilenciosoNoEmpeora() {
+        val minimos = mapOf("h_bombo_y_nota" to 0.55, "i_sub_sostenido" to 0.35, "j_bombo_con_click" to 0.45, "k_bajo_denso" to 0.85)
+        for (c in CorpusSintetico.graves(true)) {
+            val g = evaluar(c, detector()).teclas[0]
+            val acierto = g.halladas.toDouble() / g.verdad
+            assertTrue("${c.nombre}: acierto de graves $acierto", acierto >= minimos[c.nombre]!!)
+            assertTrue("${c.nombre}: ${g.falsas} falsas de graves", g.falsas <= 6)
+        }
+    }
+
+    @Test
+    fun elBajoNuevoNoInventaGolpesEnGuitarraPianoYVoz() {
+        val limites = mapOf("d_guitarra90" to 100, "e_piano60" to 25, "f_voz_pads" to 45)
+        for (c in CorpusSintetico.todas(false)) {
+            val limite = limites[c.nombre] ?: continue
+            val r = evaluar(c, detector())
+            assertTrue("${c.nombre}: ${r.falsas} falsas", r.falsas <= limite)
+        }
     }
 }
