@@ -21,6 +21,7 @@ class CicloDelMundo(
         private set
     var golpeDeGravesAhora = false
         private set
+    val golpesDeBandaAhora = BooleanArray(3)
     var datos = ""
         private set
 
@@ -55,6 +56,7 @@ class CicloDelMundo(
         val procesada = muestras != null && capturaNueva
         golpeAhora = procesada && golpes.procesar(muestras!!, horaMs - edad)
         golpeDeGravesAhora = procesada && golpes.golpeDeGraves
+        for (k in golpesDeBandaAhora.indices) golpesDeBandaAhora[k] = procesada && golpes.golpeDeBanda[k]
         if (golpeAhora) totalGolpes++
 
         segundosSinPreguntar += segundos
@@ -84,7 +86,7 @@ class CicloDelMundo(
         if (jugando) {
             partida.avanzar(
                 segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
-                edad.toFloat(), golpeDeGravesAhora,
+                edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora,
             )
         } else {
             partida.animarVista(segundos)

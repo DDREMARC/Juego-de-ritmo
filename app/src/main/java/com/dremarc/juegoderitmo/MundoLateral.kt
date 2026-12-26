@@ -40,6 +40,8 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
     private var maximoMedios = NIVEL_MINIMO
     private var segundosDesdeVertice = 0f
     private var centroDelTerreno = 0.5f
+    private var agudosSuaves = 0f
+    private var gravesSuaves = 0f
 
     fun radio(i: Int) = radios[i] * (1f + 0.3f * pulso)
 
@@ -79,6 +81,9 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         alturaGraves = min(1f, graves / maximoGraves)
         alturaAgudos = min(1f, agudos / maximoAgudos)
         alturaMedios = min(1f, medios / maximoMedios)
+        val suavizado = 1f - exp(-segundos / SEGUNDOS_DEL_TERRENO_SUAVE)
+        agudosSuaves += (alturaAgudos - agudosSuaves) * suavizado
+        gravesSuaves += (alturaGraves - gravesSuaves) * suavizado
 
         val avance = velocidad * segundos
         inferior.mover(avance)
@@ -91,34 +96,21 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         if (golpe || segundosDesdeVertice >= SEGUNDOS_ENTRE_VERTICES) {
             val salto = if (golpe) SALTO_DEL_GOLPE else 0f
             inferior.agregar(1f, min(TECHO, 0.08f + 0.10f * elevacion + 0.22f * alturaGraves + salto))
-            agregarAlTerreno(segundosDesdeVertice, golpe)
+            agregarAlTerreno(segundosDesdeVertice)
             medio.agregar(1f, 0.40f + 0.12f * alturaMedios + 0.04f * elevacion)
             superior.agregar(1f, min(TECHO, 0.60f + 0.08f * elevacion + 0.22f * alturaAgudos + salto))
             segundosDesdeVertice = 0f
         }
     }
 
-    private fun agregarAlTerreno(segundos: Float, golpe: Boolean) {
+    private fun agregarAlTerreno(segundos: Float) {
         val mitad = MITAD_DEL_TERRENO_SUAVE + (MITAD_DEL_TERRENO_DURO - MITAD_DEL_TERRENO_SUAVE) * intensidad
-        val deseado = (0.5f + 0.55f * (alturaAgudos - alturaGraves)).coerceIn(mitad + 0.06f, 0.94f - mitad)
+        val deseado = (0.5f + 0.55f * (agudosSuaves - gravesSuaves)).coerceIn(mitad + 0.06f, 0.94f - mitad)
         val pendiente = PENDIENTE_DEL_TERRENO * velocidad * aspecto
         val paso = pendiente * segundos
-        centroDelTerreno += (deseado - centroDelTerreno).coerceIn(-paso, paso)
+        centroDelTerreno += ((deseado - centroDelTerreno) * (1f - exp(-segundos / SEGUNDOS_DEL_CENTRO))).coerceIn(-paso, paso)
         centroDelTerreno = centroDelTerreno.coerceIn(mitad + 0.06f, 0.94f - mitad)
-        var suelo = centroDelTerreno - mitad
-        var techo = centroDelTerreno + mitad
-        var espinaSuelo = false
-        var espinaTecho = false
-        if (golpe) {
-            if (alturaGraves >= alturaAgudos) {
-                suelo += ESPINA
-                espinaSuelo = true
-            } else {
-                techo -= ESPINA
-                espinaTecho = true
-            }
-        }
-        perfil.agregar(1f, suelo, techo, espinaSuelo, espinaTecho)
+        perfil.agregar(1f, centroDelTerreno - mitad, centroDelTerreno + mitad, false, false)
     }
 
     companion object {
@@ -127,8 +119,9 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         const val PENDIENTE_DEL_TERRENO = 0.65f
         const val MITAD_DEL_TERRENO_SUAVE = 0.20f
         const val MITAD_DEL_TERRENO_DURO = 0.145f
-        const val ESPINA = 0.065f
         private const val SEGUNDOS_ENTRE_VERTICES = 0.08f
+        private const val SEGUNDOS_DEL_TERRENO_SUAVE = 0.45f
+        private const val SEGUNDOS_DEL_CENTRO = 0.4f
         private const val SEGUNDOS_DEL_PULSO = 0.15f
         private const val SEGUNDOS_DE_MEMORIA = 6f
         private const val NIVEL_MINIMO = 0.05f

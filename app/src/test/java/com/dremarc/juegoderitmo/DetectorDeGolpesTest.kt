@@ -183,4 +183,25 @@ class GolpesDeGravesTest {
         assertTrue(golpes.size >= 5)
         for (i in 1 until golpes.size) assertTrue(golpes[i] - golpes[i - 1] >= 100.0)
     }
+
+    @Test fun `los platillos dan golpes de la banda aguda y no de la grave`() {
+        val detector = DetectorDeGolpes(TASA)
+        val audio = platillos(10, 250)
+        val ventana = IntArray(1024)
+        var agudos = 0
+        var graves = 0
+        var hora = 1024.0 / TASA * 1000
+        while (hora < audio.size * 1000.0 / TASA) {
+            val fin = (hora * TASA / 1000).toInt()
+            for (i in 0 until 1024) ventana[i] = (audio[fin - 1024 + i] * 0.8 * 127).roundToInt().coerceIn(-128, 127)
+            detector.procesar(ventana, hora)
+            if (hora > 1500.0) {
+                if (detector.golpeDeBanda[2]) agudos++
+                if (detector.golpeDeBanda[0]) graves++
+            }
+            hora += CUADRO_MS
+        }
+        assertTrue("agudos $agudos", agudos >= 20)
+        assertEquals(0, graves)
+    }
 }

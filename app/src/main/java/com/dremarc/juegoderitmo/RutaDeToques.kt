@@ -59,10 +59,10 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
 
     fun enElPanel(x: Float, y: Float): Boolean = x >= panelIzquierda && y >= panelAbajo
 
-    fun alTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, conNotas: Boolean, carrilesActivos: Int = CARRILES): Zona {
+    fun alTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, conNotas: Boolean, carrilesActivos: Int = CARRILES, usarArrastre: Boolean = true): Zona {
         if (dedo !in 0 until maximoDeDedos) return Zona.NINGUNA
         val boton = botonDeMusica(x, y)
-        val carril = if (conNotas) carrilDeNota(x, y, ancho, alto, hayDedoEnArrastre(), carrilesActivos) else -1
+        val carril = if (conNotas) carrilDeNota(x, y, ancho, alto, usarArrastre && hayDedoEnArrastre(), carrilesActivos) else -1
         val zona = when {
             boton >= 0 -> Zona.MUSICA
             enElPanel(x, y) -> Zona.PANEL
@@ -95,11 +95,12 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
 
     companion object {
         const val CARRILES = 4
+        const val CARRILES_DEL_PIANO = 3
         const val ANTERIOR = 0
         const val REPRODUCIR = 1
         const val SIGUIENTE = 2
         const val ANCHO_DE_PISTA = 0.9f
-        const val BANDA_DE_NOTAS = 0.3f
+        const val BANDA_DE_NOTAS = 0.45f
         const val RADIO_DEL_ORBE = 0.075f
         const val RADIO_DEL_BOTON = 0.048f
         private const val MARGEN_DEL_BOTON = 1.25f

@@ -9,7 +9,10 @@ interface PuenteConLaApp {
     val avisoDeActualizacion: String
     val latenciaDeSalidaMs: Int
     val etiquetaDeSincronia: String
+    val musicaSonando: FichaDeMusica? get() = null
+    val accesoALaMusica: Boolean get() = false
 
+    fun pedirAccesoALaMusica() {}
     fun pedirPermiso()
     fun abrirAjustes()
     fun reintentarOido()

@@ -33,14 +33,17 @@ class DetectorDeGolpes(
     var ultimaSubida = 0.0
         private set
 
-    var golpeDeGraves = false
-        private set
+    val golpeDeBanda = BooleanArray(bandas.size)
 
-    private val horasDeGraves = DoubleArray(CAPACIDAD)
-    private val subidasDeGraves = DoubleArray(CAPACIDAD)
-    private var primeroDeGraves = 0
-    private var cantidadDeGraves = 0
-    private var horaDelUltimoGolpeDeGraves = Double.NEGATIVE_INFINITY
+    val golpeDeGraves: Boolean
+        get() = golpeDeBanda[0]
+
+    private val horasPorBanda = Array(bandas.size) { DoubleArray(CAPACIDAD) }
+    private val subidasPorBanda = Array(bandas.size) { DoubleArray(CAPACIDAD) }
+    private val primeroPorBanda = IntArray(bandas.size)
+    private val cantidadPorBanda = IntArray(bandas.size)
+    private val horaDelUltimoGolpePorBanda = DoubleArray(bandas.size) { Double.NEGATIVE_INFINITY }
+    private val subidaPorBanda = DoubleArray(bandas.size)
 
     // Lo que valía cada banda en la lectura anterior.
     private val anterior = DoubleArray(bandas.size)
@@ -74,7 +77,7 @@ class DetectorDeGolpes(
      * Devuelve true si en esta lectura hubo un golpe.
      */
     fun procesar(muestras: IntArray, hora: Double): Boolean {
-        golpeDeGraves = false
+        for (k in golpeDeBanda.indices) golpeDeBanda[k] = false
         val n = potenciaDeDosHasta(muestras.size)
         if (n < 8) return false
         preparar(n)
@@ -87,13 +90,12 @@ class DetectorDeGolpes(
         fft(n)
 
         var suma = 0.0
-        var subidaDeGraves = 0.0
         for ((k, banda) in bandas.withIndex()) {
             val ahora = valorDeBanda(banda, n)
             // «Solo sube»: lo que baja se descarta.
             val subida = ahora - anterior[k]
             if (subida > 0) suma += banda.peso * subida
-            if (k == 0 && subida > 0) subidaDeGraves = subida
+            subidaPorBanda[k] = if (subida > 0) subida else 0.0
             anterior[k] = ahora
             niveles[k] = ahora.toFloat()
         }
@@ -105,11 +107,14 @@ class DetectorDeGolpes(
             hora - horaDelUltimoGolpe >= msEntreGolpes
         if (golpe) horaDelUltimoGolpe = hora
         recordar(hora, suma)
-        golpeDeGraves = subidaDeGraves > SUBIDA_MINIMA_DE_GRAVES &&
-            subidaDeGraves > promedioDeGraves() + desviacionesSobreElPromedio * desviacionDeGraves() &&
-            hora - horaDelUltimoGolpeDeGraves >= MS_ENTRE_GOLPES_DE_GRAVES
-        if (golpeDeGraves) horaDelUltimoGolpeDeGraves = hora
-        recordarGraves(hora, subidaDeGraves)
+        for (k in golpeDeBanda.indices) {
+            val minima = if (k == 0) SUBIDA_MINIMA_DE_GRAVES else SUBIDA_MINIMA_DE_OTRAS_BANDAS
+            golpeDeBanda[k] = subidaPorBanda[k] > minima &&
+                subidaPorBanda[k] > promedioDeBanda(k) + desviacionesSobreElPromedio * desviacionDeBanda(k) &&
+                hora - horaDelUltimoGolpePorBanda[k] >= MS_ENTRE_GOLPES_DE_BANDA
+            if (golpeDeBanda[k]) horaDelUltimoGolpePorBanda[k] = hora
+            recordarEnBanda(k, hora, subidaPorBanda[k])
+        }
         return golpe
     }
 
@@ -141,37 +146,39 @@ class DetectorDeGolpes(
         cantidad++
     }
 
-    private fun recordarGraves(hora: Double, valor: Double) {
-        while (cantidadDeGraves > 0 && hora - horasDeGraves[primeroDeGraves] > msDeMemoria) {
-            primeroDeGraves = (primeroDeGraves + 1) % CAPACIDAD
-            cantidadDeGraves--
+    private fun recordarEnBanda(k: Int, hora: Double, valor: Double) {
+        val horas = horasPorBanda[k]
+        val subidas = subidasPorBanda[k]
+        while (cantidadPorBanda[k] > 0 && hora - horas[primeroPorBanda[k]] > msDeMemoria) {
+            primeroPorBanda[k] = (primeroPorBanda[k] + 1) % CAPACIDAD
+            cantidadPorBanda[k]--
         }
-        if (cantidadDeGraves == CAPACIDAD) {
-            primeroDeGraves = (primeroDeGraves + 1) % CAPACIDAD
-            cantidadDeGraves--
+        if (cantidadPorBanda[k] == CAPACIDAD) {
+            primeroPorBanda[k] = (primeroPorBanda[k] + 1) % CAPACIDAD
+            cantidadPorBanda[k]--
         }
-        val lugar = (primeroDeGraves + cantidadDeGraves) % CAPACIDAD
-        horasDeGraves[lugar] = hora
-        subidasDeGraves[lugar] = valor
-        cantidadDeGraves++
+        val lugar = (primeroPorBanda[k] + cantidadPorBanda[k]) % CAPACIDAD
+        horas[lugar] = hora
+        subidas[lugar] = valor
+        cantidadPorBanda[k]++
     }
 
-    private fun promedioDeGraves(): Double {
-        if (cantidadDeGraves == 0) return 0.0
+    private fun promedioDeBanda(k: Int): Double {
+        if (cantidadPorBanda[k] == 0) return 0.0
         var suma = 0.0
-        for (i in 0 until cantidadDeGraves) suma += subidasDeGraves[(primeroDeGraves + i) % CAPACIDAD]
-        return suma / cantidadDeGraves
+        for (i in 0 until cantidadPorBanda[k]) suma += subidasPorBanda[k][(primeroPorBanda[k] + i) % CAPACIDAD]
+        return suma / cantidadPorBanda[k]
     }
 
-    private fun desviacionDeGraves(): Double {
-        if (cantidadDeGraves == 0) return 0.0
-        val media = promedioDeGraves()
+    private fun desviacionDeBanda(k: Int): Double {
+        if (cantidadPorBanda[k] == 0) return 0.0
+        val media = promedioDeBanda(k)
         var suma = 0.0
-        for (i in 0 until cantidadDeGraves) {
-            val d = subidasDeGraves[(primeroDeGraves + i) % CAPACIDAD] - media
+        for (i in 0 until cantidadPorBanda[k]) {
+            val d = subidasPorBanda[k][(primeroPorBanda[k] + i) % CAPACIDAD] - media
             suma += d * d
         }
-        return sqrt(suma / cantidadDeGraves)
+        return sqrt(suma / cantidadPorBanda[k])
     }
 
     private fun promedio(): Double {
@@ -257,7 +264,8 @@ class DetectorDeGolpes(
         private const val CAPACIDAD = 512
         const val PUNTOS_DE_ESPECTRO = 8
         private const val SUBIDA_MINIMA_DE_GRAVES = 0.04
-        private const val MS_ENTRE_GOLPES_DE_GRAVES = 120.0
+        private const val SUBIDA_MINIMA_DE_OTRAS_BANDAS = 0.03
+        private const val MS_ENTRE_GOLPES_DE_BANDA = 120.0
         private const val ESPECTRO_DESDE_HZ = 40.0
         private const val ESPECTRO_HASTA_HZ = 10000.0
     }

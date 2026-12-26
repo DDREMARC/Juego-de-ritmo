@@ -19,6 +19,8 @@ class Seguidor {
         private set
     var angulo = 0f
         private set
+    var modelo = 0
+        private set
     var segundosEnLaFase = 0f
         private set
     var fueraDePantalla = true
@@ -65,6 +67,7 @@ class Seguidor {
         desdeAtras: Boolean,
         puedeAparecer: Boolean,
         puedeFijar: Boolean = true,
+        cosenoMinimoParaFijar: Float = COSENO_MINIMO_PARA_FIJAR,
         factorDeVelocidad: Float = 1f,
     ) {
         if (segundos <= 0f) return
@@ -94,7 +97,7 @@ class Seguidor {
                 }
                 val enEspera = !puedeFijar
                 val cerca = distancia < DISTANCIA_PARA_FIJAR + 0.15f
-                val apunta = abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR
+                val apunta = abs(cos(angulo)) >= cosenoMinimoParaFijar
                 val freno = if (cerca && (enEspera || !apunta || distancia < DISTANCIA_MINIMA_PARA_FIJAR)) 0f else if (enEspera) 0.5f else 1f
                 if (segundosQuieto > 0f) {
                     segundosQuieto = max(0f, segundosQuieto - segundos)
@@ -102,7 +105,7 @@ class Seguidor {
                     avanzarRecto(segundos, rapidez * freno, aspecto)
                 }
                 val listo = segundosEnLaFase >= SEGUNDOS_PARA_FIJAR || distancia <= DISTANCIA_PARA_FIJAR
-                if (puedeFijar && segundosQuieto <= 0f && y <= 1f && listo && distancia >= DISTANCIA_MINIMA_PARA_FIJAR && abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR) {
+                if (puedeFijar && segundosQuieto <= 0f && y <= 1f && listo && distancia >= DISTANCIA_MINIMA_PARA_FIJAR && abs(cos(angulo)) >= cosenoMinimoParaFijar) {
                     fase = FaseDelSeguidor.AVISO
                     segundosEnLaFase = 0f
                     rapidezFija = rapidez
@@ -168,6 +171,7 @@ class Seguidor {
             intentos++
         }
         angulo = (-PI / 2).toFloat()
+        modelo = (azar() * MODELOS).toInt().coerceAtMost(MODELOS - 1)
         travieso = azar() < PROBABILIDAD_DE_TRAVESURA
         segundosParaParar = 0.5f + 0.7f * azar()
         segundosQuieto = 0f
@@ -188,6 +192,7 @@ class Seguidor {
     fun debeVerseDeLejos() = abs(x - 0.5f) > 0.3f
 
     companion object {
+        const val MODELOS = 3
         const val RADIO = 0.035f
         const val PROBABILIDAD_DE_TRAVESURA = 0.3f
         const val SEGUNDOS_QUIETO = 0.7f

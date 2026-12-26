@@ -104,6 +104,12 @@ class JuegoDeNotas {
         cantidad = escritos
     }
 
+    fun acertarSinNota() {
+        aciertos++
+        racha++
+        if (racha > mejorRacha) mejorRacha = racha
+    }
+
     fun avanzarSinResultados() {
         aciertoAhora = Acierto.NADA
         carrilDelAcierto = -1

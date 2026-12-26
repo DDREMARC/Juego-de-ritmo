@@ -66,4 +66,34 @@ class MonigoteTest {
             assertTrue(m.y >= Monigote.SUELO_Y - 1e-4f && m.y <= Monigote.TECHO_Y + 1e-4f)
         }
     }
+
+    @Test fun `planear baja mucho mas despacio que caer`() {
+        fun tiempoDeCaida(planeando: Boolean): Float {
+            val m = Monigote()
+            m.saltar()
+            repeat(30) { m.avanzar(CUADRO) }
+            m.planeando = planeando
+            var cuadros = 0
+            while (!m.enSuelo && cuadros < 60 * 20) {
+                m.avanzar(CUADRO)
+                cuadros++
+            }
+            return cuadros * CUADRO
+        }
+        val libre = tiempoDeCaida(false)
+        val planeo = tiempoDeCaida(true)
+        assertTrue("libre $libre planeo $planeo", planeo > libre * 1.6f)
+    }
+
+    @Test fun `planear tambien funciona boca abajo y no frena una subida`() {
+        val m = Monigote()
+        m.invertir()
+        while (m.cayendoAlOtroLado) m.avanzar(CUADRO)
+        m.saltar()
+        m.planeando = true
+        val antes = m.vy
+        m.avanzar(CUADRO)
+        assertTrue(m.vy > antes)
+        assertTrue(m.vy < 0f)
+    }
 }

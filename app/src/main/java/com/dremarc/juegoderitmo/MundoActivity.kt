@@ -9,6 +9,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -19,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
 class MundoActivity : AndroidApplication(), PuenteConLaApp {
@@ -30,6 +34,10 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private var trabajo: Job? = null
     private var yaBusco = false
     private var ultimaOferta: Lanzamiento? = null
+    private val musica by lazy { MusicaSonando(this) }
+    @Volatile private var fichaDeMusica: FichaDeMusica? = null
+    @Volatile private var accesoCacheado = false
+    private var lectorDeMusica: ScheduledExecutorService? = null
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     @Volatile private var rutaDeSalida = "cable"
     @Volatile private var latenciaBaseMs = LATENCIA_DEL_CABLE_MS
@@ -94,11 +102,14 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         oidoDisponible = tienePermiso && oido.abrir()
         if (tienePermiso) permisoDenegado = false
         super.onResume()
+        arrancarElLectorDeMusica()
         if (!yaBusco) buscarActualizacion(enSilencio = true)
     }
 
     override fun onPause() {
         super.onPause()
+        lectorDeMusica?.shutdownNow()
+        lectorDeMusica = null
         getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(alCambiarLaSalida)
         oido.cerrar()
         oidoDisponible = false
@@ -137,6 +148,44 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             oidoDisponible = oido.abrir()
         } else {
             permisoDenegado = !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun arrancarElLectorDeMusica() {
+        if (lectorDeMusica != null) return
+        val lector = Executors.newSingleThreadScheduledExecutor()
+        lectorDeMusica = lector
+        lector.scheduleWithFixedDelay(
+            {
+                try {
+                    accesoCacheado = musica.hayAcceso()
+                    fichaDeMusica = if (accesoCacheado) musica.leer() else null
+                } catch (e: RuntimeException) {
+                    fichaDeMusica = null
+                }
+            },
+            0L, 1000L, TimeUnit.MILLISECONDS,
+        )
+    }
+
+    override val musicaSonando: FichaDeMusica?
+        get() {
+            val ficha = fichaDeMusica ?: return null
+            if (!ficha.reproduciendo) return ficha
+            val posicion = ficha.posicionMs + musica.milisDesdeLaLectura()
+            return ficha.copy(posicionMs = if (ficha.duracionMs > 0L) posicion.coerceAtMost(ficha.duracionMs) else posicion)
+        }
+
+    override val accesoALaMusica: Boolean
+        get() = accesoCacheado
+
+    override fun pedirAccesoALaMusica() {
+        runOnUiThread {
+            try {
+                startActivity(musica.intentDeAjustes())
+            } catch (e: RuntimeException) {
+                abrirAjustes()
+            }
         }
     }
 
