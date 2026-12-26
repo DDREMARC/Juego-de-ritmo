@@ -14,8 +14,8 @@ private fun choca(p: Partida, sim: Monigote, t: Float): Boolean {
     for (i in 0 until p.pinchos.cantidad) {
         if (p.pinchos.resuelto(i)) continue
         if (abs(p.pinchos.llegada(i) - tMs) > Pinchos.MEDIO_ANCHO_MS + 25.0) continue
-        if (p.pinchos.enElTecho(i) != sim.invertido) continue
-        if (sim.alturaSobreLaSuperficie < Pinchos.ALTURA * 0.85f + 0.02f) return true
+        val alturaSobreElPincho = if (p.pinchos.enElTecho(i)) Monigote.TECHO_Y - sim.y else sim.y - Monigote.SUELO_Y
+        if (alturaSobreElPincho < Pinchos.ALTURA * 0.85f + 0.02f) return true
     }
     val s = p.seguidor
     if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {

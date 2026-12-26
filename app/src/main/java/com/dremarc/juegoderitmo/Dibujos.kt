@@ -43,7 +43,7 @@ object Dibujos {
                     xs[i] = c[0].toFloat()
                     ys[i] = c[1].toFloat()
                 }
-                trazos.add(simplificar(grosor, xs, ys, 0.012f * max(ancho, alto)))
+                trazos.add(simplificar(grosor, xs, ys, 0.018f * max(ancho, alto)))
             }
         }
         cerrar()

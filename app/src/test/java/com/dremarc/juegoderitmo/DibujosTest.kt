@@ -50,6 +50,6 @@ class DibujosTest {
     @Test fun `la simplificacion deja las piezas mas ligeras que el dibujo original`() {
         var total = 0
         for (d in Dibujos.todos.values) for (t in d.trazos) total += t.xs.size
-        assertTrue("puntos $total", total < 900)
+        assertTrue("puntos $total", total < 520)
     }
 }

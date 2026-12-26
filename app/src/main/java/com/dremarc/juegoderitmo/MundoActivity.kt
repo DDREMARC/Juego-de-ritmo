@@ -30,6 +30,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private var trabajo: Job? = null
     private var yaBusco = false
     private var ultimaOferta: Lanzamiento? = null
+    private val musica by lazy { MusicaSonando(this) }
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     @Volatile private var rutaDeSalida = "cable"
     @Volatile private var latenciaBaseMs = LATENCIA_DEL_CABLE_MS
@@ -137,6 +138,25 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             oidoDisponible = oido.abrir()
         } else {
             permisoDenegado = !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    override val musicaSonando: FichaDeMusica?
+        get() {
+            val ficha = musica.leer() ?: return null
+            return ficha.copy(posicionMs = musica.posicionAhora())
+        }
+
+    override val accesoALaMusica: Boolean
+        get() = musica.hayAcceso()
+
+    override fun pedirAccesoALaMusica() {
+        runOnUiThread {
+            try {
+                startActivity(musica.intentDeAjustes())
+            } catch (e: RuntimeException) {
+                abrirAjustes()
+            }
         }
     }
 

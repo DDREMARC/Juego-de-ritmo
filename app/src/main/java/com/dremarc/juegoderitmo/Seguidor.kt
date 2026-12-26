@@ -67,6 +67,7 @@ class Seguidor {
         desdeAtras: Boolean,
         puedeAparecer: Boolean,
         puedeFijar: Boolean = true,
+        cosenoMinimoParaFijar: Float = COSENO_MINIMO_PARA_FIJAR,
         factorDeVelocidad: Float = 1f,
     ) {
         if (segundos <= 0f) return
@@ -96,7 +97,7 @@ class Seguidor {
                 }
                 val enEspera = !puedeFijar
                 val cerca = distancia < DISTANCIA_PARA_FIJAR + 0.15f
-                val apunta = abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR
+                val apunta = abs(cos(angulo)) >= cosenoMinimoParaFijar
                 val freno = if (cerca && (enEspera || !apunta || distancia < DISTANCIA_MINIMA_PARA_FIJAR)) 0f else if (enEspera) 0.5f else 1f
                 if (segundosQuieto > 0f) {
                     segundosQuieto = max(0f, segundosQuieto - segundos)
@@ -104,7 +105,7 @@ class Seguidor {
                     avanzarRecto(segundos, rapidez * freno, aspecto)
                 }
                 val listo = segundosEnLaFase >= SEGUNDOS_PARA_FIJAR || distancia <= DISTANCIA_PARA_FIJAR
-                if (puedeFijar && segundosQuieto <= 0f && y <= 1f && listo && distancia >= DISTANCIA_MINIMA_PARA_FIJAR && abs(cos(angulo)) >= COSENO_MINIMO_PARA_FIJAR) {
+                if (puedeFijar && segundosQuieto <= 0f && y <= 1f && listo && distancia >= DISTANCIA_MINIMA_PARA_FIJAR && abs(cos(angulo)) >= cosenoMinimoParaFijar) {
                     fase = FaseDelSeguidor.AVISO
                     segundosEnLaFase = 0f
                     rapidezFija = rapidez
