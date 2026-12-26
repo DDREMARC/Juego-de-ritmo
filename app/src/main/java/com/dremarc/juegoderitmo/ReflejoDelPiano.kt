@@ -21,7 +21,7 @@ class ReflejoDelPiano {
     }
 
     fun registrar(reaccionMs: Double): Int {
-        if (reaccionMs.isNaN() || reaccionMs < 0.0 || reaccionMs > MAXIMO_MS) return 0
+        if (reaccionMs.isNaN() || reaccionMs < MINIMO_MS || reaccionMs > MAXIMO_MS) return 0
         sumaMs += reaccionMs
         cantidad++
         promedioMs = sumaMs / cantidad
@@ -32,6 +32,7 @@ class ReflejoDelPiano {
     }
 
     companion object {
+        const val MINIMO_MS = 90.0
         const val MAXIMO_MS = 1500.0
         const val TOPE_RAPIDO_MS = 160.0
         const val TOPE_BUENO_MS = 250.0
@@ -49,7 +50,7 @@ class ReflejoDelPiano {
         }
 
         fun bonoPara(reaccionMs: Double): Int = when {
-            reaccionMs.isNaN() || reaccionMs < 0.0 -> 0
+            reaccionMs.isNaN() || reaccionMs < MINIMO_MS -> 0
             reaccionMs <= TOPE_RAPIDO_MS -> BONO_RAPIDO
             reaccionMs <= TOPE_BUENO_MS -> BONO_BUENO
             reaccionMs <= TOPE_NORMAL_MS -> BONO_NORMAL

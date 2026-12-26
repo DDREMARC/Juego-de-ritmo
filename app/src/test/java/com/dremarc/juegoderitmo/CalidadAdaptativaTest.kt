@@ -102,4 +102,39 @@ class CalidadAdaptativaTest {
         c.reiniciar()
         assertEquals(0, c.nivel)
     }
+
+    @Test
+    fun aTreintaHzDeLaPantallaTreintaCuadrosNoBajan() {
+        val c = CalidadAdaptativa()
+        c.ajustarPeriodo(1f / 30f)
+        correr(c, 60f, 0.0333f)
+        assertEquals(0, c.nivel)
+    }
+
+    @Test
+    fun aCincuentaHzVeinteMilisegundosNoBajan() {
+        val c = CalidadAdaptativa()
+        c.ajustarPeriodo(0.02f)
+        correr(c, 60f, 0.0205f)
+        assertEquals(0, c.nivel)
+    }
+
+    @Test
+    fun aTreintaHzUnCuadroLentoDeVerdadSiBaja() {
+        val c = CalidadAdaptativa()
+        c.ajustarPeriodo(1f / 30f)
+        correr(c, 10f, 0.06f)
+        assertEquals(2, c.nivel)
+    }
+
+    @Test
+    fun unPeriodoRaroNoRompeLosUmbrales() {
+        val c = CalidadAdaptativa()
+        c.ajustarPeriodo(Float.NaN)
+        c.ajustarPeriodo(-1f)
+        c.ajustarPeriodo(0.001f)
+        assertEquals(CalidadAdaptativa.PERIODO_MINIMO, c.periodoBase, 0f)
+        c.ajustarPeriodo(5f)
+        assertEquals(CalidadAdaptativa.PERIODO_MAXIMO, c.periodoBase, 0f)
+    }
 }

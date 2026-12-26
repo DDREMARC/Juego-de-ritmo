@@ -240,7 +240,7 @@ class DetectorDeGolpes(private val tasaHz: Int) {
         val tipica = nivelesDeBajo.mediana()
         val sobreTipica = tipica <= 0.0 || e >= tipica * FACTOR_SOBRE_TIPICA_DE_BAJO
         nivelesDeBajo.agregar(hora, e)
-        bajoAbsoluto = sobreTipica && dMin >= DB_DE_SUBIDA_DE_BAJO && dUlt >= DB_DE_SUBIDA_RECIENTE && dUlt >= mediana + PUNTAJE_DE_BAJO * escala
+        bajoAbsoluto = sobreTipica && dUlt >= mediana + PUNTAJE_DE_BAJO * escala
         v.agregar(hora, if (dUlt > 0.0) dUlt else 0.0)
     }
 
@@ -413,12 +413,10 @@ class DetectorDeGolpes(private val tasaHz: Int) {
         private val PESOS_DE_SUBIDA = doubleArrayOf(1.5, 1.0, 0.5)
         private val PISO_DE_ESCALA = doubleArrayOf(0.2, 0.16, 0.07, 0.035, 0.02, 0.012)
 
-        private const val HISTORIA_DE_BAJO = 16
+        private const val HISTORIA_DE_BAJO = 32
         private const val HZ_DE_BAJO = 150.0
         private const val MS_DE_MINIMO_DE_BAJO = 150.0
         private const val MS_DE_ULTIMAS_DE_BAJO = 40.0
-        private const val DB_DE_SUBIDA_DE_BAJO = 5.0
-        private const val DB_DE_SUBIDA_RECIENTE = 3.0
         private const val PISO_DE_ENERGIA_DE_BAJO = 2e-5
         private const val FACTOR_SOBRE_TIPICA_DE_BAJO = 2.5
         private const val DB_CONTRA_SPILL = 12.0

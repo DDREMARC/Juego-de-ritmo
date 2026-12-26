@@ -55,8 +55,14 @@ class DisposicionTest {
                 val buscarAbajo = alto * Disposicion.Y_BOTON_BUSCAR - ryBoton
                 val buscarArriba = alto * Disposicion.Y_BOTON_BUSCAR + ryBoton
                 val principalAbajo = alto * Disposicion.Y_BOTON_PRINCIPAL - (capTitulo * 0.5f + 26f * d)
-                if (dp >= 360f && d <= 2.75f) assertTrue("estado $dp dp d $d", yEstado < buscarAbajo)
+                assertTrue("estado $dp dp d $d", yEstado < buscarAbajo)
                 assertTrue("principal $dp dp d $d", principalAbajo > buscarArriba)
+                val principalArriba = alto * Disposicion.Y_BOTON_PRINCIPAL + (capTitulo * 0.5f + 26f * d)
+                val versionArriba = alto * Disposicion.Y_VERSION
+                val versionAbajo = versionArriba - capPequena
+                val tituloAbajo = alto * Disposicion.Y_TITULO - capTitulo
+                assertTrue("version $dp dp d $d", principalArriba < versionAbajo)
+                assertTrue("titulo $dp dp d $d", versionArriba < tituloAbajo)
             }
         }
     }

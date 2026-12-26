@@ -115,6 +115,7 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
             if (u < 0f || u >= 1f) return -1
             val carril = (u * carriles).toInt().coerceIn(0, carriles - 1)
             if (hayArrastre) return carril
+            if (y <= alto * BANDA_DE_NOTAS) return carril
             return if (enTecla(x, y, ancho, alto, carril, carriles, MARGEN_DE_TECLA)) carril else -1
         }
 

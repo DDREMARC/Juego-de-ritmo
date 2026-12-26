@@ -127,9 +127,9 @@ class JuegoGdx(
     private lateinit var pixmapDelDestello: Pixmap
     private var textoDeNotas = ""
     private var textoDeReflejo = ""
-    private var anchoDeNotas = 0f
-    private var anchoDeReflejo = 0f
-    private var anchoDeRacha = 0f
+    private var reflejosMostrados = 0
+    private var columnaFijaDeRacha = 0f
+    private var columnaFijaDelPiano = 0f
     private var reloj = 0f
     private var tiempoMano = 0f
     private var amplitud = 1f
@@ -209,6 +209,8 @@ class JuegoGdx(
         fuenteCuerpo = generar(cuerpo, CUERPO_SP * d)
         fuentePequena = generar(cuerpo, PEQUENO_SP * d)
         cuerpo.dispose()
+        columnaFijaDeRacha = 0f
+        columnaFijaDelPiano = 0f
     }
 
     private fun generar(generador: FreeTypeFontGenerator, pixeles: Float): BitmapFont {
@@ -329,7 +331,15 @@ class JuegoGdx(
 
     private fun dibujarBarras(hud: Float, d: Float) {
         val modo = partida.modo
-        val columna = if (modo.enPrimeraPersona) max(anchoDeNotas, anchoDeReflejo) else if (!modo.enOla) anchoDeRacha else 0f
+        if (columnaFijaDeRacha == 0f) {
+            medida.setText(fuentePequena, "esquivadas 9999  ·  racha 9999")
+            columnaFijaDeRacha = medida.width
+            medida.setText(fuentePequena, "Great 9999  ·  racha 9999")
+            val notasMaximo = medida.width
+            medida.setText(fuentePequena, "reflejo 1500 ms  ·  mejor 1500 ms")
+            columnaFijaDelPiano = max(notasMaximo, medida.width)
+        }
+        val columna = if (modo.enPrimeraPersona) columnaFijaDelPiano else if (!modo.enOla) columnaFijaDeRacha else 0f
         val x0 = margenIzquierdo + 24f * d + max(columna, 110f * d) + 28f * d
         val ancho0 = min(200f * d, ruta.panelIzquierda - 16f * d - x0)
         if (ancho0 < 45f * d) return
@@ -454,6 +464,9 @@ class JuegoGdx(
     }
 
     private fun empezar() {
+        calidad.reiniciar()
+        val hercios = Gdx.graphics.displayMode.refreshRate
+        calidad.ajustarPeriodo(if (hercios >= 20) 1f / hercios else CalidadAdaptativa.PERIODO_MINIMO)
         ciclo.empezarPartida()
         menu.jugar()
         ciclo.jugando = true
@@ -708,18 +721,19 @@ class JuegoGdx(
         if (partida.portalRecogidoAhora) particulas.emitir(30, jx, jy, 300f * d)
         if (partida.saltoAhora) particulas.emitir(5, jx, jy, 130f * d)
         if (partida.choqueAhora || partida.esquivaAhora || partida.portalRecogidoAhora) apretado = 1f
+        for (c in 0 until 3) {
+            val bono = partida.bonoDeReflejoAhora[c]
+            if (bono > 0) {
+                reflejoBonoDelCarril[c] = ReflejoDelPiano.escalonDe(bono)
+                reflejoTiempoDelCarril[c] = REFLEJO_SEGUNDOS
+            }
+        }
         if (partida.aciertoDeNotaAhora != Acierto.NADA) {
             gradoTexto = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) TEXTO_PERFECTO else TEXTO_BIEN
             gradoColor = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) 0 else 1
             gradoX = RutaDeToques.centroDeCarril(partida.carrilDelAciertoAhora.coerceAtLeast(0), ancho, CARRILES_DEL_PIANO_FIJOS)
             gradoTiempo = GRADO_SEGUNDOS
             anilloDelCarril[partida.carrilDelAciertoAhora.coerceIn(0, 2)] = 1f
-            val bono = partida.bonoDeReflejoAhora
-            if (bono > 0) {
-                val carrilDelBono = partida.carrilDelAciertoAhora.coerceIn(0, 2)
-                reflejoBonoDelCarril[carrilDelBono] = ReflejoDelPiano.escalonDe(bono)
-                reflejoTiempoDelCarril[carrilDelBono] = REFLEJO_SEGUNDOS
-            }
         } else if (partida.subioDeNivelAhora) {
             gradoTexto = TEXTO_NIVEL
             gradoColor = 0
@@ -746,8 +760,6 @@ class JuegoGdx(
             esquivadasMostradas = partida.esquivadas
             rachaMostrada = partida.rachaActual
             textoDeRacha = "esquivadas $esquivadasMostradas  ·  racha $rachaMostrada"
-            medida.setText(fuentePequena, textoDeRacha)
-            anchoDeRacha = medida.width
         }
         if (partida.fase == FaseDePartida.TERMINADA && faseAnterior != FaseDePartida.TERMINADA) {
             val total = partida.segundosJugados.toInt()
@@ -756,16 +768,13 @@ class JuegoGdx(
                 (if (partida.notas.aciertos + partida.notas.fallos > 0) "   ·   Notas: ${partida.notas.aciertos}" else "")
         }
         val notas = partida.notas
-        if (notas.aciertos != notasMostradas || notas.racha != rachaDeNotasMostrada) {
+        if (notas.aciertos != notasMostradas || notas.racha != rachaDeNotasMostrada || partida.reflejo.cantidad != reflejosMostrados) {
+            reflejosMostrados = partida.reflejo.cantidad
             notasMostradas = notas.aciertos
             rachaDeNotasMostrada = notas.racha
             textoDeNotas = "Great $notasMostradas  ·  racha $rachaDeNotasMostrada"
             val reflejo = partida.reflejo
             textoDeReflejo = if (reflejo.cantidad > 0) "reflejo ${reflejo.promedioMs.toInt()} ms  ·  mejor ${reflejo.mejorMs.toInt()} ms" else ""
-            medida.setText(fuentePequena, textoDeNotas)
-            anchoDeNotas = medida.width
-            medida.setText(fuentePequena, textoDeReflejo)
-            anchoDeReflejo = medida.width
         }
         faseAnterior = partida.fase
         val estado = puente.estadoDeActualizacion
@@ -1375,7 +1384,7 @@ class JuegoGdx(
         formas.end()
     }
 
-    private fun dibujarEtiquetasDeTeclas() {
+    private fun dibujarEtiquetasDeTeclas(hud: Float) {
         val modo = partida.modo
         val a = if (modo.enPrimeraPersona) modo.mezcla else 0f
         if (a <= 0.02f) return
@@ -1389,7 +1398,7 @@ class JuegoGdx(
         for (k in 0 until n) {
             val t = tinteDeTecla(k)
             val activa = k != 1 || partida.carrilesActivos >= 3
-            val alfa = a * (if (!activa) 0.55f else if (k == lider) 1f else 0.5f)
+            val alfa = a * hud * (if (!activa) 0.55f else if (k == lider) 1f else 0.5f)
             val yTexto = cy + fuentePequena.capHeight / 2f + (if (activa) 0f else 12f * d)
             etiquetasDeTeclas[k].dibujar(lote, fuentePequena, etiquetaDeTecla(k), t[0], t[1], t[2], alfa, x0 + k * ancha, yTexto, ancha, Align.center, false)
         }
@@ -1660,12 +1669,12 @@ class JuegoGdx(
 
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         lote.begin()
-        dibujarEtiquetasDeTeclas()
+        dibujarEtiquetasDeTeclas(hud)
         if (enPanel && !enFin) {
             fuenteTitulo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
-            fuenteTitulo.draw(lote, "Juego de ritmo", 0f, alto * 0.90f + subida, ancho, Align.center, false)
+            fuenteTitulo.draw(lote, "Juego de ritmo", 0f, alto * Disposicion.Y_TITULO + subida, ancho, Align.center, false)
             fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f * v)
-            fuentePequena.draw(lote, textoDeVersion, 0f, alto * 0.745f + subida, ancho, Align.center, false)
+            fuentePequena.draw(lote, textoDeVersion, 0f, alto * Disposicion.Y_VERSION + subida, ancho, Align.center, false)
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
             val aviso = puente.avisoDeActualizacion
             val sugerencia = if (puente.oidoDisponible && ciclo.estado != Estado.OYENDO) mensaje(ciclo.estado) else ""
@@ -1736,7 +1745,7 @@ class JuegoGdx(
             val gg = if (gradoColor == 0) 0.85f else if (gradoColor == 1) CIAN_G else ROJO_G
             val bg = if (gradoColor == 0) 0.35f else if (gradoColor == 1) CIAN_B else ROJO_B
             val ancho0 = 220f * d
-            textoDelGrado.dibujar(lote, fuenteCuerpo, gradoTexto, rg, gg, bg, alfaDelGrado, gradoX - ancho0 / 2f, alto * 0.34f + t * alto * 0.14f, ancho0, Align.center, false)
+            textoDelGrado.dibujar(lote, fuenteCuerpo, gradoTexto, rg, gg, bg, alfaDelGrado, gradoX - ancho0 / 2f, alto * 0.37f + t * alto * 0.14f, ancho0, Align.center, false)
         }
         if (partida.modo.enPrimeraPersona) {
             for (c in 0 until RutaDeToques.CARRILES) {
@@ -1744,7 +1753,7 @@ class JuegoGdx(
                 if (restante <= 0f) continue
                 val t = 1f - restante / REFLEJO_SEGUNDOS
                 val ancho1 = 120f * d
-                textosDeBono[c].dibujar(lote, fuentePequena, TEXTOS_DE_REFLEJO[reflejoBonoDelCarril[c]], AMBAR_R, AMBAR_G, AMBAR_B, min(1f, restante / 0.25f), RutaDeToques.centroDeCarril(c, ancho, CARRILES_DEL_PIANO_FIJOS) - ancho1 / 2f, alto * 0.31f + t * alto * 0.12f, ancho1, Align.center, false)
+                textosDeBono[c].dibujar(lote, fuentePequena, TEXTOS_DE_REFLEJO[reflejoBonoDelCarril[c]], AMBAR_R, AMBAR_G, AMBAR_B, min(1f, restante / 0.25f), RutaDeToques.centroDeCarril(c, ancho, CARRILES_DEL_PIANO_FIJOS) - ancho1 / 2f, alto * 0.285f + t * alto * 0.12f, ancho1, Align.center, false)
             }
         }
         fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.6f)
@@ -1843,7 +1852,7 @@ class JuegoGdx(
         const val SEGUIDOR_R = 1f
         const val SEGUIDOR_G = 0.35f
         const val SEGUIDOR_B = 0.72f
-        const val MAXIMO_DE_BOTONES = 5
+        const val MAXIMO_DE_BOTONES = 6
         const val B_JUGAR = 1
         const val B_PERMISO = 2
         const val B_AJUSTES = 3

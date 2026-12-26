@@ -1,14 +1,19 @@
 package com.dremarc.juegoderitmo
 
 class CalidadAdaptativa(
-    private val umbralDeBajada: Float = 0.022f,
-    private val umbralDeSubida: Float = 0.018f,
+    periodoEsperado: Float = PERIODO_MINIMO,
+    private val factorDeBajada: Float = 1.35f,
+    private val factorDeSubida: Float = 1.08f,
     private val segundosParaBajar: Float = 2f,
     private val segundosParaSubir: Float = 8f,
     private val nivelMaximo: Int = 2,
 ) {
     var nivel = 0
         private set
+    var periodoBase = maxOf(periodoEsperado, PERIODO_MINIMO)
+        private set
+    val umbralDeBajada: Float get() = periodoBase * factorDeBajada
+    val umbralDeSubida: Float get() = periodoBase * factorDeSubida
     var suavizado = umbralDeSubida * 0.9f
         private set
 
@@ -48,6 +53,11 @@ class CalidadAdaptativa(
         return nivel
     }
 
+    fun ajustarPeriodo(periodo: Float) {
+        if (periodo.isNaN() || periodo <= 0f) return
+        periodoBase = periodo.coerceIn(PERIODO_MINIMO, PERIODO_MAXIMO)
+    }
+
     fun reiniciar() {
         nivel = 0
         suavizado = umbralDeSubida * 0.9f
@@ -59,6 +69,8 @@ class CalidadAdaptativa(
     }
 
     companion object {
+        const val PERIODO_MINIMO = 1f / 60f
+        const val PERIODO_MAXIMO = 1f / 24f
         const val TAU_DE_SUAVIZADO = 0.5f
         const val PAUSA_LARGA = 0.25f
         const val CALENTAMIENTO = 1.5f

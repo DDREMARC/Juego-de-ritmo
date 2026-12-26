@@ -5,7 +5,9 @@ import org.junit.Test
 
 class ReflejoDelPianoTest {
     @Test fun `los escalones dan 30 20 10 y 0`() {
-        assertEquals(30, ReflejoDelPiano.bonoPara(0.0))
+        assertEquals(0, ReflejoDelPiano.bonoPara(0.0))
+        assertEquals(0, ReflejoDelPiano.bonoPara(89.9))
+        assertEquals(30, ReflejoDelPiano.bonoPara(90.0))
         assertEquals(30, ReflejoDelPiano.bonoPara(160.0))
         assertEquals(20, ReflejoDelPiano.bonoPara(160.1))
         assertEquals(20, ReflejoDelPiano.bonoPara(250.0))
@@ -19,8 +21,19 @@ class ReflejoDelPianoTest {
         assertEquals(0, r.registrar(-1.0))
         assertEquals(0, r.registrar(Double.NaN))
         assertEquals(0, r.registrar(ReflejoDelPiano.MAXIMO_MS + 1.0))
+        assertEquals(0, r.registrar(89.0))
         assertEquals(0, r.cantidad)
         assertEquals(0, r.puntosExtra)
+    }
+
+    @Test fun `un toque anticipado de menos de 90 ms no cuenta en promedio ni mejor`() {
+        val r = ReflejoDelPiano()
+        assertEquals(20, r.registrar(200.0))
+        assertEquals(0, r.registrar(40.0))
+        assertEquals(1, r.cantidad)
+        assertEquals(200.0, r.promedioMs, 1e-9)
+        assertEquals(200.0, r.mejorMs, 1e-9)
+        assertEquals(20, r.puntosExtra)
     }
 
     @Test fun `lleva promedio mejor y puntos`() {

@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -2032,6 +2033,25 @@ class PartidaTest {
         assertTrue("toques $toques", toques >= 50)
         assertEquals(0, b.partida.reflejo.cantidad)
         assertEquals(0, b.partida.reflejo.puntosExtra)
+    }
+
+    @Test fun `dos aciertos en un cuadro dan cada uno su bono en su carril`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        val ahora = b.partida.tiempoMs
+        assertTrue(b.partida.notas.agregar(0, ahora + 100.0, 100.0, ahora - 100.0))
+        assertTrue(b.partida.notas.agregar(2, ahora + 100.0, 100.0, ahora - 200.0))
+        assertNotEquals(Acierto.NADA, b.partida.tocarNota(0))
+        assertNotEquals(Acierto.NADA, b.partida.tocarNota(2))
+        b.cuadro()
+        val a = b.partida.bonoDeReflejoAhora
+        assertEquals(ReflejoDelPiano.BONO_RAPIDO, a[0])
+        assertEquals(ReflejoDelPiano.BONO_BUENO, a[2])
+        assertEquals(0, a[1])
+        b.cuadro()
+        assertEquals(0, a[0])
+        assertEquals(0, a[2])
     }
 
     @Test fun `reiniciar borra el reflejo`() {

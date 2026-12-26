@@ -3,10 +3,12 @@ package com.dremarc.juegoderitmo
 import kotlin.math.max
 
 object Disposicion {
-    const val Y_BOTON_PRINCIPAL = 0.59f
-    const val Y_BOTON_BUSCAR = 0.375f
-    const val HUECO_VERTICAL_DP = 6f
-    const val SEPARACION_DE_LA_FILA_DP = 12f
+    const val Y_TITULO = 0.93f
+    const val Y_VERSION = 0.814f
+    const val Y_BOTON_PRINCIPAL = 0.634f
+    const val Y_BOTON_BUSCAR = 0.40f
+    const val HUECO_VERTICAL_DP = 5f
+    const val SEPARACION_DE_LA_FILA_DP = 8f
     const val MARGEN_DE_TECLA_DP = 6f
 
     fun bordeSuperiorDeLaFilaInferior(d: Float, capHeight: Float): Float = 14f * d + capHeight / 2f

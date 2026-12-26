@@ -58,9 +58,8 @@ class Partida(
     var carrilDelFalloAhora = -1
         private set
     val reflejo = ReflejoDelPiano()
-    var bonoDeReflejoAhora = 0
-        private set
-    private var bonoDeReflejoPendiente = 0
+    val bonoDeReflejoAhora = IntArray(3)
+    private val bonoDeReflejoPendiente = IntArray(3)
     var nivelGraves = 0f
         private set
     var nivelAgudos = 0f
@@ -340,7 +339,7 @@ class Partida(
             carrilPendiente = carril
             val bono = reflejo.registrar(tiempoMs - notas.aparicionDelAcierto)
             puntos += bono
-            if (bono > 0) bonoDeReflejoPendiente = bono
+            if (bono > 0) bonoDeReflejoPendiente[carril] = bono
         } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
             tapHuerfano[carril] = tiempoMs
         } else {
@@ -391,8 +390,10 @@ class Partida(
         aciertoDeNotaAhora = acierroPendiente
         carrilDelAciertoAhora = if (acierroPendiente != Acierto.NADA) carrilPendiente else -1
         acierroPendiente = Acierto.NADA
-        bonoDeReflejoAhora = bonoDeReflejoPendiente
-        bonoDeReflejoPendiente = 0
+        for (c in 0 until 3) {
+            bonoDeReflejoAhora[c] = bonoDeReflejoPendiente[c]
+            bonoDeReflejoPendiente[c] = 0
+        }
         if (fase == FaseDePartida.TERMINADA) {
             segundosDesdeElFinal += segundos
             return
@@ -875,7 +876,8 @@ class Partida(
         segundosDeLaPista = 0f
         trazo.reiniciar()
         reflejo.reiniciar()
-        bonoDeReflejoPendiente = 0
+        bonoDeReflejoPendiente.fill(0)
+        bonoDeReflejoAhora.fill(0)
         lider.reiniciar()
         ultimoGolpeDelLiderMs = Double.NEGATIVE_INFINITY
         falloDeTocarPendiente = false
@@ -1342,7 +1344,7 @@ class Partida(
         private const val MS_ENTRE_CURACIONES = 8000.0
         private const val SEPARACION_DE_NOTAS_MS = 120.0
         private const val MS_DE_REACCION = 110.0
-        private const val MAXIMO_RETRASO_DE_REFLEJO_MS = 400.0
+        private const val MAXIMO_RETRASO_DE_REFLEJO_MS = 600.0
         private const val MS_DE_TOQUE_ADELANTADO = 160.0
         private const val MS_SIN_OTROS_TRAS_UN_BOMBO = 80.0
         private const val MS_DE_GRACIA_DEL_PIANO = 7000.0

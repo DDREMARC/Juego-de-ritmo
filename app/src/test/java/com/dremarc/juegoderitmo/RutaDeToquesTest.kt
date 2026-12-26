@@ -78,9 +78,11 @@ class RutaDeToquesTest {
             assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx, cy, ANCHO, ALTO, false, 3))
             assertEquals(carril, RutaDeToques.carrilDeNota(cx, cy - ry, ANCHO, ALTO, false, 3))
             assertEquals(carril, RutaDeToques.carrilDeNota(cx - rx * 0.49f, cy + ry * 0.49f, ANCHO, ALTO, false, 3))
-            assertEquals(-1, RutaDeToques.carrilDeNota(cx + rx * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, false, 3))
-            assertEquals(-1, RutaDeToques.carrilDeNota(cx, cy + ry * RutaDeToques.MARGEN_DE_TECLA * 1.05f, ANCHO, ALTO, false, 3))
-            assertEquals(-1, RutaDeToques.carrilDeNota(cx + rx * RutaDeToques.MARGEN_DE_TECLA * 1.05f, cy, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx, 1f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 1.2f, ALTO * RutaDeToques.BANDA_DE_NOTAS, ANCHO, ALTO, false, 3))
+            assertEquals(-1, RutaDeToques.carrilDeNota(cx, ALTO * RutaDeToques.BANDA_DE_NOTAS + 2f, ANCHO, ALTO, false, 3))
+            assertEquals(-1, RutaDeToques.carrilDeNota(cx + rx * 3f, ALTO * 0.6f, ANCHO, ALTO, false, 3))
             assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, true, 3))
         }
     }
