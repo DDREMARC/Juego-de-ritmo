@@ -68,6 +68,8 @@ class JuegoGdx(
     private var dedoDeArrastre = -1
     private val centroAux = FloatArray(2)
     private val destelloDelCarril = FloatArray(RutaDeToques.CARRILES)
+    private val gestoInicioY = FloatArray(MAXIMO_DE_DEDOS)
+    private val gestoHecho = BooleanArray(MAXIMO_DE_DEDOS)
     private val tinteDeCarril = arrayOf(
         floatArrayOf(VERDE_R, VERDE_G, VERDE_B),
         floatArrayOf(CIAN_R, CIAN_G, CIAN_B),
@@ -331,6 +333,8 @@ class JuegoGdx(
                             tocarBoton(xPantalla, y)
                         } else if (enJuego && modo.enMonigote) {
                             partida.saltar()
+                            gestoInicioY[dedo] = yPantalla
+                            gestoHecho[dedo] = false
                         } else if (enJuego && dedoDeArrastre < 0) {
                             dedoDeArrastre = dedo
                             xPrevio = xPantalla
@@ -339,6 +343,13 @@ class JuegoGdx(
                         }
                     }
                     Zona.PANEL, Zona.NINGUNA -> {}
+                }
+            }
+            if (tocado && enJuego && modo.enMonigote && ruta.zonaDe(dedo) == Zona.ARRASTRE && !gestoHecho[dedo]) {
+                val arriba = gestoInicioY[dedo] - yPantalla
+                if (abs(arriba) >= UMBRAL_DEL_GESTO * alto) {
+                    gestoHecho[dedo] = true
+                    partida.fijarGravedad(arriba > 0f)
                 }
             }
             if (tocado && dedo == dedoDeArrastre && enJuego) {
@@ -1327,7 +1338,6 @@ class JuegoGdx(
             val aviso = when {
                 ciclo.estado != Estado.OYENDO -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
-                partida.avisoDeVuelco -> TEXTO_VUELCO
                 partida.fase == FaseDePartida.CALMA -> TEXTO_BUSCANDO
                 modo.enOla && !modo.transitando && modo.segundosEnElModo < 6f -> if (partida.nave) TEXTO_NAVE else TEXTO_OLA
                 modo.enMonigote && !modo.transitando && modo.segundosEnElModo < 6f -> TEXTO_MONIGOTE
@@ -1450,8 +1460,7 @@ class JuegoGdx(
         const val TINTA_B = 0.89f
         const val TEXTO_BUSCANDO = "Buscando el ritmo…\nArrastra el dedo para moverte"
         const val TEXTO_NIVEL = "¡Subiendo de nivel!"
-        const val TEXTO_VUELCO = "¡Boca abajo!"
-        const val TEXTO_MONIGOTE = "Monigote: toca para saltar y toca otra vez en el aire para el doble salto"
+        const val TEXTO_MONIGOTE = "Monigote: toca para saltar y otra vez para el doble salto, mantén para planear y arrastra arriba o abajo para cambiar la gravedad"
         const val TEXTO_GIRO = "¡La gravedad se invierte!"
         const val TEXTO_NAVE = "Nave: mantén el dedo para subir y suéltalo para caer"
         const val TEXTO_OLA = "Ola: mantén el dedo para subir y suéltalo para bajar"
@@ -1469,6 +1478,7 @@ class JuegoGdx(
         const val PISO = 0.14f
         const val NITIDEZ_DEL_BRILLO = 0.45f
         const val NITIDEZ_DEL_DESTELLO = 0.6f
+        const val UMBRAL_DEL_GESTO = 0.1f
         const val RADIO_DE_NOTA = 0.085f
         const val DESTELLO_SEGUNDOS = 0.18f
         const val CURVA = 0.22f

@@ -67,8 +67,6 @@ class Partida(
     var nave = false
         private set
     private var segundosParaElGiro = 0f
-    var avisoDeVuelco = false
-        private set
     var saltoAhora = false
         private set
     private var saltoPendiente = false
@@ -88,8 +86,6 @@ class Partida(
         private set
     var seguidoresLlamados = 0
         private set
-    private var segundosDeAgudosFuertes = 0f
-    private var segundosDeAvisoDeVuelco = 0f
     private var ultimoVuelcoMs = 0.0
     private var ultimaCuracionMs = Double.NEGATIVE_INFINITY
 
@@ -226,9 +222,8 @@ class Partida(
         nivelAgudos = 0f
         monigote.reiniciar()
         pinchos.reiniciar()
-        avisoDeVuelco = false
         saltoPendiente = false
-        segundosDeAgudosFuertes = 0f
+        ultimoVuelcoMs = Double.NEGATIVE_INFINITY
         puntos = 0
         puntosPendientes = 0f
         golpesDeMuro = 0
@@ -332,7 +327,7 @@ class Partida(
         avanzarElPortal(segundos)
         puntuarElRastro(segundos)
         if (modo.enMonigote && !modo.transitando) {
-            avanzarElMonigote(segundos, golpe)
+            avanzarElMonigote(segundos, golpe, golpeDeGraves)
             return
         }
         if (modo.enOla && !modo.transitando) {
@@ -415,7 +410,7 @@ class Partida(
             }
             return
         }
-        if (modo.enMonigote && (avisoDeVuelco || monigote.cayendoAlOtroLado)) return
+        if (modo.enMonigote && monigote.cayendoAlOtroLado) return
         segundosParaElPortal -= segundos
         if (segundosParaElPortal > 0f || modo.segundosEnElModo < PORTAL_MINIMO_EN_EL_MODO) return
         val llegada = tiempoMs + PORTAL_ANTICIPO_MS
@@ -425,7 +420,7 @@ class Partida(
         }
         val x = MundoLateral.X_JUGADOR + (PORTAL_ANTICIPO_MS / 1000.0).toFloat() * mundo.velocidad
         yDelPortal = if (modo.enMonigote) {
-            if (monigote.invertido) Monigote.TECHO_Y - ALTURA_DEL_PORTAL_EN_MONIGOTE else Monigote.SUELO_Y + ALTURA_DEL_PORTAL_EN_MONIGOTE
+            0.5f
         } else if (modo.enOla && mundo.perfil.cantidad > 1) {
             val suelo = mundo.perfil.sueloEn(x) + Ola.RADIO + MARGEN_DEL_PORTAL_EN_OLA
             val techo = mundo.perfil.techoEn(x) - Ola.RADIO - MARGEN_DEL_PORTAL_EN_OLA
@@ -483,14 +478,11 @@ class Partida(
         if (escena == Escena.MONIGOTE) {
             monigote.reiniciar()
             pinchos.reiniciar()
-            avisoDeVuelco = false
-            segundosDeAgudosFuertes = 0f
-            ultimoVuelcoMs = tiempoMs
+            ultimoVuelcoMs = Double.NEGATIVE_INFINITY
         } else if (escenaAnterior == Escena.MONIGOTE) {
             jugadorY = monigote.y.coerceIn(MARGEN_Y, 1f - MARGEN_Y)
             objetivoY = jugadorY
             pinchos.reiniciar()
-            avisoDeVuelco = false
         }
         if (escena != Escena.PRIMERA_PERSONA) notas.limpiar()
         carrilesActivos = CARRILES_AL_EMPEZAR
@@ -547,12 +539,14 @@ class Partida(
         notas.limpiar()
     }
 
-    private fun avanzarElMonigote(segundos: Float, golpe: Boolean) {
+    private fun avanzarElMonigote(segundos: Float, golpe: Boolean, golpeDeGraves: Boolean) {
+        monigote.planeando = sostenido
         monigote.avanzar(segundos)
         val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
-        decidirElVuelco(segundos)
-        if (!avisoDeVuelco && !monigote.cayendoAlOtroLado && !modo.pendiente) crearPinchos(confiable, golpe)
+        if (!monigote.cayendoAlOtroLado && !modo.pendiente) crearPinchos(confiable, golpe)
         resolverPinchos()
+        if (fase == FaseDePartida.TERMINADA) return
+        avanzarElSeguidor(segundos, golpeDeGraves)
         if (fase == FaseDePartida.TERMINADA) return
         if (modo.pendiente) modo.comenzarCambio()
         cantidadDeObstaculos = 0
@@ -560,23 +554,17 @@ class Partida(
         pinchos.limpiar(tiempoMs)
     }
 
-    private fun decidirElVuelco(segundos: Float) {
-        if (!avisoDeVuelco) {
-            segundosDeAgudosFuertes = if (nivelAgudos >= UMBRAL_DE_AGUDOS_PARA_VOLTEAR) segundosDeAgudosFuertes + segundos else 0f
-            if (segundosDeAgudosFuertes >= SEGUNDOS_DE_AGUDOS_PARA_VOLTEAR && tiempoMs - ultimoVuelcoMs >= MS_ENTRE_VUELCOS && monigote.enSuelo && !modo.pendiente && !hayPortal) {
-                avisoDeVuelco = true
-                segundosDeAvisoDeVuelco = 0f
-            }
-            return
-        }
-        segundosDeAvisoDeVuelco += segundos
-        if (segundosDeAvisoDeVuelco >= SEGUNDOS_DE_AVISO_DEL_VUELCO && pinchos.sinPendientes() && monigote.enSuelo) {
-            monigote.invertir()
-            avisoDeVuelco = false
-            ultimoVuelcoMs = tiempoMs
-            segundosDeAgudosFuertes = 0f
-            invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_VOLTEAR)
-        }
+    val puedeVoltear: Boolean
+        get() = juegoActivo && modo.enMonigote && !modo.transitando && fase == FaseDePartida.JUGANDO &&
+            !monigote.cayendoAlOtroLado && tiempoMs - ultimoVuelcoMs >= MS_ENTRE_VUELCOS
+
+    fun fijarGravedad(arriba: Boolean): Boolean {
+        if (!juegoActivo || !modo.enMonigote || modo.transitando || fase != FaseDePartida.JUGANDO) return false
+        if (monigote.invertido == arriba || monigote.cayendoAlOtroLado) return false
+        if (tiempoMs - ultimoVuelcoMs < MS_ENTRE_VUELCOS) return false
+        monigote.invertir()
+        ultimoVuelcoMs = tiempoMs
+        return true
     }
 
     private fun crearPinchos(confiable: Boolean, golpe: Boolean) {
@@ -588,7 +576,7 @@ class Partida(
             if (ultima.isNaN()) {
                 llegada = predictor.proximoGolpe(tiempoMs + LEAD_DE_PINCHOS_MS - retrasoMs) + retrasoMs
             } else {
-                val golpes = max(2, Math.ceil(MS_MINIMOS_ENTRE_GRUPOS / periodo).toInt())
+                val golpes = max(1, Math.ceil(MS_MINIMOS_ENTRE_GRUPOS / periodo).toInt())
                 var candidata = predictor.golpeMasCercano(ultima + golpes * periodo - retrasoMs) + retrasoMs
                 if (candidata - tiempoMs > LEAD_DE_PINCHOS_MS) return
                 if (candidata < tiempoMs + LEAD_DE_PINCHOS_MS * 0.7) candidata = predictor.proximoGolpe(tiempoMs + LEAD_DE_PINCHOS_MS - retrasoMs) + retrasoMs
@@ -597,12 +585,14 @@ class Partida(
             if (llegada.isNaN()) return
         } else {
             if (!golpe) return
-            if (!ultima.isNaN() && tiempoMs + LEAD_DE_PINCHOS_MS - ultima < MS_SIN_RITMO) return
+            if (!ultima.isNaN() && tiempoMs + LEAD_DE_PINCHOS_MS - ultima < MS_MINIMOS_ENTRE_GRUPOS) return
             llegada = tiempoMs + LEAD_DE_PINCHOS_MS
         }
         if (!ultima.isNaN() && llegada - ultima < MS_MINIMOS_ENTRE_GRUPOS) return
         if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
-        val enElTecho = monigote.invertido
+        val cruceDelOrbe = cruceDelSeguidorMs()
+        if (!cruceDelOrbe.isNaN() && abs(llegada - cruceDelOrbe) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return
+        val enElTecho = azar() < 0.5f
         pinchos.agregar(llegada, enElTecho)
         if (azar() < nivelAgudos * PROBABILIDAD_DE_PAR_MAXIMA) {
             val periodo = predictor.periodoMs
@@ -640,15 +630,15 @@ class Partida(
     fun xDelPincho(i: Int): Float = MundoLateral.X_JUGADOR + ((pinchos.llegada(i) - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
 
     private fun avanzarElSeguidor(segundos: Float, golpeDeGraves: Boolean) {
-        val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla && !modo.enMonigote
+        val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla
         if (puede) atenderUnGolpeDeGraves(segundos, golpeDeGraves)
         seguidor.avanzar(
-            segundos, aspecto, MundoLateral.X_JUGADOR, jugadorY, nivelGraves, nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS, puede,
+            segundos, aspecto, MundoLateral.X_JUGADOR, yDelJugador, nivelGraves, nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS, puede,
             puedeFijar = elCruceEstaLibre(),
             factorDeVelocidad = velocidadCancion.factor,
         )
         if (modo.transitando && seguidor.fase != FaseDelSeguidor.AUSENTE) seguidor.deshacerse(nivelGraves)
-        if (seguidor.golpeo(MundoLateral.X_JUGADOR, jugadorY, aspecto, R_JUGADOR)) {
+        if (seguidor.golpeo(MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)) {
             seguidor.deshacerse(nivelGraves)
             if (!invulnerable && !modo.transitando) recibirDano()
         }
@@ -662,7 +652,7 @@ class Partida(
     private fun elCruceEstaLibre(): Boolean {
         val cruce = cruceDelSeguidorMs()
         if (cruce.isNaN()) return true
-        return !hayObstaculoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) && cruce - ultimaResolucionMs >= MS_LIBRES_ALREDEDOR_DEL_CRUCE
+        return !hayObstaculoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) && !hayPinchoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) && cruce - ultimaResolucionMs >= MS_LIBRES_ALREDEDOR_DEL_CRUCE
     }
 
     private fun atenderUnGolpeDeGraves(segundos: Float, golpeDeGraves: Boolean) {
@@ -962,17 +952,12 @@ class Partida(
         private const val MAXIMO_DE_OBSTACULOS_EXTRA = 4
         private const val MAXIMO_EXTRA_POR_ONDA = 2
         private const val SEGUNDOS_DE_VIDA_DE_UN_GOLPE = 1.6f
-        const val UMBRAL_DE_AGUDOS_PARA_VOLTEAR = 0.75f
-        const val SEGUNDOS_DE_AGUDOS_PARA_VOLTEAR = 1f
-        const val SEGUNDOS_DE_AVISO_DEL_VUELCO = 1.2f
-        private const val MS_ENTRE_VUELCOS = 10000.0
-        private const val MS_DE_GRACIA_AL_VOLTEAR = 700.0
+        private const val MS_ENTRE_VUELCOS = 700.0
         private const val LEAD_DE_PINCHOS_MS = 1600.0
-        private const val MS_MINIMOS_ENTRE_GRUPOS = 1100.0
+        private const val MS_MINIMOS_ENTRE_GRUPOS = 800.0
         private const val MS_ENTRE_PINCHOS_DEL_PAR = 650.0
-        private const val PROBABILIDAD_DE_PAR_MAXIMA = 0.6f
+        private const val PROBABILIDAD_DE_PAR_MAXIMA = 0.8f
         private const val ALTURA_UTIL_DEL_PINCHO = 0.85f
-        private const val ALTURA_DEL_PORTAL_EN_MONIGOTE = 0.28f
         const val PORTAL_ALCANCE_EN_OLA = 0.06f
         const val PORTAL_ALCANCE_EN_MONIGOTE = 0.15f
         private const val MARGEN_DEL_PORTAL_EN_OLA = 0.03f

@@ -1081,21 +1081,7 @@ class PartidaTest {
     }
 
     private fun saltador(b: Banco) {
-        val p = b.partida
-        val m = p.monigote
-        var proximo = -1
-        for (i in 0 until p.pinchos.cantidad) {
-            if (p.pinchos.resuelto(i)) continue
-            if (proximo < 0 || p.pinchos.llegada(i) < p.pinchos.llegada(proximo)) proximo = i
-        }
-        if (proximo < 0) return
-        val t = ((p.pinchos.llegada(proximo) - p.tiempoMs) / 1000.0).toFloat()
-        if (t <= 0f || t > 0.3f) return
-        if (m.enSuelo) {
-            p.saltar()
-        } else if (m.saltos == 1 && (if (m.invertido) m.vy > 0f else m.vy < 0f) && m.alturaSobreLaSuperficie < 0.2f) {
-            p.saltar()
-        }
+        botDelMonigote(b.partida)
     }
 
     @Test fun `el monigote se pasa saltando y doble saltando sin recibir dano a distintos ritmos`() {
@@ -1159,7 +1145,7 @@ class PartidaTest {
         assertEquals(Escena.ORBE, b.partida.modo.escena)
     }
 
-    @Test fun `en el monigote el portal se alcanza con un salto centrado y nunca queda del lado equivocado`() {
+    @Test fun `en el monigote el portal queda al centro y se alcanza con un salto desde cualquier lado`() {
         val b = Banco(bpm = 100, espectro = LLENO)
         jugarHastaEstarJugando(b)
         irAMonigote(b)
@@ -1183,14 +1169,12 @@ class PartidaTest {
                     if (restante < 0.40f && restante > 0.30f) p.saltar()
                 }
                 yAnterior = p.yDelPortal
-                if ((yAnterior > 0.5f) != p.monigote.invertido && restante < 0.2f) malLado++
             }
             if (habia && !p.hayPortal) llegadas++
             habia = p.hayPortal
             if (p.portalRecogidoAhora) recogidos++
             c++
         }
-        assertEquals(0, malLado)
         assertTrue("llegadas $llegadas recogidos $recogidos", recogidos >= 1)
     }
 
@@ -1321,5 +1305,54 @@ class PartidaTest {
             antes = p.seguidor.fase
         }
         assertTrue("fijados $revisados", revisados >= 3)
+    }
+
+    @Test fun `arrastrar cambia la gravedad con una pausa entre cambios y solo en el monigote`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        assertFalse("fuera del modo", b.partida.fijarGravedad(true))
+        irAMonigote(b)
+        assertTrue("primer cambio", b.partida.fijarGravedad(true))
+        assertTrue(b.partida.monigote.invertido)
+        assertFalse("mismo lado", b.partida.fijarGravedad(true))
+        assertFalse("en caida", b.partida.fijarGravedad(false))
+        var c = 0
+        while (b.partida.monigote.cayendoAlOtroLado && c < 60 * 3) {
+            b.cuadro()
+            botDelMonigote(b.partida)
+            c++
+        }
+        assertTrue("aterrizo c=$c", b.partida.monigote.enSuelo)
+        repeat(30) {
+            b.cuadro()
+            botDelMonigote(b.partida)
+        }
+        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+    }
+
+    @Test fun `en el monigote salen pinchos de los dos lados y orbes que persiguen sin dano para el bot`() {
+        val b = Banco(bpm = 140, espectro = LLENO, gravesCada = 2)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        val vidas = b.partida.vertices
+        var arriba = 0
+        var abajo = 0
+        val vistos = HashSet<Double>()
+        var orbes = 0
+        var antes = FaseDelSeguidor.AUSENTE
+        b.correr(120f) { banco ->
+            botDelMonigote(banco.partida)
+            val p = banco.partida
+            for (i in 0 until p.pinchos.cantidad) {
+                if (vistos.add(p.pinchos.llegada(i))) if (p.pinchos.enElTecho(i)) arriba++ else abajo++
+            }
+            if (antes == FaseDelSeguidor.AUSENTE && p.seguidor.fase != FaseDelSeguidor.AUSENTE) orbes++
+            antes = p.seguidor.fase
+        }
+        assertTrue("arriba $arriba abajo $abajo", arriba >= 10 && abajo >= 10)
+        assertTrue("orbes $orbes", orbes >= 8)
+        assertTrue("vidas ${b.partida.vertices} de $vidas", b.partida.vertices >= vidas - 1 && b.partida.fase == FaseDePartida.JUGANDO)
     }
 }
