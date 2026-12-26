@@ -69,6 +69,8 @@ class JuegoGdx(
     private val centroAux = FloatArray(2)
     private val destelloDelCarril = FloatArray(RutaDeToques.CARRILES)
     private val gestoInicioY = FloatArray(MAXIMO_DE_DEDOS)
+    private val dibujosDeObstaculos by lazy { Array(6) { Dibujos.de("obstacle_${it + 1}") } }
+    private val dibujosDeSeguidores by lazy { arrayOf(Dibujos.de("homing_fish"), Dibujos.de("homing_dart"), Dibujos.de("homing_triangle")) }
     private val gestoHecho = BooleanArray(MAXIMO_DE_DEDOS)
     private val tinteDeCarril = arrayOf(
         floatArrayOf(VERDE_R, VERDE_G, VERDE_B),
@@ -251,6 +253,34 @@ class JuegoGdx(
             formas.rectLine(ax, ay, px, py, grosor)
             ax = px
             ay = py
+        }
+    }
+
+    private fun dibujarDibujo(
+        dib: Dibujo, cx: Float, cy: Float, anchoDestino: Float, altoDestino: Float, angulo: Float, volteado: Boolean,
+        r: Float, g: Float, b: Float, a: Float, grosorPx: Float, semilla: Int,
+    ) {
+        val sx = anchoDestino / dib.ancho
+        val sy = altoDestino / dib.alto
+        val ca = cos(angulo)
+        val sa = sin(angulo)
+        val temblor = min(anchoDestino, altoDestino) * 0.012f * amplitud
+        val signo = if (volteado) -1f else 1f
+        formas.setColor(r, g, b, a)
+        for (k in dib.trazos.indices) {
+            val t = dib.trazos[k]
+            val grosor = max(1f, t.grosor * grosorPx)
+            var ax = 0f
+            var ay = 0f
+            for (i in t.xs.indices) {
+                val lx = (t.xs[i] - dib.ancho / 2f) * sx + TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, variante) * temblor
+                val ly = -(t.ys[i] - dib.alto / 2f) * sy * signo + TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, variante) * temblor
+                val x = cx + lx * ca - ly * sa
+                val y = cy + lx * sa + ly * ca
+                if (i > 0) formas.rectLine(ax, ay, x, y, grosor) else if (t.xs.size == 1) formas.circle(x, y, grosor / 2f, 5)
+                ax = x
+                ay = y
+            }
         }
     }
 
@@ -697,14 +727,9 @@ class JuegoGdx(
                 aro(cx, cy, rx * escala, ry * escala, NARANJA_R, NARANJA_G, NARANJA_B, (0.25f + 0.6f * p) * desvanecer, 2f * d * pesc, partida.idDelObstaculo(i))
                 aro(cx, cy, rx, ry, NARANJA_R, NARANJA_G, NARANJA_B, 0.18f * desvanecer, 1.2f * d * pesc, partida.idDelObstaculo(i) + 50)
             } else {
-                aro(cx, cy, rx * 1.25f, ry * 1.25f, NARANJA_R, NARANJA_G, NARANJA_B, 0.2f * desvanecer, 8f * d * pesc, partida.idDelObstaculo(i))
-                formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.9f * desvanecer)
-                formas.triangle(cx, cy + ry, cx - rx, cy, cx + rx, cy)
-                formas.triangle(cx, cy - ry, cx - rx, cy, cx + rx, cy)
-                formas.setColor(1f, 0.85f, 0.75f, 0.9f * desvanecer)
-                formas.triangle(cx, cy + ry * 0.45f, cx - rx * 0.45f, cy, cx + rx * 0.45f, cy)
-                formas.triangle(cx, cy - ry * 0.45f, cx - rx * 0.45f, cy, cx + rx * 0.45f, cy)
-                aro(cx, cy, rx, ry, 1f, 0.7f, 0.6f, 0.9f * desvanecer, 1.6f * d * pesc, partida.idDelObstaculo(i) + 90)
+                aro(cx, cy, rx * 1.2f, ry * 1.2f, NARANJA_R, NARANJA_G, NARANJA_B, 0.12f * desvanecer, 5f * d * pesc, partida.idDelObstaculo(i))
+                val dibObstaculo = dibujosDeObstaculos[partida.idDelObstaculo(i) % dibujosDeObstaculos.size]
+                dibujarDibujo(dibObstaculo, cx, cy, 2.3f * rx, 2.3f * ry, partida.idDelObstaculo(i) * 0.7f, false, NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * desvanecer, 0.45f * d * pesc, partida.idDelObstaculo(i))
             }
         }
         formas.end()
@@ -942,14 +967,11 @@ class JuegoGdx(
             val uy = sa * lado
             val vx = -sa * lado
             val vy = ca * lado
-            formas.setColor(1f, 1f, 1f, 0.9f * a)
-            formas.triangle(cx - ux - vx, cy - uy - vy, cx + ux - vx, cy + uy - vy, cx + ux + vx, cy + uy + vy)
-            formas.triangle(cx - ux - vx, cy - uy - vy, cx + ux + vx, cy + uy + vy, cx - ux + vx, cy - uy + vy)
-            formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.3f * a)
-            trazo(cx - ux - vx, cy - uy - vy, cx + ux - vx, cy + uy - vy, 6f * d)
-            trazo(cx + ux - vx, cy + uy - vy, cx + ux + vx, cy + uy + vy, 6f * d)
-            trazo(cx + ux + vx, cy + uy + vy, cx - ux + vx, cy - uy + vy, 6f * d)
-            trazo(cx - ux + vx, cy - uy + vy, cx - ux - vx, cy - uy - vy, 6f * d)
+            val dibNave = Dibujos.de("ship")
+            val anchoNave = tam * 3.4f
+            val altoNave = anchoNave * dibNave.alto / dibNave.ancho
+            dibujarDibujo(dibNave, cx, cy, anchoNave, altoNave, angulo, partida.ola.invertida, CIAN_R, CIAN_G, CIAN_B, 0.14f * a, 3.2f * d, 17)
+            dibujarDibujo(dibNave, cx, cy, anchoNave, altoNave, angulo, partida.ola.invertida, 1f, 1f, 1f, a, 1.0f * d, 17)
             if (subiendo) {
                 formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.8f * a)
                 formas.triangle(cx - ux - vx * 0.5f, cy - uy - vy * 0.5f, cx - ux + vx * 0.5f, cy - uy + vy * 0.5f, cx - ux * 2.2f, cy - uy * 2.2f)
@@ -963,18 +985,13 @@ class JuegoGdx(
             lote.end()
             return
         }
-        val puntaX = cx + ca * tam * 1.5f
-        val puntaY = cy + sa * tam * 1.5f
-        val atrasX = cx - ca * tam
-        val atrasY = cy - sa * tam
-        val ladoX = -sa * tam * 0.85f
-        val ladoY = ca * tam * 0.85f
-        formas.setColor(1f, 1f, 1f, a)
-        formas.triangle(puntaX, puntaY, atrasX + ladoX, atrasY + ladoY, atrasX - ladoX, atrasY - ladoY)
-        formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.35f * a)
-        formas.rectLine(puntaX, puntaY, atrasX + ladoX, atrasY + ladoY, 7f * d)
-        formas.rectLine(puntaX, puntaY, atrasX - ladoX, atrasY - ladoY, 7f * d)
-        formas.rectLine(atrasX + ladoX, atrasY + ladoY, atrasX - ladoX, atrasY - ladoY, 7f * d)
+        val dibOla = Dibujos.de("wave")
+        val anchoOla = tam * 2.6f
+        val altoOla = anchoOla * dibOla.alto / dibOla.ancho
+        val invertida = partida.ola.invertida
+        formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.1f * a)
+        dibujarDibujo(dibOla, cx, cy, anchoOla, altoOla, angulo, invertida, CIAN_R, CIAN_G, CIAN_B, 0.12f * a, 3.5f * d, 11)
+        dibujarDibujo(dibOla, cx, cy, anchoOla, altoOla, angulo, invertida, 1f, 1f, 1f, a, 1.0f * d, 11)
         formas.end()
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         lote.begin()
@@ -1010,20 +1027,12 @@ class JuegoGdx(
         }
         val pulso = if (s.fase == FaseDelSeguidor.AVISO) 1.4f + 0.4f * sin(reloj * 24f) else 1.2f
         val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO) 0.45f else 1f
-        aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.5f * fantasma, 2f * d * pesc)
-        val giro = reloj * 4f
-        for (k in 0 until 4) {
-            val ang = giro + k * (PI / 2).toFloat()
-            formas.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.9f * fantasma)
-            formas.triangle(
-                cx + cos(ang) * rx * 1.5f, cy + sin(ang) * ry * 1.5f,
-                cx + cos(ang + 0.5f) * rx * 0.6f, cy + sin(ang + 0.5f) * ry * 0.6f,
-                cx + cos(ang - 0.5f) * rx * 0.6f, cy + sin(ang - 0.5f) * ry * 0.6f,
-            )
-        }
-        formas.setColor(1f, 0.85f, 0.95f, 0.95f * fantasma)
-        formas.triangle(cx, cy + ry * 0.7f, cx - rx * 0.7f, cy, cx + rx * 0.7f, cy)
-        formas.triangle(cx, cy - ry * 0.7f, cx - rx * 0.7f, cy, cx + rx * 0.7f, cy)
+        aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.3f * fantasma, 2f * d * pesc)
+        val dibSeguidor = dibujosDeSeguidores[s.modelo]
+        val anchoSeguidor = 5.2f * rx
+        val altoSeguidor = anchoSeguidor * dibSeguidor.alto / dibSeguidor.ancho
+        dibujarDibujo(dibSeguidor, cx, cy, anchoSeguidor, altoSeguidor, s.angulo - PI.toFloat(), false, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.16f * fantasma, 3.4f * d * pesc, 23 + s.modelo)
+        dibujarDibujo(dibSeguidor, cx, cy, anchoSeguidor, altoSeguidor, s.angulo - PI.toFloat(), false, 1f, 0.85f, 0.95f, 0.95f * fantasma, 0.5f * d * pesc, 23 + s.modelo)
         formas.end()
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         lote.begin()
@@ -1131,27 +1140,30 @@ class JuegoGdx(
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         empezarFormas()
         val baseY = cy - signo * u * 0.55f
-        val caderaY = baseY + signo * u * 0.95f
-        val hombroY = baseY + signo * u * 1.55f
         val cabezaY = baseY + signo * u * 1.95f
         val rojo = 0.85f + 0.15f * aplastado
-        formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.12f * a)
-        formas.rectLine(cx, caderaY, cx, hombroY, 9f * d)
-        formas.setColor(1f, rojo, rojo, a)
-        trazo(cx, caderaY, cx, hombroY, 2.6f * d)
-        trazo(cx, caderaY, cx + paso * u * 0.5f, baseY, 2.6f * d)
-        trazo(cx, caderaY, cx + contrapaso * u * 0.5f, baseY + signo * u * 0.05f, 2.6f * d)
-        trazo(cx, hombroY - signo * u * 0.15f, cx + contrapaso * u * 0.55f, hombroY - signo * u * 0.6f, 2.6f * d)
-        trazo(cx, hombroY - signo * u * 0.15f, cx + paso * u * 0.55f, hombroY - signo * u * 0.6f, 2.6f * d)
-        aro(cx, cabezaY, u * 0.3f, u * 0.3f, 1f, rojo, rojo, a, 2.6f * d, 300)
+        val dibMonigote = Dibujos.de("stickman")
+        val altoMonigote = alto * 0.125f * (1f - 0.2f * aplastado)
+        val anchoMonigote = altoMonigote * dibMonigote.ancho / dibMonigote.alto * (1f + 0.3f * aplastado)
+        val rebote = if (m.enSuelo) sin(reloj * 11f) * u * 0.05f else 0f
+        val inclinacion = if (m.planeando && !m.enSuelo) 0.18f * signo else 0f
+        val centroY = baseY + signo * altoMonigote / 2f + rebote
+        dibujarDibujo(dibMonigote, cx, centroY, anchoMonigote, altoMonigote, inclinacion, m.invertido, VERDE_R, VERDE_G, VERDE_B, 0.14f * a, 3.4f * d, 31)
+        dibujarDibujo(dibMonigote, cx, centroY, anchoMonigote, altoMonigote, inclinacion, m.invertido, 1f, rojo, rojo, a, 1.0f * d, 31)
+        if (m.planeando && !m.enSuelo) {
+            formas.setColor(1f, 1f, 1f, 0.5f * a)
+            trazo(cx - anchoMonigote * 0.9f, centroY + signo * altoMonigote * 0.55f, cx + anchoMonigote * 0.9f, centroY + signo * altoMonigote * 0.55f, 1.8f * d)
+        }
         formas.end()
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         lote.begin()
         val aura = u * 3.2f
         lote.setColor(VERDE_R, VERDE_G, VERDE_B, 0.25f * a)
-        lote.draw(brillo, cx - aura / 2f, (baseY + cabezaY) / 2f - aura / 2f, aura, aura)
+        lote.draw(brillo, cx - aura / 2f, centroDelAura(baseY, cabezaY) - aura / 2f, aura, aura)
         lote.end()
     }
+
+    private fun centroDelAura(a: Float, b: Float): Float = (a + b) / 2f
 
     private fun dibujarPortal() {
         if (!partida.hayPortal) return
@@ -1173,13 +1185,10 @@ class JuegoGdx(
         empezarFormas()
         formas.setColor(r, g, b, 0.22f + 0.12f * latido)
         formas.ellipse(cx - rx, cy - ry, 2f * rx, 2f * ry)
-        aro(cx, cy, rx * (1.2f + 0.25f * latido), ry * (1.2f + 0.25f * latido), r, g, b, 0.4f, 6f * d * pesc, 200)
-        aro(cx, cy, rx, ry, r, g, b, 0.95f, 2.4f * d * pesc, 201)
-        formas.setColor(1f, 1f, 1f, 0.9f)
-        for (k in 0 until 3) {
-            val ang = reloj * 3f + k * 2.094f
-            formas.ellipse(cx + cos(ang) * rx * 0.5f - rx * 0.08f, cy + sin(ang) * ry * 0.5f - ry * 0.08f, rx * 0.16f, ry * 0.16f)
-        }
+        val dibOrbe = Dibujos.de("orb_spiral")
+        val lado = 2.5f * rx
+        dibujarDibujo(dibOrbe, cx, cy, lado, lado * (ry / rx) * dibOrbe.alto / dibOrbe.ancho, reloj * 1.3f, false, r, g, b, 0.18f + 0.1f * latido, 3.2f * d * pesc, 200)
+        dibujarDibujo(dibOrbe, cx, cy, lado, lado * (ry / rx) * dibOrbe.alto / dibOrbe.ancho, reloj * 1.3f, false, 1f, 1f, 1f, 0.92f, 0.5f * d * pesc, 200)
         formas.end()
     }
 

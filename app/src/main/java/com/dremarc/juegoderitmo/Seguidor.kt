@@ -19,6 +19,8 @@ class Seguidor {
         private set
     var angulo = 0f
         private set
+    var modelo = 0
+        private set
     var segundosEnLaFase = 0f
         private set
     var fueraDePantalla = true
@@ -168,6 +170,7 @@ class Seguidor {
             intentos++
         }
         angulo = (-PI / 2).toFloat()
+        modelo = (azar() * MODELOS).toInt().coerceAtMost(MODELOS - 1)
         travieso = azar() < PROBABILIDAD_DE_TRAVESURA
         segundosParaParar = 0.5f + 0.7f * azar()
         segundosQuieto = 0f
@@ -188,6 +191,7 @@ class Seguidor {
     fun debeVerseDeLejos() = abs(x - 0.5f) > 0.3f
 
     companion object {
+        const val MODELOS = 3
         const val RADIO = 0.035f
         const val PROBABILIDAD_DE_TRAVESURA = 0.3f
         const val SEGUNDOS_QUIETO = 0.7f
