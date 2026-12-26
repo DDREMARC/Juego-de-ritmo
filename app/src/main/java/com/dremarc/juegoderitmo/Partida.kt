@@ -150,6 +150,9 @@ class Partida(
     private var graciaHastaMs = 0.0
     private var ultimoCastigoPorTocarMs = Double.NEGATIVE_INFINITY
     private val teclasAbajo = BooleanArray(3)
+    private val tapHuerfano = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private var edadActual = 0f
+    private var ultimoGolpeGraveMs = Double.NEGATIVE_INFINITY
     private val segundosSinGolpe = FloatArray(3)
     private val segundosSostenida = FloatArray(3)
     private val retencionConfirmada = BooleanArray(3)
@@ -252,19 +255,15 @@ class Partida(
     }
 
     fun tocarNota(carril: Int): Acierto {
-        if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO || carril !in 0 until carrilesActivos) return Acierto.NADA
+        if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
+        if (carril !in 0 until 3 || (carril == 1 && carrilesActivos < 3)) return Acierto.NADA
         val resultado = notas.tocar(carril, tiempoMs)
         if (resultado != Acierto.NADA) {
             puntos += if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN
             acierroPendiente = resultado
             carrilPendiente = carril
-        } else {
-            falloDeTocarPendiente = true
-            carrilPendiente = carril
-            if (tiempoMs >= graciaHastaMs && tiempoMs - ultimoCastigoPorTocarMs >= MS_ENTRE_CASTIGOS_POR_TOCAR) {
-                ultimoCastigoPorTocarMs = tiempoMs
-                agrietar()
-            }
+        } else if (segundosSostenida[carril] <= 0f) {
+            tapHuerfano[carril] = tiempoMs
         }
         return resultado
     }
@@ -295,6 +294,7 @@ class Partida(
         golpesDeBanda: BooleanArray = SIN_GOLPES,
     ) {
         juegoActivo = activo
+        edadActual = edadDelAudioMs.coerceIn(0f, 80f)
         choqueAhora = false
         esquivaAhora = false
         falloDeNotaAhora = falloDeTocarPendiente
@@ -347,7 +347,7 @@ class Partida(
             return
         }
         if (modo.enPrimeraPersona && !modo.transitando) {
-            avanzarElPiano(segundos, golpesDeBanda)
+            avanzarElPiano(segundos, golpesDeBanda, espectro)
             return
         }
         if (modo.enOla && !modo.transitando) {
@@ -391,6 +391,7 @@ class Partida(
 
     private fun puntuarElRastro(segundos: Float) {
         sobreElRastro = false
+        if (modo.enPrimeraPersona) return
         if (modo.transitando) return
         val y = rastro.yEn(MundoLateral.X_JUGADOR)
         if (y.isNaN() || abs(y - yDelJugador) >= RADIO_DEL_RASTRO) return
@@ -713,6 +714,7 @@ class Partida(
         falloDeTocarPendiente = false
         for (k in 0 until 3) {
             teclasAbajo[k] = false
+            tapHuerfano[k] = Double.NEGATIVE_INFINITY
             segundosSinGolpe[k] = 0f
             segundosSostenida[k] = 0f
             retencionConfirmada[k] = false
@@ -720,11 +722,17 @@ class Partida(
         }
     }
 
-    private fun carrilDeBanda(banda: Int): Int = when {
-        carrilesActivos >= 3 -> banda
-        banda == 0 -> 0
-        banda == 2 -> 1
-        else -> -1
+    private fun carrilDeBanda(banda: Int): Int = if (banda == 1 && carrilesActivos < 3) -1 else banda
+
+    private fun elegirBanda(golpesDeBanda: BooleanArray): Int {
+        if (golpesDeBanda[0]) {
+            ultimoGolpeGraveMs = tiempoMs
+            return 0
+        }
+        if (tiempoMs - ultimoGolpeGraveMs < MS_SIN_OTROS_TRAS_UN_BOMBO) return -1
+        if (golpesDeBanda[1] && carrilesActivos >= 3) return 1
+        if (golpesDeBanda[2]) return 2
+        return -1
     }
 
     private fun alturaDeBanda(banda: Int): Float = when (banda) {
@@ -733,7 +741,16 @@ class Partida(
         else -> mundo.alturaAgudos
     }
 
-    private fun avanzarElPiano(segundos: Float, golpesDeBanda: BooleanArray) {
+    private fun nivelAbsolutoDeBanda(banda: Int, espectro: FloatArray): Float {
+        if (espectro.size < 8) return 0f
+        val desde = if (banda == 0) 0 else if (banda == 1) 2 else 6
+        val hasta = if (banda == 0) 1 else if (banda == 1) 5 else 7
+        var suma = 0f
+        for (i in desde..hasta) suma += espectro[i]
+        return suma / (hasta - desde + 1)
+    }
+
+    private fun avanzarElPiano(segundos: Float, golpesDeBanda: BooleanArray, espectro: FloatArray) {
         cantidadDeObstaculos = 0
         hayPortal = false
         if (seguidor.fase != FaseDelSeguidor.AUSENTE) seguidor.deshacerse(nivelGraves)
@@ -754,13 +771,31 @@ class Partida(
             segundosDeLaPista = 0f
             notas.limpiar()
         }
-        for (banda in 0 until 3) {
-            if (!golpesDeBanda[banda]) continue
-            val carril = carrilDeBanda(banda)
-            if (carril >= 0) notas.agregar(carril, tiempoMs + retrasoMs + MS_DE_REACCION, SEPARACION_DE_NOTAS_MS)
+        val bandaOida = elegirBanda(golpesDeBanda)
+        val carrilOido = if (bandaOida >= 0) carrilDeBanda(bandaOida) else -1
+        if (carrilOido >= 0) {
+            if (tiempoMs - tapHuerfano[carrilOido] <= MS_DE_TOQUE_ADELANTADO) {
+                tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
+                notas.acertarSinNota()
+                puntos += PUNTOS_BIEN
+                acierroPendiente = Acierto.BIEN
+                carrilPendiente = carrilOido
+            } else {
+                notas.agregar(carrilOido, tiempoMs + retrasoMs + MS_DE_REACCION - edadActual, SEPARACION_DE_NOTAS_MS)
+            }
         }
         notas.avanzar(tiempoMs)
         val enGracia = tiempoMs < graciaHastaMs
+        for (k in 0 until 3) {
+            if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < MS_DE_TOQUE_ADELANTADO) continue
+            tapHuerfano[k] = Double.NEGATIVE_INFINITY
+            falloDeNotaAhora = true
+            carrilPendiente = k
+            if (!enGracia && tiempoMs - ultimoCastigoPorTocarMs >= MS_ENTRE_CASTIGOS_POR_TOCAR) {
+                ultimoCastigoPorTocarMs = tiempoMs
+                agrietar()
+            }
+        }
         if (notas.falloAhora) {
             falloDeNotaAhora = true
             if (!enGracia) agrietar()
@@ -769,7 +804,7 @@ class Partida(
             val carril = carrilDeBanda(banda)
             if (carril < 0) continue
             if (golpesDeBanda[banda]) segundosSinGolpe[banda] = 0f else segundosSinGolpe[banda] += segundos
-            val sostenida = alturaDeBanda(banda) >= UMBRAL_DE_SOSTENIDO && segundosSinGolpe[banda] >= SEGUNDOS_SIN_GOLPE_PARA_SOSTENER
+            val sostenida = alturaDeBanda(banda) >= UMBRAL_DE_SOSTENIDO && nivelAbsolutoDeBanda(banda, espectro) >= NIVEL_ABSOLUTO_PARA_SOSTENER && segundosSinGolpe[banda] >= SEGUNDOS_SIN_GOLPE_PARA_SOSTENER
             if (!sostenida) {
                 segundosSostenida[banda] = 0f
                 retencionConfirmada[banda] = false
@@ -1057,6 +1092,8 @@ class Partida(
         private const val MS_ENTRE_CURACIONES = 8000.0
         private const val SEPARACION_DE_NOTAS_MS = 120.0
         private const val MS_DE_REACCION = 110.0
+        private const val MS_DE_TOQUE_ADELANTADO = 160.0
+        private const val MS_SIN_OTROS_TRAS_UN_BOMBO = 80.0
         private const val MS_DE_GRACIA_DEL_PIANO = 7000.0
         private const val MS_ENTRE_CASTIGOS_POR_TOCAR = 600.0
         private const val SEGUNDOS_DEL_PIANO = 50f
@@ -1064,6 +1101,7 @@ class Partida(
         private const val RACHA_PARA_TECLA_NUEVA = 8
         private const val SEGUNDOS_DE_LA_PISTA = 7f
         private const val UMBRAL_DE_SOSTENIDO = 0.5f
+        private const val NIVEL_ABSOLUTO_PARA_SOSTENER = 0.25f
         private const val SEGUNDOS_SIN_GOLPE_PARA_SOSTENER = 0.35f
         private const val SEGUNDOS_PARA_RETENER = 0.7f
         private const val SEGUNDOS_DE_PRUEBA_DE_RETENCION = 0.5f

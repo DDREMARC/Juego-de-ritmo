@@ -15,7 +15,7 @@ class EscuchaDeNotificaciones : NotificationListenerService()
 
 class MusicaSonando(private val contexto: Context) {
     private var cache: FichaDeMusica? = null
-    private var leidoEn = 0L
+    @Volatile private var leidoEn = 0L
     private var yaLeyo = false
 
     fun hayAcceso(): Boolean {
@@ -41,6 +41,8 @@ class MusicaSonando(private val contexto: Context) {
         }
         return cache
     }
+
+    fun milisDesdeLaLectura(): Long = SystemClock.elapsedRealtime() - leidoEn
 
     @Synchronized
     fun posicionAhora(): Long {

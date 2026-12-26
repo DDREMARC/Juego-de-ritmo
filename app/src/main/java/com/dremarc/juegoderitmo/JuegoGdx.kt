@@ -364,7 +364,7 @@ class JuegoGdx(
             val yPantalla = Gdx.input.getY(dedo).toFloat()
             if (tocado && !dedoAntes[dedo]) {
                 val y = GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto)
-                when (ruta.alTocar(dedo, xPantalla, y, ancho, alto, conNotas, partida.carrilesActivos)) {
+                when (ruta.alTocar(dedo, xPantalla, y, ancho, alto, conNotas, CARRILES_DEL_PIANO_FIJOS, !modo.enPrimeraPersona)) {
                     Zona.MUSICA -> puente.controlDeMusica(ruta.botonDe(dedo))
                     Zona.NOTA -> tocarUnaNota(ruta.carrilDe(dedo))
                     Zona.ARRASTRE -> {
@@ -436,7 +436,7 @@ class JuegoGdx(
         val resultado = partida.tocarNota(carril)
         if (resultado != Acierto.NADA) {
             val d = Gdx.graphics.density
-            particulas.emitir(if (resultado == Acierto.PERFECTO) 10 else 5, RutaDeToques.centroDeCarril(carril, ancho, partida.carrilesActivos), alto * 0.18f, 170f * d)
+            particulas.emitir(if (resultado == Acierto.PERFECTO) 10 else 5, RutaDeToques.centroDeCarril(carril, ancho, CARRILES_DEL_PIANO_FIJOS), alto * 0.18f, 170f * d)
         }
     }
 
@@ -573,7 +573,7 @@ class JuegoGdx(
         if (partida.aciertoDeNotaAhora != Acierto.NADA) {
             gradoTexto = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) TEXTO_PERFECTO else TEXTO_BIEN
             gradoColor = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) 0 else 1
-            gradoX = RutaDeToques.centroDeCarril(partida.carrilDelAciertoAhora.coerceAtLeast(0), ancho, partida.carrilesActivos)
+            gradoX = RutaDeToques.centroDeCarril(partida.carrilDelAciertoAhora.coerceAtLeast(0), ancho, CARRILES_DEL_PIANO_FIJOS)
             gradoTiempo = GRADO_SEGUNDOS
         } else if (partida.subioDeNivelAhora) {
             gradoTexto = TEXTO_NIVEL
@@ -1070,10 +1070,9 @@ class JuegoGdx(
         lote.end()
     }
 
-    private fun tinteDeTecla(k: Int): FloatArray = tintesDelPiano[if (partida.carrilesActivos >= 3) k else if (k == 0) 0 else 2]
+    private fun tinteDeTecla(k: Int): FloatArray = tintesDelPiano[k]
 
-    private fun etiquetaDeTecla(k: Int): String =
-        if (partida.carrilesActivos >= 3) ETIQUETAS_DEL_PIANO[k] else if (k == 0) ETIQUETAS_DEL_PIANO[0] else ETIQUETAS_DEL_PIANO[2]
+    private fun etiquetaDeTecla(k: Int): String = ETIQUETAS_DEL_PIANO[k]
 
     private fun rectanguloAMano(x: Float, y: Float, w: Float, h: Float, semilla: Int, a: Float, grosor: Float) {
         val pasos = 8
@@ -1102,7 +1101,7 @@ class JuegoGdx(
         val a = if (modo.enPrimeraPersona) modo.mezcla else 0f
         if (a <= 0.02f) return
         val d = Gdx.graphics.density
-        val n = partida.carrilesActivos
+        val n = CARRILES_DEL_PIANO_FIJOS
         val anchoDeLaPista = ancho * RutaDeToques.ANCHO_DE_PISTA
         val x0 = ancho * 0.5f - anchoDeLaPista / 2f
         val ancha = anchoDeLaPista / n
@@ -1112,7 +1111,9 @@ class JuegoGdx(
         empezarFormas()
         for (k in 0 until n) {
             val t = tinteDeTecla(k)
+            val activa = k != 1 || partida.carrilesActivos >= 3
             val extra = destelloDelCarril[k]
+            val a = a * (if (activa) 1f else 0.25f)
             val margen = 6f * d
             formas.setColor(t[0], t[1], t[2], (0.06f + 0.22f * extra) * a)
             formas.rect(x0 + k * ancha + margen, abajo, ancha - 2f * margen, altura)
@@ -1124,7 +1125,7 @@ class JuegoGdx(
         lote.begin()
         for (k in 0 until n) {
             val t = tinteDeTecla(k)
-            fuentePequena.setColor(t[0], t[1], t[2], a)
+            fuentePequena.setColor(t[0], t[1], t[2], a * (if (k != 1 || partida.carrilesActivos >= 3) 1f else 0.25f))
             fuentePequena.draw(lote, etiquetaDeTecla(k), x0 + k * ancha, abajo + altura * 0.5f + fuentePequena.capHeight / 2f, ancha, Align.center, false)
         }
         lote.end()
@@ -1554,6 +1555,7 @@ class JuegoGdx(
         const val NITIDEZ_DEL_BRILLO = 0.45f
         const val NITIDEZ_DEL_DESTELLO = 0.6f
         const val UMBRAL_DEL_GESTO = 0.1f
+        const val CARRILES_DEL_PIANO_FIJOS = 3
         const val RADIO_DE_NOTA = 0.085f
         const val DESTELLO_SEGUNDOS = 0.18f
         const val CURVA = 0.22f

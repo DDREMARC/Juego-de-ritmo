@@ -11,7 +11,7 @@ private val PLANO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f }
 private val LLENO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 1f }
 private val RALO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { if (it == 3) 1f else 0.05f }
 
-private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO, val gravesCada: Int = 1, val bandasDeLosGolpes: IntArray = intArrayOf(0, 2)) {
+private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO, val gravesCada: Int = 1, val bandasDeLosGolpes: IntArray = intArrayOf(0, 2), val todasLasBandas: Boolean = false) {
     val mundo = MundoLateral()
     val partida = Partida(mundo).also { it.conPortal = false }
     val periodo = 60000.0 / bpm
@@ -33,6 +33,7 @@ private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: 
             proximoPulso += periodo
             pulsos++
             golpesDeBanda[bandasDeLosGolpes[pulsos % bandasDeLosGolpes.size]] = true
+            if (todasLasBandas) for (k in golpesDeBanda.indices) golpesDeBanda[k] = true
         }
         cuadros++
         mundo.avanzar(CUADRO, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
@@ -990,7 +991,7 @@ class PartidaTest {
             for (i in 0 until notasAhora.cantidad) {
                 if (notasAhora.estado(i) == JuegoDeNotas.PENDIENTE && abs(notasAhora.tiempo(i) - b.partida.tiempoMs) < 8.0) b.partida.tocarNota(notasAhora.carril(i))
             }
-            for (i in 0 until b.partida.notas.cantidad) assertTrue(b.partida.notas.carril(i) < b.partida.carrilesActivos)
+            for (i in 0 until b.partida.notas.cantidad) assertTrue(b.partida.notas.carril(i) != 1 || b.partida.carrilesActivos >= 3)
             if (b.partida.subioDeNivelAhora) subio = true
             c++
         }
@@ -1397,7 +1398,7 @@ class PartidaTest {
         var malo = false
         repeat(60 * 12) {
             b.partida.teclaAbajo(0, true)
-            b.partida.teclaAbajo(1, true)
+            b.partida.teclaAbajo(2, true)
             b.cuadro()
             if (b.partida.aciertoDeNotaAhora != Acierto.NADA) grande = true
             if (b.partida.falloDeNotaAhora) malo = true
@@ -1420,7 +1421,7 @@ class PartidaTest {
     }
 
     @Test fun `tocar una tecla cuando no se oye nada da Bad y tocar la tecla del golpe da Great`() {
-        val b = Banco(bpm = 120, bandasDeLosGolpes = intArrayOf(0))
+        val b = Banco(bpm = 120, espectro = RALO, bandasDeLosGolpes = intArrayOf(0))
         b.partida.conPortal = false
         jugarHastaEstarJugando(b)
         irAEscena(b, Escena.PRIMERA_PERSONA)
@@ -1437,11 +1438,51 @@ class PartidaTest {
             for (i in 0 until n.cantidad) {
                 if (n.estado(i) == JuegoDeNotas.PENDIENTE && abs(n.tiempo(i) - b.partida.tiempoMs) < 8.0) b.partida.tocarNota(n.carril(i))
             }
-            if (it % 77 == 0) b.partida.tocarNota(1)
+            if (it % 77 == 0) b.partida.tocarNota(2)
             if (b.partida.aciertoDeNotaAhora != Acierto.NADA) great++
             if (b.partida.falloDeNotaAhora) bad++
         }
         assertTrue("great $great", great >= 10)
         assertTrue("bad $bad", bad >= 3)
+    }
+
+    @Test fun `un bombo que suena en todas las bandas pide solo la tecla de graves`() {
+        val b = Banco(bpm = 120, espectro = RALO, todasLasBandas = true)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var vistas = 0
+        repeat(60 * 15) {
+            b.cuadro()
+            val n = b.partida.notas
+            for (i in 0 until n.cantidad) {
+                assertEquals(0, n.carril(i))
+                vistas++
+            }
+        }
+        assertTrue(vistas > 0)
+    }
+
+    @Test fun `un toque unos 50 ms antes del golpe cuenta como acierto y no como Bad`() {
+        val b = Banco(bpm = 120, espectro = RALO, bandasDeLosGolpes = intArrayOf(0))
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var c = 0
+        while (b.partida.modo.segundosEnElModo < 8f && c < 60 * 20) {
+            b.cuadro()
+            c++
+        }
+        var great = 0
+        var bad = 0
+        repeat(60 * 10) {
+            b.cuadro()
+            val fase = b.partida.tiempoMs % 500.0
+            if (fase in 438.0..455.0) b.partida.tocarNota(0)
+            if (b.partida.aciertoDeNotaAhora != Acierto.NADA) great++
+            if (b.partida.falloDeNotaAhora) bad++
+        }
+        assertTrue("great $great", great >= 12)
+        assertTrue("bad $bad", bad <= 2)
     }
 }
