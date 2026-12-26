@@ -1,6 +1,5 @@
 package com.dremarc.juegoderitmo
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,7 +38,6 @@ class MedicionDeDeteccionTest {
         val texto = tablaComoTexto(resultados) +
             String.format(java.util.Locale.US, "costo por lectura: media %.1f us, p99 %.1f us\n", costo.mediaMicros, costo.p99Micros)
         println(texto)
-        File("/tmp/claude-0/s/754631353622/scratchpad/medicion_nueva.txt").writeText(texto)
         assertTrue((System.nanoTime() - ini) / 1e9 < 90.0)
         assertTrue("media ${costo.mediaMicros} us", costo.mediaMicros < 150.0)
     }
