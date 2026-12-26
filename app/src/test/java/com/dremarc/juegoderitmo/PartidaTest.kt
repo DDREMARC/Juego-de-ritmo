@@ -662,27 +662,56 @@ class PartidaTest {
         assertTrue(b.partida.modo.enOla)
     }
 
-    @Test fun `en la ola chocar con el terreno quita un vertice, deja invulnerable y recoloca la ola`() {
+    @Test fun `en la ola cada choque con el terreno quita el doble de vida que el anterior y no rebota`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
         irAEscena(b, Escena.OLA)
-        repeat(60 * 3) { b.cuadro() }
-        var choques = 0
-        var ultimaY = 0f
-        repeat(60 * 12) {
-            b.partida.sostenido = true
-            b.cuadro()
-            if (b.partida.choqueAhora) {
-                choques++
-                ultimaY = b.partida.ola.y
+        val costos = ArrayList<Int>()
+        var antes = b.partida.vertices
+        var enElMuro = 0
+        repeat(60 * 40) {
+            if (b.partida.fase == FaseDePartida.JUGANDO) {
+                b.partida.sostenido = true
+                b.cuadro()
                 val suelo = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
                 val techo = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
-                assertTrue(ultimaY > suelo && ultimaY < techo)
-                assertTrue(b.partida.invulnerable)
+                if (b.partida.ola.y + Ola.RADIO > techo) enElMuro++
+                if (b.partida.choqueAhora) {
+                    costos.add(antes - b.partida.vertices)
+                    antes = b.partida.vertices
+                }
             }
         }
-        assertTrue("choques $choques", choques >= 1)
-        assertTrue(b.partida.vertices < Partida.VERTICES_INICIALES || b.partida.fase == FaseDePartida.TERMINADA)
+        assertTrue("costos $costos", costos.size >= 2)
+        assertEquals(1, costos[0])
+        assertEquals(2, costos[1])
+        assertTrue(enElMuro > 30)
+        assertEquals(FaseDePartida.TERMINADA, b.partida.fase)
+    }
+
+    @Test fun `en la ola los choques se olvidan tras seis segundos sin tocar el muro`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        repeat(60 * 3) {
+            seguirElPasillo(b)
+            b.cuadro()
+        }
+        var cuadros = 0
+        while (b.partida.golpesDeMuro == 0 && cuadros < 60 * 30) {
+            b.partida.sostenido = true
+            b.cuadro()
+            cuadros++
+        }
+        assertTrue(b.partida.golpesDeMuro >= 1)
+        var libres = 0
+        while (b.partida.golpesDeMuro > 0 && libres < 60 * 20 && b.partida.fase == FaseDePartida.JUGANDO) {
+            seguirElPasillo(b)
+            b.cuadro()
+            libres++
+        }
+        assertEquals(0, b.partida.golpesDeMuro)
+        assertTrue(libres >= 60 * 5)
     }
 
     @Test fun `al entrar a la ola la ola nace dentro del pasillo y hay un momento de gracia`() {

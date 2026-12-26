@@ -89,26 +89,27 @@ class TerrenoDeOlaTest {
         assertTrue(vistos > 1000)
     }
 
-    @Test fun `un golpe de graves pone una espina en el suelo y uno de agudos en el techo`() {
-        val graves = MundoLateral()
-        correrTerreno(graves, 6f, { 1f }, { t -> if (t < 0.3f) 1f else 0.05f }, 3f)
-        var enSuelo = 0
-        var enTecho = 0
-        for (i in 0 until graves.perfil.cantidad) {
-            if (graves.perfil.espinaDeSuelo(i)) enSuelo++
-            if (graves.perfil.espinaDeTecho(i)) enTecho++
+    @Test fun `el terreno no tiene espinas aunque haya muchos golpes`() {
+        val mundo = MundoLateral()
+        correrTerreno(mundo, 20f, { 1f }, { 1f }, 6f)
+        for (i in 0 until mundo.perfil.cantidad) {
+            assertTrue(!mundo.perfil.espinaDeSuelo(i) && !mundo.perfil.espinaDeTecho(i))
         }
-        assertTrue("suelo $enSuelo techo $enTecho", enSuelo > enTecho * 3 && enSuelo > 0)
+    }
 
-        val agudos = MundoLateral()
-        correrTerreno(agudos, 6f, { t -> if (t < 0.3f) 1f else 0.05f }, { 1f }, 3f)
-        enSuelo = 0
-        enTecho = 0
-        for (i in 0 until agudos.perfil.cantidad) {
-            if (agudos.perfil.espinaDeSuelo(i)) enSuelo++
-            if (agudos.perfil.espinaDeTecho(i)) enTecho++
+    @Test fun `el terreno cambia de forma lineal sin picos entre vertices vecinos`() {
+        val mundo = MundoLateral()
+        val azar = Azar(21)
+        var maximo = 0f
+        correrTerreno(mundo, 60f, { if (azar.siguiente() > 0.5f) 1f else 0.05f }, { if (azar.siguiente() > 0.5f) 1f else 0.05f }, 4f) { m ->
+            for (i in 2 until m.perfil.cantidad) {
+                val a = (m.perfil.suelo(i - 2) + m.perfil.techo(i - 2)) / 2f
+                val c = (m.perfil.suelo(i - 1) + m.perfil.techo(i - 1)) / 2f
+                val d = (m.perfil.suelo(i) + m.perfil.techo(i)) / 2f
+                maximo = maxOf(maximo, abs((d - c) - (c - a)))
+            }
         }
-        assertTrue("suelo $enSuelo techo $enTecho", enTecho > enSuelo * 3 && enTecho > 0)
+        assertTrue("curvatura $maximo", maximo < 0.02f)
     }
 
     @Test fun `la ola sube mientras se sostiene y baja al soltar`() {

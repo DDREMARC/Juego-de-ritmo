@@ -75,6 +75,9 @@ class Partida(
     private var juegoActivo = true
     private var ondasPorGolpe = 0
     private var obstaculosExtra = 0
+    var golpesDeMuro = 0
+        private set
+    private var segundosSinMuro = 0f
     private var ultimaResolucionMs = Double.NEGATIVE_INFINITY
     private var segundosDeUnaOndaPendiente = 0f
     var golpesDeGravesRecibidos = 0
@@ -228,6 +231,8 @@ class Partida(
         segundosDeAgudosFuertes = 0f
         puntos = 0
         puntosPendientes = 0f
+        golpesDeMuro = 0
+        segundosSinMuro = 0f
         ondasPorGolpe = 0
         obstaculosExtra = 0
         ultimaResolucionMs = Double.NEGATIVE_INFINITY
@@ -465,6 +470,8 @@ class Partida(
         }
         if (escena == Escena.OLA) {
             nave = azar() < 0.5f
+            golpesDeMuro = 0
+            segundosSinMuro = 0f
             ola.reiniciar()
             ola.inercia = nave
             segundosParaElGiro = PRIMER_GIRO_MIN + PRIMER_GIRO_EXTRA * azar()
@@ -523,11 +530,15 @@ class Partida(
         val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
         val choca = mundo.perfil.cantidad > 1 && (ola.y - Ola.RADIO < suelo || ola.y + Ola.RADIO > techo)
         if (choca) {
+            segundosSinMuro = 0f
             if (!invulnerable) {
-                recibirDano()
+                recibirDano(1 shl min(golpesDeMuro, GOLPES_DE_MURO_MAXIMOS))
+                golpesDeMuro++
                 if (fase == FaseDePartida.TERMINADA) return
             }
-            ola.y = ((suelo + techo) / 2f).coerceIn(0f, 1f)
+        } else {
+            segundosSinMuro += segundos
+            if (segundosSinMuro >= SEGUNDOS_PARA_OLVIDAR_LOS_MUROS) golpesDeMuro = 0
         }
         jugadorY = ola.y
         objetivoY = ola.y
@@ -710,8 +721,8 @@ class Partida(
         }
     }
 
-    private fun recibirDano() {
-        vertices--
+    private fun recibirDano(costo: Int = 1) {
+        vertices -= costo
         choqueAhora = true
         rachaActual = 0
         invulnerableHastaMs = tiempoMs + if (predictor.periodoMs > 0.0) {
@@ -946,6 +957,8 @@ class Partida(
         private const val MS_LIBRES_ALREDEDOR_DEL_CRUCE = 1000.0
         private const val ALCANCE_MINIMO = 0.1f
         private const val MAXIMO_DE_ONDAS_POR_GOLPE = 2
+        private const val GOLPES_DE_MURO_MAXIMOS = 3
+        private const val SEGUNDOS_PARA_OLVIDAR_LOS_MUROS = 6f
         private const val MAXIMO_DE_OBSTACULOS_EXTRA = 4
         private const val MAXIMO_EXTRA_POR_ONDA = 2
         private const val SEGUNDOS_DE_VIDA_DE_UN_GOLPE = 1.6f
