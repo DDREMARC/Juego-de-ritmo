@@ -53,6 +53,8 @@ class Partida(
     var conPortal = true
     var carrilDelAciertoAhora = -1
         private set
+    var carrilDelFalloAhora = -1
+        private set
     var nivelGraves = 0f
         private set
     var nivelAgudos = 0f
@@ -298,6 +300,7 @@ class Partida(
         choqueAhora = false
         esquivaAhora = false
         falloDeNotaAhora = falloDeTocarPendiente
+        carrilDelFalloAhora = -1
         falloDeTocarPendiente = false
         portalRecogidoAhora = false
         subioDeNivelAhora = false
@@ -790,6 +793,7 @@ class Partida(
             if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < MS_DE_TOQUE_ADELANTADO) continue
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
             falloDeNotaAhora = true
+            carrilDelFalloAhora = k
             carrilPendiente = k
             if (!enGracia && tiempoMs - ultimoCastigoPorTocarMs >= MS_ENTRE_CASTIGOS_POR_TOCAR) {
                 ultimoCastigoPorTocarMs = tiempoMs
@@ -798,6 +802,7 @@ class Partida(
         }
         if (notas.falloAhora) {
             falloDeNotaAhora = true
+            carrilDelFalloAhora = notas.carrilDelFallo
             if (!enGracia) agrietar()
         }
         for (banda in 0 until 3) {
@@ -826,6 +831,7 @@ class Partida(
             } else if (!retencionConfirmada[banda] && !retencionFallida[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                 retencionFallida[banda] = true
                 falloDeNotaAhora = true
+                carrilDelFalloAhora = carril
                 if (!enGracia) agrietar()
             }
         }

@@ -17,6 +17,8 @@ class JuegoDeNotas {
         private set
     var falloAhora = false
         private set
+    var carrilDelFallo = -1
+        private set
     var aciertoAhora = Acierto.NADA
         private set
     var carrilDelAcierto = -1
@@ -81,6 +83,7 @@ class JuegoDeNotas {
 
     fun avanzar(tMs: Double) {
         falloAhora = false
+        carrilDelFallo = -1
         aciertoAhora = Acierto.NADA
         carrilDelAcierto = -1
         for (i in 0 until cantidad) {
@@ -89,6 +92,7 @@ class JuegoDeNotas {
                 fallos++
                 racha = 0
                 falloAhora = true
+                carrilDelFallo = carriles[i]
             }
         }
         var escritos = 0
