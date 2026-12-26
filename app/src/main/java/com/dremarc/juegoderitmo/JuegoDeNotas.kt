@@ -23,10 +23,13 @@ class JuegoDeNotas {
         private set
     var carrilDelAcierto = -1
         private set
+    var aparicionDelAcierto = Double.NaN
+        private set
 
     private val carriles = IntArray(CAPACIDAD)
     private val tiempos = DoubleArray(CAPACIDAD)
     private val estados = IntArray(CAPACIDAD)
+    private val apariciones = DoubleArray(CAPACIDAD)
 
     fun carril(i: Int) = carriles[i]
 
@@ -46,12 +49,13 @@ class JuegoDeNotas {
         cantidad = 0
     }
 
-    fun agregar(carril: Int, tMs: Double, separacionMs: Double = 100.0): Boolean {
+    fun agregar(carril: Int, tMs: Double, separacionMs: Double = 100.0, aparicionMs: Double = Double.NaN): Boolean {
         if (cantidad >= CAPACIDAD) return false
         for (i in 0 until cantidad) if (carriles[i] == carril && abs(tiempos[i] - tMs) < separacionMs) return false
         carriles[cantidad] = carril
         tiempos[cantidad] = tMs
         estados[cantidad] = PENDIENTE
+        apariciones[cantidad] = aparicionMs
         cantidad++
         return true
     }
@@ -63,6 +67,7 @@ class JuegoDeNotas {
                 carriles[j] = carriles[j + 1]
                 tiempos[j] = tiempos[j + 1]
                 estados[j] = estados[j + 1]
+                apariciones[j] = apariciones[j + 1]
             }
             cantidad--
             return true
@@ -89,6 +94,7 @@ class JuegoDeNotas {
         val resultado = if (mejorDistancia <= VENTANA_PERFECTO_MS) Acierto.PERFECTO else Acierto.BIEN
         aciertoAhora = resultado
         carrilDelAcierto = carril
+        aparicionDelAcierto = apariciones[mejor]
         return resultado
     }
 
@@ -113,6 +119,7 @@ class JuegoDeNotas {
                 carriles[escritos] = carriles[i]
                 tiempos[escritos] = tiempos[i]
                 estados[escritos] = estados[i]
+                apariciones[escritos] = apariciones[i]
             }
             escritos++
         }

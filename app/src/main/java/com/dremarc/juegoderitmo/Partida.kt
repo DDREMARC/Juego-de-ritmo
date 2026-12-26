@@ -57,6 +57,10 @@ class Partida(
         private set
     var carrilDelFalloAhora = -1
         private set
+    val reflejo = ReflejoDelPiano()
+    var bonoDeReflejoAhora = 0
+        private set
+    private var bonoDeReflejoPendiente = 0
     var nivelGraves = 0f
         private set
     var nivelAgudos = 0f
@@ -334,6 +338,9 @@ class Partida(
             puntos += if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN
             acierroPendiente = resultado
             carrilPendiente = carril
+            val bono = reflejo.registrar(tiempoMs - notas.aparicionDelAcierto)
+            puntos += bono
+            if (bono > 0) bonoDeReflejoPendiente = bono
         } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
             tapHuerfano[carril] = tiempoMs
         } else {
@@ -384,6 +391,8 @@ class Partida(
         aciertoDeNotaAhora = acierroPendiente
         carrilDelAciertoAhora = if (acierroPendiente != Acierto.NADA) carrilPendiente else -1
         acierroPendiente = Acierto.NADA
+        bonoDeReflejoAhora = bonoDeReflejoPendiente
+        bonoDeReflejoPendiente = 0
         if (fase == FaseDePartida.TERMINADA) {
             segundosDesdeElFinal += segundos
             return
@@ -865,6 +874,8 @@ class Partida(
         pistaDelPiano = 0
         segundosDeLaPista = 0f
         trazo.reiniciar()
+        reflejo.reiniciar()
+        bonoDeReflejoPendiente = 0
         lider.reiniciar()
         ultimoGolpeDelLiderMs = Double.NEGATIVE_INFINITY
         falloDeTocarPendiente = false
@@ -1053,7 +1064,7 @@ class Partida(
             ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
             return
         }
-        if (notas.agregar(carril, llegada, SEPARACION_DE_NOTAS_MS)) {
+        if (notas.agregar(carril, llegada, SEPARACION_DE_NOTAS_MS, tiempoMs + retrasoMs.coerceIn(0.0, MAXIMO_RETRASO_DE_REFLEJO_MS))) {
             ultimaNotaMs = tiempoMs
             ultimaNotaPorCarrilMs[carril] = tiempoMs
             carrilDeLaUltimaNota = carril
@@ -1331,6 +1342,7 @@ class Partida(
         private const val MS_ENTRE_CURACIONES = 8000.0
         private const val SEPARACION_DE_NOTAS_MS = 120.0
         private const val MS_DE_REACCION = 110.0
+        private const val MAXIMO_RETRASO_DE_REFLEJO_MS = 400.0
         private const val MS_DE_TOQUE_ADELANTADO = 160.0
         private const val MS_SIN_OTROS_TRAS_UN_BOMBO = 80.0
         private const val MS_DE_GRACIA_DEL_PIANO = 7000.0

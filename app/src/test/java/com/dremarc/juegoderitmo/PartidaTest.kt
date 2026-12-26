@@ -1954,4 +1954,91 @@ class PartidaTest {
             assertFalse("$nuevo en $previos i=$i forz=$forzados hist=$guardados", previos.indexOf(nuevo) >= 0)
         }
     }
+    private fun jugarPianoConDemora(demoraMs: Double, retrasoMs: Double = 0.0, segundos: Float = 30f): Banco {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        b.partida.retrasoMs = retrasoMs
+        val vistas = HashMap<Long, Double>()
+        b.correr(segundos) { banco ->
+            esquivador(banco)
+            val n = banco.partida.notas
+            for (i in 0 until n.cantidad) {
+                if (n.estado(i) != JuegoDeNotas.PENDIENTE) continue
+                val clave = n.carril(i) * 10_000_000L + (n.tiempo(i) * 10).toLong()
+                val vista = vistas.getOrPut(clave) { banco.partida.tiempoMs }
+                if (banco.partida.tiempoMs - vista >= demoraMs) banco.partida.tocarNota(n.carril(i))
+            }
+        }
+        return b
+    }
+
+    @Test fun `un toque rapido sobre una nota pedida da puntos extra de reflejo`() {
+        val b = jugarPianoConDemora(130.0)
+        val r = b.partida.reflejo
+        assertTrue("cantidad ${r.cantidad}", r.cantidad >= 8)
+        assertEquals(r.cantidad * ReflejoDelPiano.BONO_RAPIDO, r.puntosExtra)
+        assertTrue("promedio ${r.promedioMs}", r.promedioMs in 120.0..160.0)
+        assertTrue(b.partida.puntos >= r.puntosExtra)
+    }
+
+    @Test fun `un toque lento pero a tiempo da menos extra que uno rapido`() {
+        val rapido = jugarPianoConDemora(130.0).partida.reflejo
+        val lento = jugarPianoConDemora(320.0).partida.reflejo
+        assertTrue(lento.cantidad >= 8)
+        assertEquals(lento.cantidad * ReflejoDelPiano.BONO_NORMAL, lento.puntosExtra)
+        assertTrue(rapido.puntosExtra / rapido.cantidad > lento.puntosExtra / lento.cantidad)
+    }
+
+    @Test fun `un toque demasiado tarde no acierta y no da nada`() {
+        val b = jugarPianoConDemora(420.0)
+        assertEquals(0, b.partida.notas.aciertos)
+        assertEquals(0, b.partida.reflejo.cantidad)
+        assertEquals(0, b.partida.reflejo.puntosExtra)
+    }
+
+    @Test fun `un toque que se adelanta a la nota acierta pero no da extra`() {
+        val b = jugarPianoConDemora(100.0, retrasoMs = 200.0)
+        assertTrue(b.partida.notas.aciertos >= 8)
+        assertEquals(0, b.partida.reflejo.cantidad)
+        assertEquals(0, b.partida.reflejo.puntosExtra)
+    }
+
+    @Test fun `la latencia de salida se descuenta de la reaccion`() {
+        val b = jugarPianoConDemora(330.0, retrasoMs = 200.0)
+        val r = b.partida.reflejo
+        assertTrue(r.cantidad >= 8)
+        assertTrue("promedio ${r.promedioMs}", r.promedioMs in 110.0..150.0)
+        assertEquals(r.cantidad * ReflejoDelPiano.BONO_RAPIDO, r.puntosExtra)
+    }
+
+    @Test fun `tocar al azar teclas sin nota pedida no da extra de reflejo`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var toques = 0
+        b.correr(30f) { banco ->
+            esquivador(banco)
+            if (banco.cuadros % 4 != 0) return@correr
+            val n = banco.partida.notas
+            val carril = (banco.cuadros / 4) % 3
+            var pendiente = false
+            for (i in 0 until n.cantidad) if (n.estado(i) == JuegoDeNotas.PENDIENTE && n.carril(i) == carril) pendiente = true
+            if (!pendiente) {
+                banco.partida.tocarNota(carril)
+                toques++
+            }
+        }
+        assertTrue("toques $toques", toques >= 50)
+        assertEquals(0, b.partida.reflejo.cantidad)
+        assertEquals(0, b.partida.reflejo.puntosExtra)
+    }
+
+    @Test fun `reiniciar borra el reflejo`() {
+        val b = jugarPianoConDemora(130.0)
+        assertTrue(b.partida.reflejo.cantidad > 0)
+        b.partida.reiniciar()
+        assertEquals(0, b.partida.reflejo.cantidad)
+        assertEquals(0, b.partida.reflejo.puntosExtra)
+    }
 }
