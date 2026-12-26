@@ -199,6 +199,7 @@ class Partida(
     private var acierroPendiente = Acierto.NADA
     private var falloDeTocarPendiente = false
     private var graciaHastaMs = 0.0
+    private var pianoPreparado = false
     private var ultimoCastigoPorTocarMs = Double.NEGATIVE_INFINITY
     private val teclasAbajo = BooleanArray(3)
     private val tapHuerfano = DoubleArray(3) { Double.NEGATIVE_INFINITY }
@@ -335,6 +336,8 @@ class Partida(
             carrilPendiente = carril
         } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
             tapHuerfano[carril] = tiempoMs
+        } else {
+            trazo.perdonar(carril, tiempoMs)
         }
         return resultado
     }
@@ -412,7 +415,10 @@ class Partida(
         if (fase == FaseDePartida.CALMA) {
             segundosEnCalma += segundos
             val ritmoListo = segundosEnCalma >= CALMA_MINIMA && predictor.confianza >= UMBRAL_DE_CONFIANZA
-            if (ritmoListo || segundosEnCalma >= CALMA_MAXIMA) fase = FaseDePartida.JUGANDO
+            if (ritmoListo || segundosEnCalma >= CALMA_MAXIMA) {
+                fase = FaseDePartida.JUGANDO
+                modo.quedarseAqui()
+            }
             return
         }
 
@@ -477,8 +483,6 @@ class Partida(
         puntos += enteros
         puntosPendientes -= enteros
     }
-
-    fun sensibilidadDeLaCancion(): Float = cancion?.sensibilidad() ?: 1f
 
     private fun factorDeDificultad(): Float {
         val c = cancion
@@ -855,6 +859,7 @@ class Partida(
 
 
     private fun limpiarElPiano() {
+        pianoPreparado = false
         carrilesActivos = CARRILES_AL_EMPEZAR
         graciaHastaMs = 0.0
         pistaDelPiano = 0
@@ -896,11 +901,18 @@ class Partida(
             return guia
         }
         if (tiempoMs - ultimoGolpeDelLiderMs < MS_DE_RESPETO_AL_LIDER) return -1
-        if (golpesDeBanda[0]) return 0
-        if (tiempoMs - ultimoGolpeGraveMs < MS_SIN_OTROS_TRAS_UN_BOMBO) return -1
-        if (golpesDeBanda[1] && carrilesActivos >= 3) return 1
-        if (golpesDeBanda[2]) return 2
-        return -1
+        val otra = when {
+            golpesDeBanda[0] -> 0
+            tiempoMs - ultimoGolpeGraveMs < MS_SIN_OTROS_TRAS_UN_BOMBO -> -1
+            golpesDeBanda[1] && carrilesActivos >= 3 -> 1
+            golpesDeBanda[2] -> 2
+            else -> -1
+        }
+        if (otra >= 0) {
+            lider.ceder(otra)
+            ultimoGolpeDelLiderMs = tiempoMs
+        }
+        return otra
     }
 
     private fun alturaDeBanda(banda: Int): Float = when (banda) {
@@ -926,7 +938,8 @@ class Partida(
             segundosDeLaPista += segundos
             if (segundosDeLaPista >= SEGUNDOS_DE_LA_PISTA) pistaDelPiano = 0
         }
-        if (modo.segundosEnElModo < 0.1f && graciaHastaMs <= tiempoMs) {
+        if (!pianoPreparado) {
+            pianoPreparado = true
             graciaHastaMs = tiempoMs + MS_DE_GRACIA_DEL_PIANO
             for (k in 0 until 3) silencioHastaPorCarrilMs[k] = tiempoMs + MS_SIN_NOTAS_AL_EMPEZAR
             pistaDelPiano = PISTA_INICIAL
@@ -1007,7 +1020,7 @@ class Partida(
                 puntosPendientes -= enteros
                 if (!retencionConfirmada[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                     retencionConfirmada[banda] = true
-                    trazo.calificar(carril, true, trazo.inicioDelUltimo(carril))
+                    trazo.calificarSostenida(carril, true, trazo.inicioDelUltimo(carril))
                     acierroPendiente = Acierto.PERFECTO
                     carrilPendiente = carril
                 }

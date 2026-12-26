@@ -38,4 +38,27 @@ class VibracionDeObstaculosTest {
         assertEquals(1.5f, VibracionDeObstaculos.radioDeCreacion(1f, 1f, 1f), 1e-5f)
         assertTrue(VibracionDeObstaculos.radioDeCreacion(1f, 0.5f, 1f) > VibracionDeObstaculos.radioDeCreacion(1f, 0.5f, 0f))
     }
+
+    @Test
+    fun elPuntoMasLejanoDelDibujoNoPasaDelRadioDeGolpe() {
+        for (i in 1..6) {
+            val d = Dibujos.de("obstacle_$i")
+            for (p in listOf(0f, 0.5f, 1f)) {
+                val latido = VibracionDeObstaculos.escalaDeDibujo(d.radioMaximo, p)
+                val peor = latido * d.radioMaximo * 1.025f * (1f + VibracionDeObstaculos.maximoDeDesplazamiento())
+                assertTrue("obstacle_$i $peor", peor <= 1f)
+            }
+        }
+    }
+
+    @Test
+    fun elAroNuncaPasaDelRadioDeGolpe() {
+        for (amplitud in listOf(1f, 1.3f, 1.6f)) {
+            val tope = TrazoAMano.radioMaximo(amplitud)
+            for (s in 0..200) for (k in 0..44) {
+                val f = TrazoAMano.radio(k * 6.2831855f / 44f, s, s * 0.37f, amplitud)
+                assertTrue(f / tope <= 1f + 1e-5f)
+            }
+        }
+    }
 }

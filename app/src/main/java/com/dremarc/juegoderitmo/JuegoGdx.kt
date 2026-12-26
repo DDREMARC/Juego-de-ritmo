@@ -376,7 +376,7 @@ class JuegoGdx(
             pesc = 1f
             return
         }
-        val d = ((xLado - MundoLateral.X_JUGADOR) / (1f - MundoLateral.X_JUGADOR)).coerceIn(-0.2f, 1.6f)
+        val d = ((xLado - MundoLateral.X_JUGADOR) / (1f - MundoLateral.X_JUGADOR)).coerceIn(CascadaDelPiano.D_MINIMA, 1.6f)
         val fs = CascadaDelPiano.escala(d)
         val fx = ancho * (0.5f + (y - 0.5f) * CARRETERA * fs)
         val fy = alto * (PISO + (CIMA - PISO) * CascadaDelPiano.altura(d))
@@ -761,11 +761,11 @@ class JuegoGdx(
                 val sonido = max(0f, trazo.nivelSonido(k, tiempo) - PISO_DEL_SONIDO) / (1f - PISO_DEL_SONIDO)
                 val jugador = trazo.altura(k, tiempo)
                 val resultado = trazo.resultadoDeLaConsulta
-                proyectar(x, base + dir * ALTO_DEL_SONIDO * sonido, e)
+                proyectar(x, (base + dir * ALTO_DEL_SONIDO * sonido).coerceIn(k / 3f, (k + 1) / 3f), e)
                 val sx = px
                 val sy = py
                 val ss = pesc
-                proyectar(x, base + dir * ALTO_DEL_JUGADOR * jugador, e)
+                proyectar(x, (base + dir * ALTO_DEL_JUGADOR * jugador).coerceIn(k / 3f, (k + 1) / 3f), e)
                 val jx = px
                 val jy = py
                 val js = pesc
@@ -889,7 +889,7 @@ class JuegoGdx(
             } else {
                 aro(cx, cy, rx, ry, NARANJA_R, NARANJA_G, NARANJA_B, 0.12f * desvanecer, 5f * d * pesc, partida.idDelObstaculo(i))
                 val dibObstaculo = dibujosDeObstaculos[partida.idDelObstaculo(i) % dibujosDeObstaculos.size]
-                val latido = 1.96f * VibracionDeObstaculos.escalaDeLatido(ciclo.mundo.pulso)
+                val latido = VibracionDeObstaculos.escalaDeDibujo(dibObstaculo.radioMaximo, ciclo.mundo.pulso)
                 dibujarDibujo(dibObstaculo, cx, cy, latido * rx, latido * ry, partida.idDelObstaculo(i) * 0.7f, false, NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * desvanecer, 0.45f * d * pesc, partida.idDelObstaculo(i), true)
             }
         }
@@ -900,8 +900,9 @@ class JuegoGdx(
         formas.setColor(r, g, b, a)
         var ax = 0f
         var ay = 0f
+        val tope = TrazoAMano.radioMaximo(amplitud)
         for (k in 0..PUNTOS_DEL_CIRCULO) {
-            val f = TrazoAMano.radio(k * 6.2831855f / PUNTOS_DEL_CIRCULO, semilla, tiempoMano, amplitud)
+            val f = TrazoAMano.radio(k * 6.2831855f / PUNTOS_DEL_CIRCULO, semilla, tiempoMano, amplitud) / tope
             val x = cx + cosenosDelCirculo[k] * rx * f
             val y = cy + senosDelCirculo[k] * ry * f
             if (k > 0) formas.rectLine(ax, ay, x, y, max(0.8f, grosor))

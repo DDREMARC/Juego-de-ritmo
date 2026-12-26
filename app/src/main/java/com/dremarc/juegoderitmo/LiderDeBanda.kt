@@ -1,6 +1,7 @@
 package com.dremarc.juegoderitmo
 
 import kotlin.math.exp
+import kotlin.math.max
 
 class LiderDeBanda {
     private val puntaje = FloatArray(3)
@@ -14,6 +15,12 @@ class LiderDeBanda {
     }
 
     fun puntajeDe(b: Int): Float = puntaje[b]
+
+    fun ceder(b: Int) {
+        if (b == banda || b !in 0..2) return
+        puntaje[b] = max(puntaje[b], puntaje[banda])
+        banda = b
+    }
 
     fun avanzar(segundos: Float, golpes: BooleanArray, niveles: FloatArray, mediosAbiertos: Boolean) {
         val olvido = if (segundos > 0f) exp(-segundos / SEGUNDOS_DE_VENTANA) else 1f

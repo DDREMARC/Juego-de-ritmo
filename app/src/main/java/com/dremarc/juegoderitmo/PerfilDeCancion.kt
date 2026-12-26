@@ -40,8 +40,8 @@ class PerfilDeCancion {
             percusion = limitar(c.percusivo)
             brillo = objetivoBrillo
             ruido = limitar(c.planitud)
-            golpesPorSegundo = tasaGolpes
-            densidadDeGolpes = limitar(tasaGolpes / GOLPES_MAXIMOS)
+            golpesPorSegundo = 0f
+            densidadDeGolpes = 0f
             mediaNivel = nivel
             varianzaNivel = 0f
             dinamica = 0f

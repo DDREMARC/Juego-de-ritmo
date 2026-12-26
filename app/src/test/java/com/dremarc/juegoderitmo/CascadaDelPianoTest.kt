@@ -40,4 +40,15 @@ class CascadaDelPianoTest {
         assertTrue(CascadaDelPiano.escala(1f) < 1f)
         assertTrue(CascadaDelPiano.escala(1.6f) > 0.3f)
     }
+
+    @Test
+    fun detrasDelJugadorNoColapsa() {
+        val a = CascadaDelPiano.altura(-0.25f)
+        val b = CascadaDelPiano.altura(-0.1f)
+        val c = CascadaDelPiano.altura(0f)
+        assertTrue(a < b)
+        assertTrue(b < c)
+        assertTrue(a >= -0.1f)
+        assertTrue(CascadaDelPiano.escala(-0.25f) > CascadaDelPiano.escala(-0.1f))
+    }
 }

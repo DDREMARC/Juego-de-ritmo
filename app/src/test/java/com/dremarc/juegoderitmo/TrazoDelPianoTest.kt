@@ -120,4 +120,49 @@ class TrazoDelPianoTest {
         assertEquals(0f, t.nivelSonido(0, 10.0), 0f)
         assertEquals(0f, t.altura(0, 10.0), 0f)
     }
+
+    @Test
+    fun sostenidaConfirmadaSeVeBienAunqueSigaAbajo() {
+        val t = TrazoDelPiano()
+        t.tocar(0, 1000.0)
+        var ms = 1000.0
+        while (ms <= 2300.0) {
+            t.sostener(0, true, ms)
+            t.muestrear(ms, 0.5f, 0f, 0f)
+            ms += 20.0
+        }
+        t.calificarSostenida(0, true, 1000.0)
+        t.altura(0, 2000.0)
+        assertEquals(TrazoDelPiano.BIEN, t.resultadoDeLaConsulta)
+    }
+
+    @Test
+    fun noEnvejeceMientrasSigueAbajoPeroSiAlSoltar() {
+        val t = TrazoDelPiano()
+        t.tocar(0, 1000.0)
+        t.sostener(0, true, 1100.0)
+        t.muestrear(1900.0, 0f, 0f, 0f)
+        t.altura(0, 1050.0)
+        assertEquals(TrazoDelPiano.PENDIENTE, t.resultadoDeLaConsulta)
+        t.sostener(0, false, 2000.0)
+        t.muestrear(2100.0, 0f, 0f, 0f)
+        t.altura(0, 1050.0)
+        assertEquals(TrazoDelPiano.MAL, t.resultadoDeLaConsulta)
+    }
+
+    @Test
+    fun toquePerdonadoEsNeutroYNoCaduca() {
+        val t = TrazoDelPiano()
+        t.tocar(1, 1000.0)
+        t.sostener(1, false, 1050.0)
+        t.perdonar(1, 1000.0)
+        t.muestrear(5000.0, 0f, 0f, 0f)
+        t.altura(1, 1000.0)
+        assertEquals(TrazoDelPiano.NEUTRO, t.resultadoDeLaConsulta)
+    }
+
+    @Test
+    fun elAnilloDeSonidoCubreAlmenosCincoSegundosA120Hz() {
+        assertTrue(TrazoDelPiano.MUESTRAS * TrazoDelPiano.MS_ENTRE_MUESTRAS >= 5000.0)
+    }
 }

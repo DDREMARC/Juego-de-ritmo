@@ -110,4 +110,18 @@ class PartesDeLaCancionTest {
         val ms = (System.nanoTime() - t0) / 1_000_000
         assertTrue("ms=$ms", ms < 50)
     }
+
+    @Test fun `un golpe en el primer cuadro no inventa un climax`() {
+        val p = PartesDeLaCancion()
+        val c = Caracteristicas()
+        c.nivel = 0.8f
+        c.flujo = 0.2f
+        c.golpes = 1
+        p.avanzar(1f / 120f, c)
+        c.golpes = 0
+        repeat(60 * 6) {
+            p.avanzar(dt, c)
+            assertTrue(p.parte != Parte.CLIMAX)
+        }
+    }
 }

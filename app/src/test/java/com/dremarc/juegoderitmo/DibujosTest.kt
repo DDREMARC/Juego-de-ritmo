@@ -52,4 +52,12 @@ class DibujosTest {
         for (d in Dibujos.todos.values) for (t in d.trazos) total += t.xs.size
         assertTrue("puntos $total", total < 520)
     }
+
+    @Test fun `el radio maximo de los obstaculos es el de su esquina mas lejana`() {
+        for (i in 1..6) {
+            val d = Dibujos.de("obstacle_$i")
+            assertTrue(d.radioMaximo > 0.05f)
+            assertTrue(d.radioMaximo <= 0.7072f)
+        }
+    }
 }

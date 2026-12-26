@@ -19,6 +19,8 @@ object TrazoAMano {
         return 1f + 0.03f * sin(2f * angulo + a) + 0.02f * sin(3f * angulo + b) + 0.012f * sin(5f * angulo + c)
     }
 
+    fun radioMaximo(amplitud: Float): Float = 1f + 0.062f * amplitud
+
     fun cierre(progreso: Float): Float = 1f - 0.16f * progreso
 
     fun ondulacion(x: Float, semilla: Int, variante: Int): Float = ondulacion(x, semilla * 7 + variante * 131 + 5)

@@ -1668,8 +1668,6 @@ class PartidaTest {
         val b = ondasEnOrbe(null, null)
         assertEquals(a, b)
         assertTrue(a > 5)
-        assertEquals(1f, Banco().partida.sensibilidadDeLaCancion(), 0f)
-
     }
 
     @Test fun `una cancion calma da menos ondas y un climax mas`() {
@@ -1685,12 +1683,21 @@ class PartidaTest {
         assertTrue(calma >= neutra * 0.5)
     }
 
-    @Test fun `la sensibilidad de la cancion sale del perfil`() {
-        val (pk, tk) = cancionClimax()
-        val b = Banco()
-        b.partida.cancion = pk
-        b.partida.partesDeCancion = tk
-        assertEquals(pk.sensibilidad(), b.partida.sensibilidadDeLaCancion(), 0f)
+    @Test fun `un piano que entra durante la calma conserva intro y gracia al empezar a jugar`() {
+        val b = Banco(bpm = 120, espectro = RALO)
+        b.partida.conPortal = false
+        b.partida.modo.empezarEn(Escena.PRIMERA_PERSONA)
+        var c = 0
+        while (b.partida.fase != FaseDePartida.JUGANDO && c < 60 * 30) {
+            b.cuadro()
+            c++
+        }
+        assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        assertTrue(b.partida.modo.segundosEnElModo < 0.5f)
+        b.cuadro()
+        b.cuadro()
+        assertTrue(b.partida.pistaDelPiano != 0)
     }
 
     private fun notasDelPiano(perfil: PerfilDeCancion?): Int {
@@ -1752,11 +1759,11 @@ class PartidaTest {
     }
 
     @Test fun `el portal sale antes cuando la cancion sube al climax`() {
-        val sin = apariciones(false, 20.0)
-        val con = apariciones(true, 20.0)
+        val sin = apariciones(false, 24.0)
+        val con = apariciones(true, 24.0)
         assertTrue(sin.size >= 2 && con.size >= 2)
         assertEquals(sin[0], con[0], 1e-6)
-        assertTrue("sin ${sin[1]} con ${con[1]}", con[1] < sin[1] - 1000.0)
+        assertTrue("sin $sin con $con", con[1] < sin[1] - 1000.0)
     }
 
     private class ResultadoDePatron(val fallos: Int, val aciertos: Int, val aciertosEnAgudos: Int, val rachaMaxima: Int, val carriles: Int, val momentos: String = "")

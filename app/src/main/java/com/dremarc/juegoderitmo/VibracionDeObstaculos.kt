@@ -6,6 +6,7 @@ object VibracionDeObstaculos {
     const val POR_AGUDOS = 0.010f
     const val ESCALA_MINIMA = 0.88f
     const val ESCALA_DE_LATIDO = 0.07f
+    const val MARGEN_DE_DIBUJO = 1.1f
 
     fun desplazamiento(onda: Float, pulso: Float, agudos: Float): Float {
         val amplitud = BASE + POR_PULSO * pulso.coerceIn(0f, 1f) + POR_AGUDOS * agudos.coerceIn(0f, 1f)
@@ -15,6 +16,9 @@ object VibracionDeObstaculos {
     fun maximoDeDesplazamiento(): Float = BASE + POR_PULSO + POR_AGUDOS
 
     fun escalaDeLatido(pulso: Float): Float = ESCALA_MINIMA + ESCALA_DE_LATIDO * pulso.coerceIn(0f, 1f)
+
+    fun escalaDeDibujo(radioMaximo: Float, pulso: Float): Float =
+        escalaDeLatido(pulso) / (radioMaximo.coerceAtLeast(0.01f) * MARGEN_DE_DIBUJO)
 
     fun extensionMaxima(): Float = (ESCALA_MINIMA + ESCALA_DE_LATIDO) * (1f + maximoDeDesplazamiento())
 

@@ -127,4 +127,15 @@ class PerfilDeCancionTest {
         val ms = (System.nanoTime() - t0) / 1_000_000
         assertTrue("ms=$ms", ms < 50)
     }
+
+    @Test fun `el primer cuadro no dispara la tasa de golpes`() {
+        val p = PerfilDeCancion()
+        val c = Caracteristicas()
+        c.nivel = 0.5f
+        c.flujo = 0.2f
+        c.golpes = 1
+        p.avanzar(1f / 120f, c)
+        assertEquals(0f, p.golpesPorSegundo, 0f)
+        assertEquals(0f, p.densidadDeGolpes, 0f)
+    }
 }

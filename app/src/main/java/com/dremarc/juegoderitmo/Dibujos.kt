@@ -6,7 +6,19 @@ import kotlin.math.max
 
 class Trazo(val grosor: Float, val xs: FloatArray, val ys: FloatArray)
 
-class Dibujo(val nombre: String, val ancho: Float, val alto: Float, val trazos: Array<Trazo>)
+class Dibujo(val nombre: String, val ancho: Float, val alto: Float, val trazos: Array<Trazo>) {
+    val radioMaximo: Float = run {
+        var m = 0f
+        for (t in trazos) {
+            for (i in t.xs.indices) {
+                val nx = (t.xs[i] - ancho / 2f) / ancho
+                val ny = (t.ys[i] - alto / 2f) / alto
+                m = max(m, hypot(nx, ny))
+            }
+        }
+        m
+    }
+}
 
 object Dibujos {
     val todos: Map<String, Dibujo> by lazy { leer(TEXTO) }

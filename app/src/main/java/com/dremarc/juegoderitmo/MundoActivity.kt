@@ -109,7 +109,6 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             if (m.physicalWidth != actual.physicalWidth || m.physicalHeight != actual.physicalHeight) continue
             if (m.refreshRate > mejor.refreshRate) mejor = m
         }
-        if (mejor.modeId == actual.modeId && mejor.refreshRate <= actual.refreshRate) return
         window.attributes = window.attributes.apply {
             preferredDisplayModeId = mejor.modeId
             preferredRefreshRate = mejor.refreshRate

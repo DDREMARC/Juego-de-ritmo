@@ -6,13 +6,16 @@ object CascadaDelPiano {
     const val DESPUES_DE_SUBIR = 0.9f
     const val ESTRECHAMIENTO = 1.1f
     const val PENDIENTE_FINAL = 0.08f
+    const val DESCENSO_ATRAS = 0.6f
+    const val D_MINIMA = -0.25f
 
     fun altura(d: Float): Float {
-        val u = (d / PROFUNDIDAD_MAXIMA).coerceIn(-0.125f, 1f)
+        val u = (d / PROFUNDIDAD_MAXIMA).coerceIn(-0.16f, 1f)
         val t = ((u - ANTES_DE_SUBIR) / (DESPUES_DE_SUBIR - ANTES_DE_SUBIR)).coerceIn(0f, 1f)
         val suave = t * t * t * (t * (t * 6f - 15f) + 10f)
-        return (suave * (1f - PENDIENTE_FINAL) + PENDIENTE_FINAL * u.coerceAtLeast(0f)).coerceIn(0f, 1f)
+        val atras = if (u < 0f) u * DESCENSO_ATRAS else 0f
+        return (suave * (1f - PENDIENTE_FINAL) + PENDIENTE_FINAL * u.coerceAtLeast(0f) + atras).coerceIn(-0.1f, 1f)
     }
 
-    fun escala(d: Float): Float = 1f / (1f + ESTRECHAMIENTO * d.coerceAtLeast(-0.2f))
+    fun escala(d: Float): Float = 1f / (1f + ESTRECHAMIENTO * d.coerceAtLeast(D_MINIMA))
 }

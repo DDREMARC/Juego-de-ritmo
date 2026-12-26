@@ -48,4 +48,16 @@ class LiderDeBandaTest {
         correr(l, 0.1f, 1, false)
         assertEquals(true, l.banda != 1)
     }
+
+    @Test fun `ceder pone otra banda de lider y no vuelve de inmediato`() {
+        val l = LiderDeBanda()
+        golpes[0] = true
+        repeat(30) { l.avanzar(1f / 60f, golpes, niveles, false) }
+        golpes[0] = false
+        assertEquals(0, l.banda)
+        l.ceder(2)
+        assertEquals(2, l.banda)
+        l.avanzar(1f / 60f, golpes, niveles, false)
+        assertEquals(2, l.banda)
+    }
 }

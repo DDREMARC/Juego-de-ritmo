@@ -1,5 +1,7 @@
 package com.dremarc.juegoderitmo
 
+import kotlin.math.min
+
 class PartesDeLaCancion {
 
     enum class Parte { CALMA, SUBIDA, CLIMAX, SOSTENIDO }
@@ -19,6 +21,7 @@ class PartesDeLaCancion {
     private var golpesRapido = 0f
     private var golpesLento = 0f
     private var segundosQuieto = 0f
+    private var segundosVistos = 0f
 
     fun avanzar(segundos: Float, c: Caracteristicas) {
         cambioAhora = false
@@ -33,8 +36,9 @@ class PartesDeLaCancion {
             nivelLento = nivel
             flujoRapido = flujo
             flujoLento = flujo
-            golpesRapido = golpes
-            golpesLento = golpes
+            golpesRapido = 0f
+            golpesLento = 0f
+            segundosVistos = segundos
         } else {
             val pr = segundos / (VENTANA_RAPIDA + segundos)
             val pl = segundos / (VENTANA_LENTA + segundos)
@@ -42,8 +46,11 @@ class PartesDeLaCancion {
             nivelLento += pl * (nivel - nivelLento)
             flujoRapido += pr * (flujo - flujoRapido)
             flujoLento += pl * (flujo - flujoLento)
-            golpesRapido += pr * (golpes - golpesRapido)
-            golpesLento += pl * (golpes - golpesLento)
+            val gr = segundos / (min(VENTANA_RAPIDA, segundosVistos) + segundos)
+            val gl = segundos / (min(VENTANA_LENTA, segundosVistos) + segundos)
+            golpesRapido += gr * (golpes - golpesRapido)
+            golpesLento += gl * (golpes - golpesLento)
+            segundosVistos += segundos
         }
 
         if (flujoRapido < QUIETO_FLUJO && golpesRapido < QUIETO_GOLPES) {
@@ -68,6 +75,7 @@ class PartesDeLaCancion {
         cambioAhora = false
         iniciado = false
         segundosQuieto = 0f
+        segundosVistos = 0f
         nivelRapido = 0f
         nivelLento = 0f
         flujoRapido = 0f

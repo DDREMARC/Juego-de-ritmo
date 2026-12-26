@@ -113,9 +113,29 @@ class TrazoDelPiano {
         }
     }
 
+    fun calificarSostenida(k: Int, bien: Boolean, inicioMs: Double) {
+        for (j in 0 until cuentaToques[k]) {
+            if (abs(inicios[k][j] - inicioMs) < 0.5) {
+                resultados[k][j] = if (bien) BIEN else MAL
+                return
+            }
+        }
+    }
+
+    fun perdonar(k: Int, inicioMs: Double) {
+        for (j in 0 until cuentaToques[k]) {
+            if (abs(inicios[k][j] - inicioMs) < 0.5 && resultados[k][j] == PENDIENTE) {
+                resultados[k][j] = NEUTRO
+                return
+            }
+        }
+    }
+
     private fun envejecer(tMs: Double) {
         for (k in 0 until TECLAS) {
+            val ultimo = (cabezaToques[k] - 1 + TOQUES) % TOQUES
             for (j in 0 until cuentaToques[k]) {
+                if (abajo[k] && j == ultimo) continue
                 if (resultados[k][j] == PENDIENTE && tMs - inicios[k][j] > MS_PARA_DAR_POR_PERDIDO) resultados[k][j] = MAL
             }
         }
@@ -147,7 +167,8 @@ class TrazoDelPiano {
         const val PENDIENTE = 0
         const val BIEN = 1
         const val MAL = 2
-        const val MUESTRAS = 96
+        const val NEUTRO = 3
+        const val MUESTRAS = 128
         const val TOQUES = 24
         const val MS_ENTRE_MUESTRAS = 40.0
         const val MS_RAPIDO = 500.0
