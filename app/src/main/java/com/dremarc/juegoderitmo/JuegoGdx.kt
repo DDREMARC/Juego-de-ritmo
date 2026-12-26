@@ -33,6 +33,11 @@ class JuegoGdx(
 ) : ApplicationListener {
 
     private lateinit var camara: OrthographicCamera
+    private val zoomAlRitmo = ZoomAlRitmo()
+    private val barras = BarrasDeEcualizador(CANTIDAD_DE_BARRAS)
+    private val nivelesDeBarras = FloatArray(3)
+    private val espectroDeBarras = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO)
+    private val nivelesDelZoom = FloatArray(3)
     private lateinit var formas: ShapeRenderer
     private lateinit var lote: SpriteBatch
     private lateinit var fuenteTitulo: BitmapFont
@@ -92,7 +97,7 @@ class JuegoGdx(
     private lateinit var pixmapDelDestello: Pixmap
     private var textoDeNotas = ""
     private var reloj = 0f
-    private var variante = 0
+    private var tiempoMano = 0f
     private var amplitud = 1f
     private var apretado = 0f
     private var gradoTexto = ""
@@ -145,6 +150,8 @@ class JuegoGdx(
         crearBrillo()
         ciclo = CicloDelMundo(oido, hayMusica, volumen)
         partida = ciclo.partida
+        partida.alCambiarElHistorial = { puente.guardarHistorialDeModos(it) }
+        partida.entrar(puente.historialDeModos)
         cosenos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { cos(-PI / 2 + 2 * PI * it / n).toFloat() } }
         senos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { sin(-PI / 2 + 2 * PI * it / n).toFloat() } }
     }
@@ -224,7 +231,8 @@ class JuegoGdx(
         partida.aspecto = ancho / alto
         partida.retrasoMs = puente.latenciaDeSalidaMs.toDouble()
         reloj += segundos
-        variante = TrazoAMano.variante(reloj)
+        tiempoMano += segundos
+        if (tiempoMano > 4096f) tiempoMano -= 4096f
         amplitud = 1f + 0.6f * ciclo.mundo.pulso
         apretado = max(0f, apretado - segundos / 0.3f)
         for (c in 0 until RutaDeToques.CARRILES) {
@@ -244,17 +252,61 @@ class JuegoGdx(
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         Gdx.gl.glEnable(GL20.GL_BLEND)
 
+        nivelesDelZoom[0] = partida.nivelGraves
+        nivelesDelZoom[1] = ciclo.mundo.alturaMedios
+        nivelesDelZoom[2] = partida.nivelAgudos
+        actualizarBarras(segundos)
+        val zoom = zoomAlRitmo.avanzar(segundos, ciclo.golpesDeBandaAhora, nivelesDelZoom)
+        aplicarZoom(zoom)
         dibujarLineas()
         dibujarRastro()
         dibujarObstaculos()
         dibujarPistaDelMonigote()
         dibujarPortal()
         dibujarSeguidor()
+        aplicarZoom(1f)
         dibujarNotas()
+        aplicarZoom(zoom)
         dibujarJugador()
         dibujarBrillos()
+        aplicarZoom(1f)
         dibujarPanel()
         dibujarMusica()
+    }
+
+    private fun actualizarBarras(segundos: Float) {
+        val mundo = ciclo.mundo
+        nivelesDeBarras[0] = mundo.alturaGraves
+        nivelesDeBarras[1] = mundo.alturaMedios
+        nivelesDeBarras[2] = mundo.alturaAgudos
+        val n = min(mundo.puntosDelPoligono, espectroDeBarras.size)
+        for (i in 0 until n) espectroDeBarras[i] = ((mundo.radio(i) - RADIO_BASE_DEL_ESPECTRO) / (1f - RADIO_BASE_DEL_ESPECTRO)).coerceIn(0f, 1f)
+        barras.avanzar(segundos, nivelesDeBarras, espectroDeBarras, n)
+    }
+
+    private fun dibujarBarras(hud: Float, d: Float) {
+        val x0 = margenIzquierdo + 24f * d
+        val ancho0 = 230f * d
+        val cy = alto - margenSuperior - 28f * d
+        val mitad = 15f * d
+        val paso = ancho0 / barras.cantidad
+        val grosor = max(2f, paso * 0.45f)
+        for (i in 0 until barras.cantidad) {
+            val h = mitad * (0.12f + 0.88f * barras.altura(i))
+            val cx = x0 + (i + 0.5f) * paso + TrazoAMano.ondulacion(i * 0.9f, 31 + i, tiempoMano) * 0.8f * d * amplitud
+            val tope = h + TrazoAMano.ondulacion(i * 0.9f + 4f, 57 + i, tiempoMano) * 0.8f * d * amplitud
+            formas.setColor(VERDE_R, VERDE_G, VERDE_B, (0.45f + 0.5f * barras.altura(i)) * hud)
+            formas.rectLine(cx, cy - tope, cx, cy + tope, grosor)
+            formas.circle(cx, cy - tope, grosor / 2f, 6)
+            formas.circle(cx, cy + tope, grosor / 2f, 6)
+        }
+    }
+
+    private fun aplicarZoom(zoom: Float) {
+        camara.zoom = 1f / zoom
+        camara.update()
+        formas.projectionMatrix = camara.combined
+        lote.projectionMatrix = camara.combined
     }
 
     private fun lineaCurva(y: Float, desde: Float, hasta: Float, grosor: Float, e: Float) {
@@ -272,14 +324,18 @@ class JuegoGdx(
 
     private fun dibujarDibujo(
         dib: Dibujo, cx: Float, cy: Float, anchoDestino: Float, altoDestino: Float, angulo: Float, volteado: Boolean,
-        r: Float, g: Float, b: Float, a: Float, grosorPx: Float, semilla: Int,
+        r: Float, g: Float, b: Float, a: Float, grosorPx: Float, semilla: Int, vibra: Boolean = false,
     ) {
-        val sx = anchoDestino / dib.ancho
-        val sy = altoDestino / dib.alto
-        val ca = cos(angulo)
-        val sa = sin(angulo)
+        val respira = TrazoAMano.respiracion(tiempoMano, semilla, 0.025f)
+        val sx = anchoDestino / dib.ancho * respira
+        val sy = altoDestino / dib.alto * (2f - respira)
+        val anguloVivo = angulo + TrazoAMano.balanceo(tiempoMano, semilla, 0.03f)
+        val ca = cos(anguloVivo)
+        val sa = sin(anguloVivo)
         val temblor = min(anchoDestino, altoDestino) * 0.012f * amplitud
         val signo = if (volteado) -1f else 1f
+        val pulsoVivo = ciclo.mundo.pulso
+        val agudosVivos = partida.nivelAgudos
         formas.setColor(r, g, b, a)
         for (k in dib.trazos.indices) {
             val t = dib.trazos[k]
@@ -287,8 +343,9 @@ class JuegoGdx(
             var ax = 0f
             var ay = 0f
             for (i in t.xs.indices) {
-                val lx = (t.xs[i] - dib.ancho / 2f) * sx + TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, variante) * temblor
-                val ly = -(t.ys[i] - dib.alto / 2f) * sy * signo + TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, variante) * temblor
+                val viva = if (vibra) 1f + VibracionDeObstaculos.desplazamiento(ciclo.onda.amplitud(VibracionDeObstaculos.indice(i + k * 5, semilla, ciclo.onda.puntos)), pulsoVivo, agudosVivos) else 1f
+                val lx = (t.xs[i] - dib.ancho / 2f) * sx * viva + TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, tiempoMano) * temblor
+                val ly = -(t.ys[i] - dib.alto / 2f) * sy * signo * viva + TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, tiempoMano) * temblor
                 val x = cx + lx * ca - ly * sa
                 val y = cy + lx * sa + ly * ca
                 if (i > 0) formas.rectLine(ax, ay, x, y, grosor) else if (t.xs.size == 1) formas.circle(x, y, grosor / 2f, 5)
@@ -320,12 +377,12 @@ class JuegoGdx(
             return
         }
         val d = ((xLado - MundoLateral.X_JUGADOR) / (1f - MundoLateral.X_JUGADOR)).coerceIn(-0.2f, 1.6f)
-        val s = 1f / (1f + PROFUNDIDAD * d)
-        val fx = ancho * (0.5f + (y - 0.5f) * CARRETERA * s)
-        val fy = alto * (HORIZONTE + (PISO - HORIZONTE) * s + CURVA * (1f - s) * (1f - s))
+        val fs = CascadaDelPiano.escala(d)
+        val fx = ancho * (0.5f + (y - 0.5f) * CARRETERA * fs)
+        val fy = alto * (PISO + (CIMA - PISO) * CascadaDelPiano.altura(d))
         px = xs + (fx - xs) * e
         py = ys + (fy - ys) * e
-        pesc = 1f + (s - 1f) * e
+        pesc = 1f + (fs - 1f) * e
     }
 
     private fun empezar() {
@@ -668,8 +725,73 @@ class JuegoGdx(
         if (m > 0.02f && e < 0.5f) terreno(mundo, m, d)
         hilo(mundo.inferior, mundo.perfil, true, m, VERDE_R, VERDE_G, VERDE_B, d, e)
         hilo(mundo.superior, mundo.perfil, false, m, NARANJA_R, NARANJA_G, NARANJA_B, d, e)
+        dibujarTrazoDelPiano(mundo, d, e)
 
         formas.end()
+    }
+
+    private fun dibujarTrazoDelPiano(mundo: MundoLateral, d: Float, e: Float) {
+        val modo = partida.modo
+        if (!modo.enPrimeraPersona || modo.mezcla <= 0.05f || e <= 0.05f) return
+        val v = mundo.velocidad
+        if (v <= 0f) return
+        val a = modo.mezcla
+        val alcanceMs = (1f - MundoLateral.X_JUGADOR) / v * 1000.0
+        val ahora = partida.tiempoMs
+        val trazo = partida.trazo
+        val lider = partida.bandaLider
+        for (k in 0 until 3) {
+            if (k == 1 && partida.carrilesActivos < 3) continue
+            val hilo = if (k == 0) mundo.inferior else if (k == 1) mundo.medio else mundo.superior
+            if (hilo.cantidad < 2) continue
+            val t = tinteDeTecla(k)
+            val foco = if (k == lider) 1f else 0.5f
+            val dir = if (k == 0) 1f else -1f
+            var ax = 0f
+            var ay = 0f
+            var sa = 1f
+            var ay2 = 0f
+            var ax2 = 0f
+            var sa2 = 1f
+            for (i in 0..PASOS_DEL_TRAZO) {
+                val u = i.toFloat() / PASOS_DEL_TRAZO
+                val x = 1f - u * (1f - MundoLateral.X_JUGADOR)
+                val tiempo = ahora - u * alcanceMs
+                val base = hilo.alturaEn(x) + dir * SEPARACION_DEL_TRAZO + TrazoAMano.ondulacion(i * 0.8f + k * 3f, 90 + k, tiempoMano) * 0.003f * amplitud
+                val sonido = max(0f, trazo.nivelSonido(k, tiempo) - PISO_DEL_SONIDO) / (1f - PISO_DEL_SONIDO)
+                val jugador = trazo.altura(k, tiempo)
+                val resultado = trazo.resultadoDeLaConsulta
+                proyectar(x, base + dir * ALTO_DEL_SONIDO * sonido, e)
+                val sx = px
+                val sy = py
+                val ss = pesc
+                proyectar(x, base + dir * ALTO_DEL_JUGADOR * jugador, e)
+                val jx = px
+                val jy = py
+                val js = pesc
+                if (i > 0) {
+                    formas.setColor(t[0], t[1], t[2], 0.55f * foco * a)
+                    formas.rectLine(ax, ay, sx, sy, max(0.8f, 1.3f * d * 0.5f * (sa + ss)))
+                    if (jugador > 0.01f) {
+                        when (resultado) {
+                            TrazoDelPiano.BIEN -> formas.setColor(0.85f, 1f, 0.9f, 0.95f * a)
+                            TrazoDelPiano.MAL -> formas.setColor(ROJO_R, ROJO_G, ROJO_B, 0.9f * a)
+                            else -> formas.setColor(AMBAR_R, AMBAR_G, AMBAR_B, 0.9f * a)
+                        }
+                    } else {
+                        formas.setColor(AMBAR_R, AMBAR_G, AMBAR_B, 0.3f * foco * a)
+                    }
+                    val grosor = (1.4f + 4.2f * jugador) * d * 0.5f * (sa2 + js)
+                    formas.rectLine(ax2, ay2, jx, jy, max(0.9f, grosor))
+                }
+                ax = sx
+                ay = sy
+                sa = ss
+                ax2 = jx
+                ay2 = jy
+                sa2 = js
+            }
+        }
     }
 
     private fun alfaDelJugador(): Float =
@@ -765,9 +887,10 @@ class JuegoGdx(
                 aro(cx, cy, rx * escala, ry * escala, NARANJA_R, NARANJA_G, NARANJA_B, (0.25f + 0.6f * p) * desvanecer, 2f * d * pesc, partida.idDelObstaculo(i))
                 aro(cx, cy, rx, ry, NARANJA_R, NARANJA_G, NARANJA_B, 0.18f * desvanecer, 1.2f * d * pesc, partida.idDelObstaculo(i) + 50)
             } else {
-                aro(cx, cy, rx * 1.2f, ry * 1.2f, NARANJA_R, NARANJA_G, NARANJA_B, 0.12f * desvanecer, 5f * d * pesc, partida.idDelObstaculo(i))
+                aro(cx, cy, rx, ry, NARANJA_R, NARANJA_G, NARANJA_B, 0.12f * desvanecer, 5f * d * pesc, partida.idDelObstaculo(i))
                 val dibObstaculo = dibujosDeObstaculos[partida.idDelObstaculo(i) % dibujosDeObstaculos.size]
-                dibujarDibujo(dibObstaculo, cx, cy, 2.3f * rx, 2.3f * ry, partida.idDelObstaculo(i) * 0.7f, false, NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * desvanecer, 0.45f * d * pesc, partida.idDelObstaculo(i))
+                val latido = 1.96f * VibracionDeObstaculos.escalaDeLatido(ciclo.mundo.pulso)
+                dibujarDibujo(dibObstaculo, cx, cy, latido * rx, latido * ry, partida.idDelObstaculo(i) * 0.7f, false, NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * desvanecer, 0.45f * d * pesc, partida.idDelObstaculo(i), true)
             }
         }
         formas.end()
@@ -778,7 +901,7 @@ class JuegoGdx(
         var ax = 0f
         var ay = 0f
         for (k in 0..PUNTOS_DEL_CIRCULO) {
-            val f = TrazoAMano.radio(k * 6.2831855f / PUNTOS_DEL_CIRCULO, semilla, variante, amplitud)
+            val f = TrazoAMano.radio(k * 6.2831855f / PUNTOS_DEL_CIRCULO, semilla, tiempoMano, amplitud)
             val x = cx + cosenosDelCirculo[k] * rx * f
             val y = cy + senosDelCirculo[k] * ry * f
             if (k > 0) formas.rectLine(ax, ay, x, y, max(0.8f, grosor))
@@ -889,10 +1012,10 @@ class JuegoGdx(
             val j = (i + 1) % n
             val ri = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
             val rj = mundo.radio(j * mundo.puntosDelPoligono / n) * tamano
-            val xi = cx + cosenos[n][i] * ri * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, variante) * temblor
-            val yi = cy + senos[n][i] * ri * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, variante) * temblor
-            val xj = cx + cosenos[n][j] * rj * ancha + TrazoAMano.ondulacion(j * 0.9f, 31, variante) * temblor
-            val yj = cy + senos[n][j] * rj * alta + TrazoAMano.ondulacion(j * 0.9f + 7f, 32, variante) * temblor
+            val xi = cx + cosenos[n][i] * ri * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, tiempoMano) * temblor
+            val yi = cy + senos[n][i] * ri * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, tiempoMano) * temblor
+            val xj = cx + cosenos[n][j] * rj * ancha + TrazoAMano.ondulacion(j * 0.9f, 31, tiempoMano) * temblor
+            val yj = cy + senos[n][j] * rj * alta + TrazoAMano.ondulacion(j * 0.9f + 7f, 32, tiempoMano) * temblor
             formas.setColor(VERDE_R, VERDE_G, VERDE_B, (0.14f + 0.12f * mundo.pulso) * a)
             trazo(xi, yi, xj, yj, 9f * d)
             formas.setColor(1f, 1f, 1f, a)
@@ -923,8 +1046,8 @@ class JuegoGdx(
         lote.begin()
         for (i in 0 until n) {
             val r = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
-            val x = cx + cosenos[n][i] * r * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, variante) * temblor
-            val y = cy + senos[n][i] * r * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, variante) * temblor
+            val x = cx + cosenos[n][i] * r * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, tiempoMano) * temblor
+            val y = cy + senos[n][i] * r * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, tiempoMano) * temblor
             val halo = 28f * d
             lote.setColor(VERDE_R, VERDE_G, VERDE_B, 0.45f * a)
             lote.draw(brillo, x - halo / 2f, y - halo / 2f, halo, halo)
@@ -954,7 +1077,7 @@ class JuegoGdx(
         for (i in 0..n) {
             val k = i % n
             val angulo = (2.0 * PI * k / n - PI / 2).toFloat()
-            val r = anillo * (1f + 0.38f * onda.amplitud(k) + 0.025f * amplitud * TrazoAMano.ondulacion(k * 0.25f, 120, variante))
+            val r = anillo * (1f + 0.38f * onda.amplitud(k) + 0.025f * amplitud * TrazoAMano.ondulacion(k * 0.25f, 120, tiempoMano))
             val x = cx + cos(angulo) * r
             val y = cy + sin(angulo) * r
             if (i > 0) {
@@ -1095,8 +1218,8 @@ class JuegoGdx(
             var ay = y0
             for (i in 1..pasos) {
                 val t = i.toFloat() / pasos
-                val bx = x0 + (x1 - x0) * t + TrazoAMano.ondulacion(i * 0.9f + k * 5f, semilla, variante) * 2.2f * amplitud
-                val by = y0 + (y1 - y0) * t + TrazoAMano.ondulacion(i * 0.9f + k * 5f + 9f, semilla + 3, variante) * 2.2f * amplitud
+                val bx = x0 + (x1 - x0) * t + TrazoAMano.ondulacion(i * 0.9f + k * 5f, semilla, tiempoMano) * 2.2f * amplitud
+                val by = y0 + (y1 - y0) * t + TrazoAMano.ondulacion(i * 0.9f + k * 5f + 9f, semilla + 3, tiempoMano) * 2.2f * amplitud
                 formas.rectLine(ax, ay, bx, by, grosor)
                 ax = bx
                 ay = by
@@ -1114,8 +1237,9 @@ class JuegoGdx(
         val anchoDeLaPista = ancho * RutaDeToques.ANCHO_DE_PISTA
         val x0 = ancho * 0.5f - anchoDeLaPista / 2f
         val ancha = anchoDeLaPista / n
-        val abajo = alto * 0.05f
-        val altura = alto * 0.26f
+        val abajo = alto * RutaDeToques.TECLA_ABAJO
+        val altura = alto * RutaDeToques.TECLA_ALTO
+        val lider = partida.bandaLider
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
         empezarFormas()
         for (k in 0 until n) {
@@ -1153,12 +1277,13 @@ class JuegoGdx(
                 continue
             }
             val extra = destelloDelCarril[k]
+            val foco = if (k == lider) 1f else 0.4f
             val abajoPulsada = if (teclaPulsada[k]) 1f else 0f
             val luz = max(extra, abajoPulsada)
-            formas.setColor(t[0], t[1], t[2], (0.06f + 0.34f * luz) * a)
+            formas.setColor(t[0], t[1], t[2], (0.04f + 0.14f * foco + 0.34f * luz) * a)
             formas.rect(kx, abajo, kw, altura)
-            formas.setColor(t[0], t[1], t[2], (0.8f + 0.2f * luz) * a)
-            rectanguloAMano(kx, abajo, kw, altura, 70 + k, 1f, (2.2f + 1.8f * extra + 1.6f * abajoPulsada) * d)
+            formas.setColor(t[0], t[1], t[2], (0.8f + 0.2f * luz) * foco * a)
+            rectanguloAMano(kx, abajo, kw, altura, 70 + k, 1f, (1.6f + 1.2f * foco + 1.8f * extra + 1.6f * abajoPulsada) * d)
             val anillo = anilloDelCarril[k]
             if (anillo > 0f) {
                 val p = 1f - anillo
@@ -1186,7 +1311,7 @@ class JuegoGdx(
         for (k in 0 until n) {
             val t = tinteDeTecla(k)
             val activa = k != 1 || partida.carrilesActivos >= 3
-            fuentePequena.setColor(t[0], t[1], t[2], a * (if (activa) 1f else 0.55f))
+            fuentePequena.setColor(t[0], t[1], t[2], a * (if (!activa) 0.55f else if (k == lider) 1f else 0.5f))
             val yTexto = abajo + altura * 0.5f + fuentePequena.capHeight / 2f + (if (activa) 0f else 6f * d)
             fuentePequena.draw(lote, etiquetaDeTecla(k), x0 + k * ancha, yTexto, ancha, Align.center, false)
         }
@@ -1411,7 +1536,7 @@ class JuegoGdx(
             formas.rectLine(x0, yBarra, x0 + (x1 - x0) * ficha.progreso(), yBarra, 3f * d)
         }
         if (hud > 0f) {
-            lineaOndulada(margenIzquierdo + 24f * d, margenIzquierdo + 24f * d + 230f * d, alto - margenSuperior - 28f * d, 5, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
+            dibujarBarras(hud, d)
             dibujarBarraDeVida(hud)
         }
         formas.end()
@@ -1510,7 +1635,7 @@ class JuegoGdx(
         for (k in 0..hasta) {
             val t = k.toFloat() / TrazoAMano.PUNTOS
             val angulo = INICIO_DEL_TRAZO + t * barrido
-            val f = TrazoAMano.radio(angulo, semilla, variante, amplitud) * TrazoAMano.cierre(t)
+            val f = TrazoAMano.radio(angulo, semilla, tiempoMano, amplitud) * TrazoAMano.cierre(t)
             val x = cx + cos(angulo) * rx * f
             val y = cy + sin(angulo) * ry * f
             if (k > 0) {
@@ -1527,11 +1652,11 @@ class JuegoGdx(
     private fun lineaOndulada(x1: Float, x2: Float, y: Float, semilla: Int, r: Float, g: Float, b: Float, a: Float, d: Float) {
         val paso = 20f * d
         var x = x1
-        var ay = y + TrazoAMano.ondulacion(x / ancho * 3f, semilla, variante) * 3f * d * amplitud
+        var ay = y + TrazoAMano.ondulacion(x / ancho * 3f, semilla, tiempoMano) * 3f * d * amplitud
         formas.setColor(r, g, b, a)
         while (x < x2) {
             val siguiente = min(x2, x + paso)
-            val by = y + TrazoAMano.ondulacion(siguiente / ancho * 3f, semilla, variante) * 3f * d * amplitud
+            val by = y + TrazoAMano.ondulacion(siguiente / ancho * 3f, semilla, tiempoMano) * 3f * d * amplitud
             formas.rectLine(x, ay, siguiente, by, 2.2f * d)
             x = siguiente
             ay = by
@@ -1612,9 +1737,8 @@ class JuegoGdx(
         const val SEPARACION_DE_REJILLA = 0.1f
         const val TAMANO_DEL_JUGADOR = 0.06f
         const val GANANCIA_DEL_DEDO = 1.4f
-        const val PROFUNDIDAD = 3f
-        const val HORIZONTE = 0.64f
         const val PISO = 0.14f
+        const val CIMA = 0.86f
         const val NITIDEZ_DEL_BRILLO = 0.45f
         const val NITIDEZ_DEL_DESTELLO = 0.6f
         const val UMBRAL_DEL_GESTO = 0.1f
@@ -1622,8 +1746,17 @@ class JuegoGdx(
         const val RADIO_DE_NOTA = 0.085f
         const val DESTELLO_SEGUNDOS = 0.18f
         const val ANILLO_SEGUNDOS = 0.35f
-        const val CURVA = 0.22f
         const val CARRETERA = RutaDeToques.ANCHO_DE_PISTA
+        const val PASOS_DEL_TRAZO = 28
+        const val CANTIDAD_DE_BARRAS = 15
+        const val RADIO_BASE_DEL_ESPECTRO = 0.35f
+        const val SEPARACION_DEL_TRAZO = 0.03f
+        const val ALTO_DEL_SONIDO = 0.05f
+        const val ALTO_DEL_JUGADOR = 0.11f
+        const val PISO_DEL_SONIDO = 0.35f
+        const val AMBAR_R = 1f
+        const val AMBAR_G = 0.85f
+        const val AMBAR_B = 0.35f
         const val R_JUGADOR_X_FP = Partida.R_JUGADOR * CARRETERA
         const val VIOLETA_R = 0.62f
         const val VIOLETA_G = 0.5f

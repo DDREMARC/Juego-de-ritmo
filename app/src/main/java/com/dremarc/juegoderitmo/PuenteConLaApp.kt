@@ -11,6 +11,9 @@ interface PuenteConLaApp {
     val etiquetaDeSincronia: String
     val musicaSonando: FichaDeMusica? get() = null
     val accesoALaMusica: Boolean get() = false
+    val historialDeModos: String get() = ""
+
+    fun guardarHistorialDeModos(texto: String) {}
 
     fun pedirAccesoALaMusica() {}
     fun pedirPermiso()

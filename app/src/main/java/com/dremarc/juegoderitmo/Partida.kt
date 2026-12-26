@@ -19,6 +19,8 @@ class Partida(
     val monigote: Monigote = Monigote(),
     val pinchos: Pinchos = Pinchos(),
 ) {
+    var cancion: PerfilDeCancion? = null
+    var partesDeCancion: PartesDeLaCancion? = null
     var fase = FaseDePartida.CALMA
         private set
     var vertices = VERTICES_INICIALES
@@ -99,9 +101,56 @@ class Partida(
     private var carrilPendiente = -1
     private var portalLlegadaMs = 0.0
     private var segundosParaElPortal = PORTAL_ESPERA_INICIAL
+    private var restoDeBeats = 0f
+    private var beatsDeseados = 0f
+    private var beatsUsados = 1
+    private var segundosDesdeElPortal = PORTAL_ESPACIO_MINIMO
+    private var parteAnterior = PartesDeLaCancion.Parte.CALMA
+
+    private val cola = ColaDeModos({ azar() })
+    private var modoDelPortal = -1
+    var alCambiarElHistorial: ((String) -> Unit)? = null
 
     init {
         modo.porEnergia = false
+        cola.registrar(ColaDeModos.ORBE)
+    }
+
+    fun entrar(historial: String?) {
+        cola.cargar(historial)
+        var s = semilla xor System.nanoTime().toInt()
+        if (s == 0) s = 1
+        semilla = s
+        azar()
+        azar()
+        val elegido = cola.elegir()
+        nave = elegido == ColaDeModos.NAVE
+        modo.empezarEn(escenaDe(elegido))
+        anotar(elegido)
+        modoDelPortal = -1
+        escenaAnterior = centinela(modo.escena)
+        seguirLaEscena(true)
+    }
+
+    private fun escenaDe(m: Int) = when (m) {
+        ColaDeModos.PIANO -> Escena.PRIMERA_PERSONA
+        ColaDeModos.OLA, ColaDeModos.NAVE -> Escena.OLA
+        ColaDeModos.MONIGOTE -> Escena.MONIGOTE
+        else -> Escena.ORBE
+    }
+
+    private fun modoActual() = when (modo.escena) {
+        Escena.PRIMERA_PERSONA -> ColaDeModos.PIANO
+        Escena.OLA -> if (nave) ColaDeModos.NAVE else ColaDeModos.OLA
+        Escena.MONIGOTE -> ColaDeModos.MONIGOTE
+        Escena.ORBE -> ColaDeModos.ORBE
+    }
+
+    private fun centinela(e: Escena) = if (e == Escena.OLA || e == Escena.MONIGOTE) Escena.ORBE else e
+
+    private fun anotar(m: Int) {
+        cola.registrar(m)
+        alCambiarElHistorial?.invoke(cola.guardar())
     }
 
     var destinoDelPortal = Escena.PRIMERA_PERSONA
@@ -169,6 +218,12 @@ class Partida(
     private val ultimoFinDeSostenidoMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
     var pistaDelPiano = 0
         private set
+    val trazo = TrazoDelPiano()
+    private val lider = LiderDeBanda()
+    private val nivelesDelLider = FloatArray(3)
+    private var ultimoGolpeDelLiderMs = Double.NEGATIVE_INFINITY
+    val bandaLider: Int
+        get() = lider.banda
     private var segundosDeLaPista = 0f
 
     private val ys = FloatArray(MAXIMO_DE_OBSTACULOS)
@@ -226,7 +281,7 @@ class Partida(
         jugadorY = 0.5f
         predictor.reiniciar()
         intensidad.reiniciar()
-        modo.volverDeLado()
+        modo.quedarseAqui()
         seguidor.reiniciar(1.5f)
         velocidadCancion.reiniciar()
         ola.y = 0.5f
@@ -234,7 +289,7 @@ class Partida(
         notas.reiniciar()
         grietas = 0
         acierroPendiente = Acierto.NADA
-        escenaAnterior = modo.escena
+        escenaAnterior = centinela(modo.escena)
         olaActiva = false
         nivelGraves = 0f
         nivelAgudos = 0f
@@ -259,16 +314,22 @@ class Partida(
         sobreElRastro = false
         vozActivaAntes = false
         rastro.reiniciar()
+        seguirLaEscena(true)
         hayPortal = false
         portalRecogidoAhora = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
+        segundosDesdeElPortal = PORTAL_ESPACIO_MINIMO
+        parteAnterior = PartesDeLaCancion.Parte.CALMA
+        restoDeBeats = 0f
     }
 
     fun tocarNota(carril: Int): Acierto {
         if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
         if (carril !in 0 until 3 || (carril == 1 && carrilesActivos < 3)) return Acierto.NADA
+        trazo.tocar(carril, tiempoMs)
         val resultado = notas.tocar(carril, tiempoMs)
         if (resultado != Acierto.NADA) {
+            trazo.calificar(carril, true, tiempoMs)
             puntos += if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN
             acierroPendiente = resultado
             carrilPendiente = carril
@@ -279,7 +340,10 @@ class Partida(
     }
 
     fun teclaAbajo(tecla: Int, abajo: Boolean) {
-        if (tecla in teclasAbajo.indices) teclasAbajo[tecla] = abajo
+        if (tecla in teclasAbajo.indices) {
+            teclasAbajo[tecla] = abajo
+            trazo.sostener(tecla, abajo, tiempoMs)
+        }
     }
 
     fun saltar(): Boolean {
@@ -338,6 +402,7 @@ class Partida(
         modo.avanzar(segundos, mundo.elevacion)
         muestrearLaVoz(segundos, espectro)
         seguirLaEscena()
+        vigilarLaCancion(segundos)
 
         if (!(modo.enOla && !modo.transitando)) {
             olaActiva = false
@@ -413,6 +478,43 @@ class Partida(
         puntosPendientes -= enteros
     }
 
+    fun sensibilidadDeLaCancion(): Float = cancion?.sensibilidad() ?: 1f
+
+    private fun factorDeDificultad(): Float {
+        val c = cancion
+        val p = partesDeCancion
+        if (c == null && p == null) return 1f
+        var f = if (c == null) 0f else (c.exigencia() - EXIGENCIA_MEDIA) * DIFICULTAD_POR_EXIGENCIA
+        if (p != null) {
+            f += when (p.parte) {
+                PartesDeLaCancion.Parte.CALMA -> -DIFICULTAD_POR_PARTE
+                PartesDeLaCancion.Parte.CLIMAX -> DIFICULTAD_POR_PARTE
+                PartesDeLaCancion.Parte.SOSTENIDO -> DIFICULTAD_POR_PARTE / 3f
+                PartesDeLaCancion.Parte.SUBIDA -> 0f
+            }
+        }
+        return 1f + f.coerceIn(-DIFICULTAD_MAXIMA, DIFICULTAD_MAXIMA)
+    }
+
+    private fun factorDeSeparacionDeNotas(): Double {
+        val c = cancion ?: return 1.0
+        return (c.separacionDeNotasMs() / SEPARACION_DE_NOTAS_MEDIA_MS).toDouble().coerceIn(FACTOR_MINIMO_DE_NOTAS, FACTOR_MAXIMO_DE_NOTAS)
+    }
+
+    private fun vigilarLaCancion(segundos: Float) {
+        segundosDesdeElPortal += segundos
+        val p = partesDeCancion ?: return
+        val nueva = p.parte
+        val previa = parteAnterior
+        parteAnterior = nueva
+        if (!p.cambioAhora || nueva == previa) return
+        val sube = nueva == PartesDeLaCancion.Parte.CLIMAX ||
+            (previa == PartesDeLaCancion.Parte.CALMA && nueva == PartesDeLaCancion.Parte.SUBIDA)
+        if (!sube || hayPortal || !conPortal || modo.transitando || modo.pendiente) return
+        if (segundosDesdeElPortal < PORTAL_ESPACIO_MINIMO) return
+        segundosParaElPortal = min(segundosParaElPortal, PORTAL_ESPERA_ADELANTADA)
+    }
+
     private fun avanzarElPortal(segundos: Float) {
         if (!conPortal) {
             hayPortal = false
@@ -430,11 +532,12 @@ class Partida(
             }
             if (tiempoMs < portalLlegadaMs) return
             hayPortal = false
+            segundosDesdeElPortal = 0f
             val alcance = if (modo.enOla) PORTAL_ALCANCE_EN_OLA else if (modo.enMonigote) PORTAL_ALCANCE_EN_MONIGOTE else PORTAL_RADIO + R_JUGADOR
             if (abs(yDelPortal - yDelJugador) < alcance) {
                 portalRecogidoAhora = true
                 puntos += PUNTOS_DEL_PORTAL
-                modo.pedirCambio(destinoDelPortal)
+                irAlDestinoDelPortal()
             } else {
                 segundosParaElPortal = PORTAL_ESPERA_TRAS_FALLAR
             }
@@ -462,17 +565,12 @@ class Partida(
         portalLlegadaMs = llegada
         destinoDelPortal = otroModo()
         hayPortal = true
+        segundosDesdeElPortal = 0f
     }
 
     private fun otroModo(): Escena {
-        val otros = Escena.values()
-        var salto = 1 + (azar() * (otros.size - 1)).toInt().coerceAtMost(otros.size - 2)
-        var indice = modo.escena.ordinal
-        while (salto > 0) {
-            indice = (indice + 1) % otros.size
-            salto--
-        }
-        return otros[indice]
+        modoDelPortal = cola.elegir()
+        return escenaDe(modoDelPortal)
     }
 
     private fun hayPinchoCerca(llegada: Double, separacionMs: Double): Boolean {
@@ -487,14 +585,14 @@ class Partida(
         return false
     }
 
-    private fun seguirLaEscena() {
+    private fun seguirLaEscena(reentrada: Boolean = false) {
         val escena = modo.escena
         if (escena == escenaAnterior) {
             if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(jugadorY)
             return
         }
         if (escena == Escena.OLA) {
-            nave = azar() < 0.5f
+            if (!reentrada) nave = decidirLaNave()
             golpesDeMuro = 0
             segundosSinMuro = 0f
             ola.reiniciar()
@@ -524,6 +622,44 @@ class Partida(
         obstaculosExtra = 0
         segundosDeUnaOndaPendiente = 0f
         escenaAnterior = escena
+        if (!reentrada) {
+            modoDelPortal = -1
+            anotar(modoActual())
+        }
+    }
+
+    fun irAlDestinoDelPortal() {
+        if (destinoDelPortal == Escena.OLA && modo.enOla && !modo.transitando) {
+            cambiarDeOla()
+        } else {
+            modo.pedirCambio(destinoDelPortal)
+        }
+    }
+
+    private fun cambiarDeOla() {
+        nave = modoDelPortal == ColaDeModos.NAVE
+        val y = ola.y
+        ola.reiniciar()
+        ola.inercia = nave
+        ola.y = y
+        modo.quedarseAqui()
+        segundosParaElGiro = PRIMER_GIRO_MIN + PRIMER_GIRO_EXTRA * azar()
+        golpesDeMuro = 0
+        segundosSinMuro = 0f
+        invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_ENTRAR_EN_OLA)
+        hayPortal = false
+        segundosParaElPortal = PORTAL_ESPERA_INICIAL
+        modoDelPortal = -1
+        anotar(modoActual())
+    }
+
+    private fun decidirLaNave(): Boolean {
+        if (modoDelPortal == ColaDeModos.NAVE) return true
+        if (modoDelPortal == ColaDeModos.OLA) return false
+        val navePuede = cola.disponible(ColaDeModos.NAVE)
+        val olaPuede = cola.disponible(ColaDeModos.OLA)
+        if (navePuede != olaPuede) return navePuede
+        return azar() < 0.5f
     }
 
     private fun dentroDelPasillo(y: Float): Float {
@@ -599,13 +735,14 @@ class Partida(
     private fun crearPinchos(confiable: Boolean, golpe: Boolean) {
         if (pinchos.cantidad > Pinchos.CAPACIDAD - 3) return
         val ultima = pinchos.ultimaLlegada()
+        val grupo = MS_MINIMOS_ENTRE_GRUPOS / factorDeDificultad()
         val llegada: Double
         if (confiable) {
             val periodo = predictor.periodoMs
             if (ultima.isNaN()) {
                 llegada = predictor.proximoGolpe(tiempoMs + LEAD_DE_PINCHOS_MS - retrasoMs) + retrasoMs
             } else {
-                val golpes = max(1, Math.ceil(MS_MINIMOS_ENTRE_GRUPOS / periodo).toInt())
+                val golpes = max(1, Math.ceil(grupo / periodo).toInt())
                 var candidata = predictor.golpeMasCercano(ultima + golpes * periodo - retrasoMs) + retrasoMs
                 if (candidata - tiempoMs > LEAD_DE_PINCHOS_MS) return
                 if (candidata < tiempoMs + LEAD_DE_PINCHOS_MS * 0.7) candidata = predictor.proximoGolpe(tiempoMs + LEAD_DE_PINCHOS_MS - retrasoMs) + retrasoMs
@@ -614,10 +751,10 @@ class Partida(
             if (llegada.isNaN()) return
         } else {
             if (!golpe) return
-            if (!ultima.isNaN() && tiempoMs + LEAD_DE_PINCHOS_MS - ultima < MS_MINIMOS_ENTRE_GRUPOS) return
+            if (!ultima.isNaN() && tiempoMs + LEAD_DE_PINCHOS_MS - ultima < grupo) return
             llegada = tiempoMs + LEAD_DE_PINCHOS_MS
         }
-        if (!ultima.isNaN() && llegada - ultima < MS_MINIMOS_ENTRE_GRUPOS) return
+        if (!ultima.isNaN() && llegada - ultima < grupo) return
         if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
         val cruceDelOrbe = cruceDelSeguidorMs()
         if (!cruceDelOrbe.isNaN() && abs(llegada - cruceDelOrbe) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return
@@ -722,6 +859,9 @@ class Partida(
         graciaHastaMs = 0.0
         pistaDelPiano = 0
         segundosDeLaPista = 0f
+        trazo.reiniciar()
+        lider.reiniciar()
+        ultimoGolpeDelLiderMs = Double.NEGATIVE_INFINITY
         falloDeTocarPendiente = false
         ultimaGrietaMs = Double.NEGATIVE_INFINITY
         ultimaNotaMs = Double.NEGATIVE_INFINITY
@@ -741,13 +881,22 @@ class Partida(
         }
     }
 
+    private fun otraSostenida(banda: Int): Boolean {
+        for (b in 0 until 3) if (b != banda && segundosSostenida[b] > 0f) return true
+        return false
+    }
+
     private fun carrilDeBanda(banda: Int): Int = if (banda == 1 && carrilesActivos < 3) -1 else banda
 
     private fun elegirBanda(golpesDeBanda: BooleanArray): Int {
-        if (golpesDeBanda[0]) {
-            ultimoGolpeGraveMs = tiempoMs
-            return 0
+        if (golpesDeBanda[0]) ultimoGolpeGraveMs = tiempoMs
+        val guia = lider.banda
+        if (golpesDeBanda[guia] && (guia != 1 || carrilesActivos >= 3)) {
+            ultimoGolpeDelLiderMs = tiempoMs
+            return guia
         }
+        if (tiempoMs - ultimoGolpeDelLiderMs < MS_DE_RESPETO_AL_LIDER) return -1
+        if (golpesDeBanda[0]) return 0
         if (tiempoMs - ultimoGolpeGraveMs < MS_SIN_OTROS_TRAS_UN_BOMBO) return -1
         if (golpesDeBanda[1] && carrilesActivos >= 3) return 1
         if (golpesDeBanda[2]) return 2
@@ -793,6 +942,9 @@ class Partida(
             notas.limpiar()
             for (k in 0 until 3) ultimoGolpeOidoPorCarrilMs[k] = tiempoMs
         }
+        for (b in 0 until 3) nivelesDelLider[b] = alturaDeBanda(b)
+        lider.avanzar(segundos, golpesDeBanda, nivelesDelLider, carrilesActivos >= 3)
+        trazo.muestrear(tiempoMs, nivelesDelLider[0], nivelesDelLider[1], nivelesDelLider[2])
         val bandaOida = elegirBanda(golpesDeBanda)
         val carrilOido = if (bandaOida >= 0) carrilDeBanda(bandaOida) else -1
         for (banda in 0 until 3) {
@@ -803,6 +955,7 @@ class Partida(
         }
         if (carrilOido >= 0 && tiempoMs >= silencioHastaPorCarrilMs[carrilOido]) {
             if (tiempoMs - tapHuerfano[carrilOido] <= MS_DE_TOQUE_ADELANTADO) {
+                trazo.calificar(carrilOido, true, tapHuerfano[carrilOido])
                 tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
                 notas.acertarSinNota()
                 puntos += PUNTOS_BIEN
@@ -816,6 +969,7 @@ class Partida(
         val enGracia = tiempoMs < graciaHastaMs
         for (k in 0 until 3) {
             if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < MS_DE_TOQUE_ADELANTADO) continue
+            trazo.calificar(k, false, tapHuerfano[k])
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
             falloDeNotaAhora = true
             carrilDelFalloAhora = k
@@ -835,7 +989,8 @@ class Partida(
             val carril = carrilDeBanda(banda)
             if (carril < 0) continue
             if (golpesDeBanda[banda]) segundosSinGolpe[banda] = 0f else segundosSinGolpe[banda] += segundos
-            val sostenida = tiempoMs >= silencioHastaPorCarrilMs[carril] && tiempoMs - ultimoFinDeSostenidoMs[carril] >= MS_ENTRE_SOSTENIDOS && alturaDeBanda(banda) >= UMBRAL_DE_SOSTENIDO && nivelAbsolutoDeBanda(banda, espectro) >= NIVEL_ABSOLUTO_PARA_SOSTENER && segundosSinGolpe[banda] >= SEGUNDOS_SIN_GOLPE_PARA_SOSTENER
+            val puedeEmpezar = banda == lider.banda && !otraSostenida(banda)
+            val sostenida = (puedeEmpezar || segundosSostenida[banda] > 0f) && tiempoMs >= silencioHastaPorCarrilMs[carril] && tiempoMs - ultimoFinDeSostenidoMs[carril] >= MS_ENTRE_SOSTENIDOS && alturaDeBanda(banda) >= UMBRAL_DE_SOSTENIDO && nivelAbsolutoDeBanda(banda, espectro) >= NIVEL_ABSOLUTO_PARA_SOSTENER && segundosSinGolpe[banda] >= SEGUNDOS_SIN_GOLPE_PARA_SOSTENER
             if (!sostenida) {
                 if (segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER) ultimoFinDeSostenidoMs[carril] = tiempoMs
                 segundosSostenida[banda] = 0f
@@ -852,24 +1007,27 @@ class Partida(
                 puntosPendientes -= enteros
                 if (!retencionConfirmada[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                     retencionConfirmada[banda] = true
+                    trazo.calificar(carril, true, trazo.inicioDelUltimo(carril))
                     acierroPendiente = Acierto.PERFECTO
                     carrilPendiente = carril
                 }
             } else if (!retencionConfirmada[banda] && !retencionFallida[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                 retencionFallida[banda] = true
+                trazo.calificar(carril, false, trazo.inicioDelUltimo(carril))
                 falloDeNotaAhora = true
                 carrilDelFalloAhora = carril
                 if (!enGracia) agrietar()
             }
         }
-        if (modo.segundosEnElModo >= SEGUNDOS_DEL_PIANO && !modo.pendiente) modo.pedirCambio(Escena.ORBE)
+        if (modo.segundosEnElModo >= SEGUNDOS_DEL_PIANO && !modo.pendiente) modo.pedirCambio(otroModo())
         if (modo.pendiente) modo.comenzarCambio()
     }
 
     private fun pedirNota(carril: Int) {
         val llegada = tiempoMs + retrasoMs + MS_DE_REACCION - edadActual
-        val cerca = tiempoMs - ultimaNotaMs < MS_ENTRE_NOTAS_DEL_PIANO
-        if (tiempoMs - ultimaNotaPorCarrilMs[carril] < MS_ENTRE_NOTAS_DE_UNA_TECLA) {
+        val escala = factorDeSeparacionDeNotas()
+        val cerca = tiempoMs - ultimaNotaMs < MS_ENTRE_NOTAS_DEL_PIANO * escala
+        if (tiempoMs - ultimaNotaPorCarrilMs[carril] < MS_ENTRE_NOTAS_DE_UNA_TECLA * escala) {
             ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
             return
         }
@@ -917,6 +1075,13 @@ class Partida(
 
     private fun leadActualMs(): Double = LEAD_SUAVE_MS + (LEAD_DURO_MS - LEAD_SUAVE_MS) * intensidad.valor
 
+    private fun beatsEntreOndas(factor: Float): Int {
+        if (ondasPorGolpe > 0) return 1
+        beatsDeseados = tiemposEntreOndas() / factor + restoDeBeats
+        beatsUsados = max(1, kotlin.math.floor(beatsDeseados + 1e-4f).toInt())
+        return beatsUsados
+    }
+
     private fun tiemposEntreOndas(): Int = 3 - Math.round(2f * nivelAgudos)
 
     private fun ajustarLlegadas() {
@@ -944,8 +1109,9 @@ class Partida(
 
     private fun crearOnda(confiable: Boolean, golpe: Boolean) {
         val lead = leadActualMs()
+        val factor = factorDeDificultad()
         val extra = min(obstaculosExtra, MAXIMO_EXTRA_POR_ONDA)
-        val maximoPorOnda = 1 + Math.round(4f * nivelAgudos) + extra
+        val maximoPorOnda = Math.round((1f + 4f * nivelAgudos) * factor) + extra
         if (cantidadDeObstaculos + maximoPorOnda > MAXIMO_DE_OBSTACULOS) return
         var llegada: Double
         if (confiable) {
@@ -953,7 +1119,7 @@ class Partida(
             if (ultimaLlegadaMs.isNaN()) {
                 llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             } else {
-                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + (if (ondasPorGolpe > 0) 1 else tiemposEntreOndas()) * periodo - retrasoMs) + retrasoMs
+                llegada = predictor.golpeMasCercano(ultimaLlegadaMs + (beatsEntreOndas(factor)) * periodo - retrasoMs) + retrasoMs
                 if (llegada - tiempoMs > lead) return
                 if (llegada < tiempoMs + lead * 0.7) llegada = predictor.proximoGolpe(tiempoMs + lead - retrasoMs) + retrasoMs
             }
@@ -964,7 +1130,7 @@ class Partida(
         } else {
             if (!golpe && ondasPorGolpe == 0 && obstaculosExtra == 0) return
             llegada = tiempoMs + lead
-            val separacion = max(MS_ENTRE_ONDAS, MS_SIN_RITMO_SUAVE - (MS_SIN_RITMO_SUAVE - MS_SIN_RITMO_DURO) * nivelAgudos)
+            val separacion = max(MS_ENTRE_ONDAS, (MS_SIN_RITMO_SUAVE - (MS_SIN_RITMO_SUAVE - MS_SIN_RITMO_DURO) * nivelAgudos) / factor)
             if (!ultimaLlegadaMs.isNaN() && llegada - ultimaLlegadaMs < separacion) return
             if (!separadaDeLasDemas(llegada, MS_ENTRE_ONDAS, -1)) return
             if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
@@ -975,6 +1141,7 @@ class Partida(
         poblarOnda(llegada, maximoPorOnda)
         val colocados = cantidadDeObstaculos - antes
         if (colocados > 0) {
+            if (confiable && ondasPorGolpe == 0) restoDeBeats = beatsDeseados - beatsUsados
             if (ondasPorGolpe > 0) {
                 ondasPorGolpe--
                 golpesDeGravesContados++
@@ -1007,7 +1174,7 @@ class Partida(
         val onda = siguienteOnda++
         var puestos = 0
         for (k in 0 until cuantos) {
-            val radio = radioBase * (0.85f + 0.3f * azar())
+            val radio = VibracionDeObstaculos.radioDeCreacion(radioBase, azar(), nivelAgudos)
             var y = Float.NaN
             if (k == 0 && abs(jugadorY - corredor) > mitad + radio + R_JUGADOR) {
                 y = jugadorY
@@ -1155,6 +1322,7 @@ class Partida(
         private const val MS_SIN_OTROS_TRAS_UN_BOMBO = 80.0
         private const val MS_DE_GRACIA_DEL_PIANO = 7000.0
         private const val MS_ENTRE_NOTAS_DEL_PIANO = 450.0
+        private const val MS_DE_RESPETO_AL_LIDER = 500.0
         private const val MS_ENTRE_NOTAS_DE_UNA_TECLA = 700.0
         private const val MS_ENTRE_GRIETAS = 900.0
         private const val MS_ENTRE_SOSTENIDOS = 1500.0
@@ -1192,6 +1360,15 @@ class Partida(
         private const val PORTAL_ESPERA_TRAS_FALLAR = 7f
         private const val PORTAL_REINTENTO = 0.7f
         private const val PORTAL_MINIMO_EN_EL_MODO = 14f
+        private const val PORTAL_ESPACIO_MINIMO = 4f
+        private const val PORTAL_ESPERA_ADELANTADA = 1f
+        private const val DIFICULTAD_MAXIMA = 0.25f
+        private const val DIFICULTAD_POR_PARTE = 0.15f
+        private const val DIFICULTAD_POR_EXIGENCIA = 0.3f
+        private const val EXIGENCIA_MEDIA = 0.3f
+        private const val SEPARACION_DE_NOTAS_MEDIA_MS = 525f
+        private const val FACTOR_MINIMO_DE_NOTAS = 0.8
+        private const val FACTOR_MAXIMO_DE_NOTAS = 1.5
         private const val PORTAL_SEPARACION_MS = 700.0
         private const val SEGUNDOS_DE_NIVEL = 1.2f
         private const val MAXIMO_DE_OBSTACULOS = 32

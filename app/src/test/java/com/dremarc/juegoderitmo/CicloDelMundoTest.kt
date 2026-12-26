@@ -95,7 +95,7 @@ class CicloDelMundoTest {
         assertEquals(Partida.VERTICES_INICIALES, ciclo.partida.vertices)
     }
 
-    @Test fun `al volver al menu no quedan obstaculos y la vista de primera persona regresa sola`() {
+    @Test fun `al volver al menu no quedan obstaculos y se sigue en el mismo modo`() {
         val oido = OidoFalso()
         val ciclo = CicloDelMundo(oido, { true }, { 7 })
         ciclo.jugando = true
@@ -106,7 +106,7 @@ class CicloDelMundoTest {
         ciclo.jugando = false
         assertEquals(0, ciclo.partida.cantidadDeObstaculos)
         repeat(60 * 3) { ciclo.avanzar(1f / 60f, 4000.0 + it * 16.67) }
-        assertEquals(0f, ciclo.partida.modo.mezcla, 0f)
+        assertEquals(1f, ciclo.partida.modo.mezcla, 0f)
         assertEquals(0, ciclo.partida.cantidadDeObstaculos)
     }
 

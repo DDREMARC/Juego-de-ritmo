@@ -57,6 +57,24 @@ class ModoDeVista {
         sostenido = 0f
     }
 
+    fun empezarEn(destino: Escena) {
+        reiniciar()
+        escena = destino
+        desde = destino
+        mezcla = fp(destino)
+        mezclaOla = ola(destino)
+        mezclaMonigote = mon(destino)
+    }
+
+    fun quedarseAqui() {
+        pendiente = false
+        destinoPedido = null
+        volverAlTerminar = false
+        if (transitando) animar(SEGUNDOS_DE_CAMBIO)
+        segundosEnElModo = 0f
+        sostenido = 0f
+    }
+
     fun forzarCambio() {
         if (transitando) return
         comenzarCambio()
@@ -72,7 +90,7 @@ class ModoDeVista {
                 when (escena) {
                     Escena.ORBE -> Escena.PRIMERA_PERSONA
                     Escena.PRIMERA_PERSONA -> Escena.OLA
-                    Escena.OLA -> Escena.ORBE
+                    Escena.OLA -> Escena.MONIGOTE
                     Escena.MONIGOTE -> Escena.ORBE
                 }
             },

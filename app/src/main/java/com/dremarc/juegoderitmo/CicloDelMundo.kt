@@ -22,8 +22,16 @@ class CicloDelMundo(
     var golpeDeGravesAhora = false
         private set
     val golpesDeBandaAhora = BooleanArray(3)
+    val caracteristicas = Caracteristicas()
+    val perfil = PerfilDeCancion()
+    val partes = PartesDeLaCancion()
     var datos = ""
         private set
+
+    init {
+        partida.cancion = perfil
+        partida.partesDeCancion = partes
+    }
 
     private var tasaUsada = oido.tasaDeMuestreoHz
     private var golpes = DetectorDeGolpes(tasaUsada)
@@ -40,6 +48,8 @@ class CicloDelMundo(
 
     fun empezarPartida() {
         partida.reiniciar()
+        perfil.reiniciar()
+        partes.reiniciar()
     }
 
     fun avanzar(segundos: Float, horaMs: Double) {
@@ -58,6 +68,15 @@ class CicloDelMundo(
         golpeDeGravesAhora = procesada && golpes.golpeDeGraves
         for (k in golpesDeBandaAhora.indices) golpesDeBandaAhora[k] = procesada && golpes.golpeDeBanda[k]
         if (golpeAhora) totalGolpes++
+        if (procesada) {
+            golpes.llenar(caracteristicas)
+        } else if (muestras == null) {
+            caracteristicas.nivel = 0f
+            caracteristicas.flujo = 0f
+            caracteristicas.golpes = 0
+        } else {
+            caracteristicas.golpes = 0
+        }
 
         segundosSinPreguntar += segundos
         if (segundosSinPreguntar >= SEGUNDOS_ENTRE_PREGUNTAS) {
@@ -68,6 +87,10 @@ class CicloDelMundo(
         estado = silencio.revisar(muestras, segundos, suena, volumenActual)
 
         val activo = estado == Estado.OYENDO && suena && muestras != null
+        if (activo) {
+            perfil.avanzar(segundos, caracteristicas)
+            partes.avanzar(segundos, caracteristicas)
+        }
         onda.avanzar(segundos, if (activo) muestras else null)
         if (activo || jugando) {
             mundo.avanzar(
