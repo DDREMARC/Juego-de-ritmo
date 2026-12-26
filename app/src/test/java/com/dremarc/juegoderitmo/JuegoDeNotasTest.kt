@@ -11,7 +11,7 @@ class JuegoDeNotasTest {
         j.agregar(1, 1000.0)
         j.agregar(2, 2000.0)
         assertEquals(Acierto.PERFECTO, j.tocar(1, 1030.0))
-        assertEquals(Acierto.BIEN, j.tocar(2, 2100.0))
+        assertEquals(Acierto.BIEN, j.tocar(2, 2160.0))
         assertEquals(2, j.aciertos)
         assertEquals(2, j.racha)
     }
@@ -19,20 +19,29 @@ class JuegoDeNotasTest {
     @Test fun `un toque lejos o en otro carril no cuenta`() {
         val j = JuegoDeNotas()
         j.agregar(1, 1000.0)
-        assertEquals(Acierto.NADA, j.tocar(1, 1200.0))
+        assertEquals(Acierto.NADA, j.tocar(1, 1300.0))
         assertEquals(Acierto.NADA, j.tocar(0, 1000.0))
         assertEquals(0, j.aciertos)
     }
 
-    @Test fun `un toque sin nota rompe la racha`() {
+    @Test fun `un toque sin nota no rompe la racha`() {
         val j = JuegoDeNotas()
         j.agregar(0, 1000.0)
         j.agregar(0, 2000.0)
         assertEquals(Acierto.PERFECTO, j.tocar(0, 1000.0))
         assertEquals(1, j.racha)
         assertEquals(Acierto.NADA, j.tocar(3, 1500.0))
-        assertEquals(0, j.racha)
+        assertEquals(1, j.racha)
         assertEquals(1, j.mejorRacha)
+    }
+
+    @Test fun `romper la racha la deja en cero`() {
+        val j = JuegoDeNotas()
+        j.acertarSinNota()
+        j.acertarSinNota()
+        j.romperRacha()
+        assertEquals(0, j.racha)
+        assertEquals(2, j.mejorRacha)
     }
 
     @Test fun `una nota se acierta una sola vez`() {
@@ -73,6 +82,16 @@ class JuegoDeNotasTest {
         assertTrue(j.cantidad <= 24)
     }
 
+    @Test fun `quitar una nota pendiente la saca de la lista`() {
+        val j = JuegoDeNotas()
+        j.agregar(2, 1000.0)
+        j.agregar(0, 1500.0)
+        assertTrue(j.quitarPendiente(2, 900.0))
+        assertFalse(j.quitarPendiente(2, 900.0))
+        assertEquals(1, j.cantidad)
+        assertEquals(0, j.carril(0))
+    }
+
     @Test fun `las notas viejas salen de la lista`() {
         val j = JuegoDeNotas()
         j.agregar(0, 1000.0)
@@ -86,9 +105,9 @@ class JuegoDeNotasTest {
     @Test fun `con dos notas cercanas elige la mas cercana al toque`() {
         val j = JuegoDeNotas()
         j.agregar(0, 1000.0)
-        j.agregar(0, 1200.0)
-        assertEquals(Acierto.BIEN, j.tocar(0, 1110.0))
-        j.avanzar(1110.0)
+        j.agregar(0, 1300.0)
+        assertEquals(Acierto.BIEN, j.tocar(0, 1190.0))
+        j.avanzar(1190.0)
         var pendientes = 0
         for (i in 0 until j.cantidad) if (j.estado(i) == JuegoDeNotas.PENDIENTE) pendientes++
         assertEquals(1, pendientes)

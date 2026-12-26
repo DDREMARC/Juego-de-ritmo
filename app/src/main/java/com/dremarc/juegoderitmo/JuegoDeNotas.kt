@@ -17,6 +17,8 @@ class JuegoDeNotas {
         private set
     var falloAhora = false
         private set
+    var carrilDelFallo = -1
+        private set
     var aciertoAhora = Acierto.NADA
         private set
     var carrilDelAcierto = -1
@@ -54,6 +56,20 @@ class JuegoDeNotas {
         return true
     }
 
+    fun quitarPendiente(carril: Int, desdeMs: Double): Boolean {
+        for (i in 0 until cantidad) {
+            if (estados[i] != PENDIENTE || carriles[i] != carril || tiempos[i] < desdeMs) continue
+            for (j in i until cantidad - 1) {
+                carriles[j] = carriles[j + 1]
+                tiempos[j] = tiempos[j + 1]
+                estados[j] = estados[j + 1]
+            }
+            cantidad--
+            return true
+        }
+        return false
+    }
+
     fun tocar(carril: Int, tMs: Double): Acierto {
         var mejor = -1
         var mejorDistancia = Double.MAX_VALUE
@@ -65,10 +81,7 @@ class JuegoDeNotas {
                 mejor = i
             }
         }
-        if (mejor < 0) {
-            racha = 0
-            return Acierto.NADA
-        }
+        if (mejor < 0) return Acierto.NADA
         estados[mejor] = ACERTADA
         aciertos++
         racha++
@@ -81,6 +94,7 @@ class JuegoDeNotas {
 
     fun avanzar(tMs: Double) {
         falloAhora = false
+        carrilDelFallo = -1
         aciertoAhora = Acierto.NADA
         carrilDelAcierto = -1
         for (i in 0 until cantidad) {
@@ -89,6 +103,7 @@ class JuegoDeNotas {
                 fallos++
                 racha = 0
                 falloAhora = true
+                carrilDelFallo = carriles[i]
             }
         }
         var escritos = 0
@@ -102,6 +117,10 @@ class JuegoDeNotas {
             escritos++
         }
         cantidad = escritos
+    }
+
+    fun romperRacha() {
+        racha = 0
     }
 
     fun acertarSinNota() {
@@ -120,8 +139,8 @@ class JuegoDeNotas {
         const val PENDIENTE = 0
         const val ACERTADA = 1
         const val FALLADA = 2
-        const val VENTANA_PERFECTO_MS = 60.0
-        const val VENTANA_BIEN_MS = 150.0
+        const val VENTANA_PERFECTO_MS = 100.0
+        const val VENTANA_BIEN_MS = 230.0
         private const val CAPACIDAD = 24
         private const val MS_DE_GRACIA = 20.0
         private const val MS_EN_PANTALLA_DESPUES = 500.0
