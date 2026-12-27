@@ -45,6 +45,7 @@ class DetectorDeGolpes(private val tasaHz: Int) {
     private var siguienteDeBajo = 0
     private var subidaDeBajoDb = 0.0
     private var bajoAbsoluto = false
+    private var energiaAnteriorDeBajo = 0.0
     private val subidas = VentanaOrdenada(CAPACIDAD)
     private val nivelesDeBajo = VentanaOrdenada(CAPACIDAD)
 
@@ -223,6 +224,8 @@ class DetectorDeGolpes(private val tasaHz: Int) {
             if (v < minimo) minimo = v
             if (hora - horasDeBajo[i] <= MS_DE_ULTIMAS_DE_BAJO && v < ultimas) ultimas = v
         }
+        val previa = energiaAnteriorDeBajo
+        energiaAnteriorDeBajo = e
         horasDeBajo[siguienteDeBajo] = hora
         energiasDeBajo[siguienteDeBajo] = e
         siguienteDeBajo = (siguienteDeBajo + 1) % HISTORIA_DE_BAJO
@@ -231,7 +234,7 @@ class DetectorDeGolpes(private val tasaHz: Int) {
         bajoAbsoluto = false
         if (minimo == Double.MAX_VALUE || ultimas == Double.MAX_VALUE || e < PISO_DE_ENERGIA_DE_BAJO) return
         val dMin = 10.0 * Math.log10(e / (minimo + 1e-9))
-        val dUlt = 10.0 * Math.log10(e / (ultimas + 1e-9))
+        val dUlt = 10.0 * Math.log10((PESO_DE_ACTUAL_DE_BAJO * e + (1.0 - PESO_DE_ACTUAL_DE_BAJO) * previa) / (ultimas + 1e-9))
         subidaDeBajoDb = dMin
         val v = subidas
         val mediana = v.mediana()
@@ -290,6 +293,7 @@ class DetectorDeGolpes(private val tasaHz: Int) {
         hastaBajo = maxOf(desdeBajo, minOf(hastaBanda[1], Math.floor(bin(HZ_DE_BAJO, n)).toInt()))
         cantidadDeBajo = 0
         siguienteDeBajo = 0
+        energiaAnteriorDeBajo = 0.0
         for (k in 0 until TECLAS) if (hastaViejas[k] > utiles) utiles = hastaViejas[k]
         for (i in 0 until PUNTOS_DE_ESPECTRO) if (hastaEspectro[i] > utiles) utiles = hastaEspectro[i]
         ultimoBinUtil = minOf(tope, utiles)
@@ -415,12 +419,13 @@ class DetectorDeGolpes(private val tasaHz: Int) {
 
         private const val HISTORIA_DE_BAJO = 32
         private const val HZ_DE_BAJO = 150.0
+        private const val PESO_DE_ACTUAL_DE_BAJO = 0.75
         private const val MS_DE_MINIMO_DE_BAJO = 150.0
         private const val MS_DE_ULTIMAS_DE_BAJO = 40.0
         private const val PISO_DE_ENERGIA_DE_BAJO = 2e-5
         private const val FACTOR_SOBRE_TIPICA_DE_BAJO = 2.5
         private const val DB_CONTRA_SPILL = 12.0
-        private const val PUNTAJE_DE_BAJO = 4.0
+        private const val PUNTAJE_DE_BAJO = 3.5
         private const val ESCALA_MINIMA_DE_BAJO = 1.5
         private const val CAPACIDAD = 512
         private const val PUNTAJE_DE_RUIDO = 2.0
