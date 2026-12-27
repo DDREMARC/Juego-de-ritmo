@@ -35,6 +35,10 @@ class JuegoGdx(
 
     private lateinit var camara: OrthographicCamera
     private val zoomAlRitmo = ZoomAlRitmo()
+    private var zoomDelCuadro = 1f
+    private var segundosDelResultadoDeCalibracion = 0f
+    private var segundosDelAvisoDeAudio = 0f
+    private val textoDelAvisoDeAudio = TextoEnCache()
     private val barras = BarrasDeEcualizador(CANTIDAD_DE_BARRAS)
     private val nivelesDeBarras = FloatArray(3)
     private val espectroDeBarras = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO)
@@ -290,7 +294,14 @@ class JuegoGdx(
         }
         gradoTiempo = max(0f, gradoTiempo - segundos)
         for (c in 0 until RutaDeToques.CARRILES) reflejoTiempoDelCarril[c] = max(0f, reflejoTiempoDelCarril[c] - segundos)
-        calibracionActiva = partida.estadoDeCalibracion != CalibradorDeSincronia.Estado.IDLE
+        val estadoDeCalibracion = partida.estadoDeCalibracion
+        calibracionActiva = estadoDeCalibracion != CalibradorDeSincronia.Estado.IDLE
+        if (estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE || estadoDeCalibracion == CalibradorDeSincronia.Estado.COLLECTING) {
+            segundosDelResultadoDeCalibracion = 0f
+        } else {
+            segundosDelResultadoDeCalibracion += segundos
+        }
+        segundosDelAvisoDeAudio = max(0f, segundosDelAvisoDeAudio - segundos)
         construirBotones()
         atenderToques()
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
@@ -308,6 +319,7 @@ class JuegoGdx(
         nivelesDelZoom[2] = partida.nivelAgudos
         actualizarBarras(segundos)
         val zoom = zoomAlRitmo.avanzar(segundos, ciclo.golpesDeBandaAhora, nivelesDelZoom)
+        zoomDelCuadro = zoom
         aplicarZoom(1f)
         dibujarNotas()
         aplicarZoom(zoom)
@@ -615,19 +627,21 @@ class JuegoGdx(
                 B_SINCRO_MENOS -> puente.ajustarSincronia(-10)
                 B_SINCRO_MAS -> puente.ajustarSincronia(10)
                 B_MUSICA -> puente.pedirAccesoALaMusica()
-                B_CALIBRAR -> if (partida.audioActivo) partida.iniciarCalibracion()
+                B_CALIBRAR -> if (!partida.iniciarCalibracion()) segundosDelAvisoDeAudio = SEGUNDOS_DEL_AVISO_DE_AUDIO
             }
             return
         }
     }
 
     private fun atenderToqueDeCalibracion(x: Float, y: Float) {
+        val enResultado = partida.estadoDeCalibracion != CalibradorDeSincronia.Estado.COLLECTING
+        if (enResultado && segundosDelResultadoDeCalibracion < SEGUNDOS_SIN_BOTONES_TRAS_MEDIR) return
         for (i in 0 until cantidadDeBotones) {
             if (!GeometriaDeBotones.contiene(x, y, botonX[i], botonY[i], botonRx[i], botonRy[i])) continue
             when (botonId[i]) {
                 B_CAL_CANCELAR, B_CAL_CERRAR -> partida.cancelarCalibracion()
                 B_CAL_APLICAR -> partida.aceptarCalibracion()
-                B_CAL_REPETIR, B_CAL_REINTENTAR -> partida.iniciarCalibracion()
+                B_CAL_REPETIR, B_CAL_REINTENTAR -> if (!partida.iniciarCalibracion()) segundosDelAvisoDeAudio = SEGUNDOS_DEL_AVISO_DE_AUDIO
             }
             return
         }
@@ -698,7 +712,7 @@ class JuegoGdx(
                     is EstadoDeActualizacion.ListoParaInstalar -> agregarBotonExtra(B_INSTALAR, "Instalar", filaY)
                     else -> -1
                 }
-                agregarBoton(B_CALIBRAR, TEXTO_CALIBRAR, centro, filaY, false, !partida.audioActivo)
+                if (extra < 0) agregarBoton(B_CALIBRAR, TEXTO_CALIBRAR, centro, filaY, false, !partida.audioActivo)
                 val enFila = cantidadDeBotones - deBuscar
                 GeometriaDeBotones.repartirEnFila(centro, 24f * Gdx.graphics.density, botonRx, botonX, deBuscar, enFila)
                 val etiqueta = puente.etiquetaDeSincronia
@@ -739,17 +753,20 @@ class JuegoGdx(
     private fun construirBotonesDeCalibracion(centro: Float) {
         val y = alto * Disposicion.Y_CAL_BOTONES
         val hueco = 24f * Gdx.graphics.density
+        val bloqueado = partida.estadoDeCalibracion != CalibradorDeSincronia.Estado.COLLECTING &&
+            segundosDelResultadoDeCalibracion < SEGUNDOS_SIN_BOTONES_TRAS_MEDIR
+        val sinAudio = !partida.audioActivo
         when (partida.estadoDeCalibracion) {
             CalibradorDeSincronia.Estado.COLLECTING -> agregarBoton(B_CAL_CANCELAR, "Cancelar", centro, y, false)
             CalibradorDeSincronia.Estado.DONE -> {
-                agregarBoton(B_CAL_APLICAR, "Aplicar", centro, y, false)
-                agregarBoton(B_CAL_REPETIR, "Repetir", centro, y, false)
-                agregarBoton(B_CAL_CANCELAR, "Cancelar", centro, y, false)
+                agregarBoton(B_CAL_APLICAR, "Aplicar", centro, y, false, bloqueado)
+                agregarBoton(B_CAL_REPETIR, "Repetir", centro, y, false, bloqueado || sinAudio)
+                agregarBoton(B_CAL_CANCELAR, "Cancelar", centro, y, false, bloqueado)
                 GeometriaDeBotones.repartirEnFila(centro, hueco, botonRx, botonX, 0, cantidadDeBotones)
             }
             else -> {
-                agregarBoton(B_CAL_REINTENTAR, "Reintentar", centro, y, false)
-                agregarBoton(B_CAL_CERRAR, "Cerrar", centro, y, false)
+                agregarBoton(B_CAL_REINTENTAR, "Reintentar", centro, y, false, bloqueado || sinAudio)
+                agregarBoton(B_CAL_CERRAR, "Cerrar", centro, y, false, bloqueado)
                 GeometriaDeBotones.repartirEnFila(centro, hueco, botonRx, botonX, 0, cantidadDeBotones)
             }
         }
@@ -962,6 +979,8 @@ class JuegoGdx(
         val ryTecla = RutaDeToques.mediaAltoDeTecla(alto)
         val cyTecla = RutaDeToques.yCentroDeTecla(alto)
         val recorrido = 1f - MundoLateral.X_JUGADOR
+        formas.flush()
+        aplicarZoom(1f)
         for (i in 0 until n) {
             val k = partida.teclaDeNotaCayendo(i)
             if (k !in 0 until CARRILES_DEL_PIANO_FIJOS || (k == 1 && partida.carrilesActivos < 3)) continue
@@ -1009,6 +1028,8 @@ class JuegoGdx(
                 encolarBrillo(false, x - lado, y - lado, lado * 2f, lado * 2f, r, g, b, (0.2f + 0.3f * p) * a)
             }
         }
+        formas.flush()
+        aplicarZoom(zoomDelCuadro)
     }
 
     private fun alfaDelJugador(): Float =
@@ -1805,9 +1826,13 @@ class JuegoGdx(
                 fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.85f * v)
                 fuentePequena.draw(lote, puente.etiquetaDeSincronia, sincroX, sincroY + fuentePequena.capHeight / 2f, ancho, Align.left, false)
             }
-            fuenteCuerpo.draw(lote, textoDeEstado, 0f, yDelEstadoDelMenu + subida, ancho, Align.center, false)
+            if (segundosDelAvisoDeAudio > 0f) {
+                textoDelAvisoDeAudio.dibujar(lote, fuenteCuerpo, TEXTO_PON_MUSICA, TINTA_R, TINTA_G, TINTA_B, v, 0f, yDelEstadoDelMenu + subida, ancho, Align.center, false)
+            } else {
+                fuenteCuerpo.draw(lote, textoDeEstado, 0f, yDelEstadoDelMenu + subida, ancho, Align.center, false)
+            }
             if (aviso.isNotEmpty()) fuentePequena.draw(lote, aviso, 0f, yDelAvisoDelMenu + subida, ancho, Align.center, false)
-            if (sugerencia.isNotEmpty() && textoDeEstado.isEmpty()) {
+            if (sugerencia.isNotEmpty() && textoDeEstado.isEmpty() && segundosDelAvisoDeAudio <= 0f) {
                 fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.8f * v)
                 fuentePequena.draw(lote, sugerencia, 0f, yDelEstadoDelMenu + subida, ancho, Align.center, false)
             }
@@ -1916,8 +1941,9 @@ class JuegoGdx(
         }
         for (i in 0 until cantidadDeBotones) {
             val principal = botonId[i] == B_CAL_APLICAR || botonId[i] == B_CAL_REINTENTAR
-            if (principal) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, VERDE_R, VERDE_G, VERDE_B, 1f, d)
-            else elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, TINTA_R, TINTA_G, TINTA_B, 1f, d)
+            val alfa = if (botonOcupado[i]) 0.45f else 1f
+            if (principal) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, VERDE_R, VERDE_G, VERDE_B, alfa, d)
+            else elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, TINTA_R, TINTA_G, TINTA_B, alfa, d)
         }
         formas.end()
 
@@ -1932,18 +1958,25 @@ class JuegoGdx(
         if (estado == CalibradorDeSincronia.Estado.COLLECTING) {
             textoDeCalibracionAyuda.dibujar(lote, fuentePequena, TEXTO_CAL_AYUDA, TINTA_R, TINTA_G, TINTA_B, 0.85f, 0f, alto * Disposicion.Y_CAL_AYUDA, ancho, Align.center, false)
         } else if (estado == CalibradorDeSincronia.Estado.DONE) {
-            textoDeCalibracionAyuda.dibujar(lote, fuentePequena, TEXTO_CAL_APLICAR, TINTA_R, TINTA_G, TINTA_B, 0.85f, 0f, alto * Disposicion.Y_CAL_AYUDA, ancho, Align.center, false)
+            if (segundosDelAvisoDeAudio <= 0f) textoDeCalibracionAyuda.dibujar(lote, fuentePequena, TEXTO_CAL_APLICAR, TINTA_R, TINTA_G, TINTA_B, 0.85f, 0f, alto * Disposicion.Y_CAL_AYUDA, ancho, Align.center, false)
         } else {
             val motivo = when (partida.motivoDeCalibracion) {
                 CalibradorDeSincronia.Motivo.TOO_FEW -> TEXTO_CAL_POCOS
                 CalibradorDeSincronia.Motivo.TOO_SPREAD -> TEXTO_CAL_DISPERSOS
+                CalibradorDeSincronia.Motivo.AMBIGUOUS -> TEXTO_CAL_AMBIGUA
+                CalibradorDeSincronia.Motivo.OUT_OF_RANGE -> TEXTO_CAL_FUERA
+                CalibradorDeSincronia.Motivo.CHANGED -> TEXTO_CAL_CAMBIO
                 else -> TEXTO_CAL_SIN_PULSO
             }
             textoDeCalibracionMotivo.dibujar(lote, fuenteCuerpo, motivo, ROJO_R, ROJO_G, ROJO_B, 1f, 0f, alto * Disposicion.Y_CAL_PUNTOS + fuenteCuerpo.capHeight / 2f, ancho, Align.center, false)
         }
+        if (segundosDelAvisoDeAudio > 0f && estado != CalibradorDeSincronia.Estado.COLLECTING) {
+            textoDelAvisoDeAudio.dibujar(lote, fuenteCuerpo, TEXTO_PON_MUSICA, ROJO_R, ROJO_G, ROJO_B, 1f, 0f, alto * Disposicion.Y_CAL_AYUDA, ancho, Align.center, false)
+        }
         for (i in 0 until cantidadDeBotones) {
             val principal = botonId[i] == B_CAL_APLICAR || botonId[i] == B_CAL_REINTENTAR
-            if (principal) fuenteCuerpo.setColor(VERDE_R, VERDE_G, VERDE_B, 1f) else fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, 1f)
+            val alfa = if (botonOcupado[i]) 0.45f else 1f
+            if (principal) fuenteCuerpo.setColor(VERDE_R, VERDE_G, VERDE_B, alfa) else fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, alfa)
             fuenteCuerpo.draw(lote, botonTexto[i], botonX[i] - botonRx[i], botonY[i] + fuenteCuerpo.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
         }
         lote.end()
@@ -2049,6 +2082,9 @@ class JuegoGdx(
         const val B_CAL_REINTENTAR = 17
         const val B_CAL_CERRAR = 18
         const val TEXTO_CALIBRAR = "Calibrar sincronía"
+        const val TEXTO_PON_MUSICA = "Pon música para calibrar"
+        const val SEGUNDOS_DEL_AVISO_DE_AUDIO = 2.5f
+        const val SEGUNDOS_SIN_BOTONES_TRAS_MEDIR = 0.7f
         const val TEXTO_CAL_TOCA = "Toca 16 veces al ritmo"
         const val TEXTO_CAL_AYUDA = "Sigue el pulso de la canción; vibra con cada toque"
         const val TEXTO_CAL_APLICAR = "Aplicar guarda este retraso"
@@ -2056,6 +2092,9 @@ class JuegoGdx(
         const val TEXTO_CAL_POCOS = "Muy pocos toques con la música"
         const val TEXTO_CAL_DISPERSOS = "Los toques no siguen un ritmo parejo"
         const val TEXTO_CAL_SIN_PULSO = "La canción no tiene un pulso claro"
+        const val TEXTO_CAL_AMBIGUA = "El ritmo es muy rápido para medir; prueba con otra canción"
+        const val TEXTO_CAL_FUERA = "El retraso medido sale de lo posible; repite al ritmo"
+        const val TEXTO_CAL_CAMBIO = "Cambió la salida de audio; repite la calibración"
         const val TEXTO_MEMORIA_USANDO = "recuerda esta canción"
         const val TEXTO_MEMORIA_GRABANDO = "aprendiendo"
         const val B_JUGAR = 1

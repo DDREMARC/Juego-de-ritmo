@@ -5,6 +5,10 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.CRC32
 
 interface AlmacenDeBytes {
@@ -21,8 +25,17 @@ class AlmacenEnArchivo(private val archivo: File) : AlmacenDeBytes {
 
     override fun escribir(datos: ByteArray): Boolean = try {
         val tmp = File(archivo.parentFile, archivo.name + ".tmp")
-        tmp.writeBytes(datos)
-        tmp.renameTo(archivo) || (archivo.delete() && tmp.renameTo(archivo))
+        FileOutputStream(tmp).use {
+            it.write(datos)
+            it.flush()
+            it.fd.sync()
+        }
+        try {
+            Files.move(tmp.toPath(), archivo.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: AtomicMoveNotSupportedException) {
+            Files.move(tmp.toPath(), archivo.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        true
     } catch (e: Exception) {
         false
     }
@@ -119,7 +132,7 @@ class MemoriaDeCanciones(private val almacen: AlmacenDeBytes, private val maxCan
     fun put(hash: Long, duracionMs: Long, registro: RegistroDeNotas): Boolean =
         put(hash, duracionMs, registro.aNotas(), registro.mascaraCopia())
 
-    fun put(hash: Long, duracionMs: Long, notas: NotasGuardadas, mascara: ByteArray): Boolean {
+    fun put(hash: Long, duracionMs: Long, notas: NotasGuardadas, mascara: ByteArray, fusionar: Boolean = true): Boolean {
         cargar()
         if (duracionMs <= 0L || duracionMs > RegistroDeNotas.MAX_DURACION_MS || notas.cantidad == 0) return false
         val viejo = buscar(hash, duracionMs)
@@ -136,6 +149,14 @@ class MemoriaDeCanciones(private val almacen: AlmacenDeBytes, private val maxCan
         }
         viejo.ultimo = reloj++
         sucio = true
+        if (!fusionar) {
+            if (coberturaDe(mascara, duracionMs.toInt()) <= coberturaDe(viejo.mascara, viejo.duracionMs)) return false
+            viejo.notas = notas.codificar()
+            viejo.cantidad = notas.cantidad
+            viejo.mascara = mascara.copyOf()
+            viejo.duracionMs = duracionMs.toInt()
+            return true
+        }
         val ant = NotasGuardadas.decodificar(viejo.notas, viejo.cantidad) ?: NotasGuardadas.VACIAS
         val covNueva = coberturaDe(mascara, duracionMs.toInt())
         val covVieja = coberturaDe(viejo.mascara, viejo.duracionMs)
@@ -233,17 +254,19 @@ class MemoriaDeCanciones(private val almacen: AlmacenDeBytes, private val maxCan
 
         fun clave(titulo: String, artista: String): Long {
             var h = -0x340d631b7bdddcdbL
-            fun mezclar(s: String) {
-                for (c in s) {
-                    if (c.isLetterOrDigit()) {
-                        h = (h xor c.lowercaseChar().code.toLong()) * 0x100000001b3L
-                    }
-                }
-                h = (h xor 124L) * 0x100000001b3L
-            }
-            mezclar(titulo)
-            mezclar(artista)
+            h = mezclar(h, titulo)
+            h = mezclar(h, artista)
             return h
+        }
+
+        private fun mezclar(inicio: Long, s: String): Long {
+            var h = inicio
+            for (c in s) {
+                if (c.isLetterOrDigit()) {
+                    h = (h xor c.lowercaseChar().code.toLong()) * 0x100000001b3L
+                }
+            }
+            return (h xor 124L) * 0x100000001b3L
         }
     }
 }
@@ -255,6 +278,7 @@ class AlineadorDeNotas {
     private var cabeza = 0
     private val diffs = IntArray(VENTANA * 24)
     private var ultimaPos = Long.MIN_VALUE
+    private var retrocesoPendiente = false
 
     var desfaseMs = 0
         private set
@@ -266,13 +290,22 @@ class AlineadorDeNotas {
         cabeza = 0
         confianza = 0f
         ultimaPos = Long.MIN_VALUE
+        retrocesoPendiente = false
     }
 
     fun alPosicion(posMs: Long) {
         val u = ultimaPos
-        ultimaPos = posMs
-        if (u == Long.MIN_VALUE) return
+        if (u == Long.MIN_VALUE) {
+            ultimaPos = posMs
+            return
+        }
         val d = posMs - u
+        if (d < -SALTO_ATRAS_MS && !retrocesoPendiente) {
+            retrocesoPendiente = true
+            return
+        }
+        retrocesoPendiente = false
+        ultimaPos = posMs
         if (d < -SALTO_ATRAS_MS || d > SALTO_ADELANTE_MS) {
             n = 0
             cabeza = 0

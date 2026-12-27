@@ -31,8 +31,8 @@ class GeometriaDeBotonesTest {
     }
 
     @Test fun `buscar y el boton extra quedan lado a lado sin pisarse en 640 de ancho`() {
-        val rxBuscar = 104f
-        val rxExtra = 54f
+        val rxBuscar = 126f
+        val rxExtra = 82f
         val hueco = 24f
         val total = 2 * rxBuscar + hueco + 2 * rxExtra
         val xBuscar = 320f - total / 2 + rxBuscar
@@ -42,19 +42,26 @@ class GeometriaDeBotonesTest {
         assertFalse(GeometriaDeBotones.contiene(xBuscar, 100f, xExtra, 100f, rxExtra, 20f))
     }
 
+    @Test fun `con buscar y descargar no cabe calibrar en 640 de ancho`() {
+        val total = 2 * (126f + 82f + 117f) + 2 * 24f
+        assertTrue(total > 640f)
+        assertTrue(2 * (126f + 82f) + 24f <= 640f)
+        assertTrue(2 * (126f + 117f) + 24f <= 640f)
+    }
+
     @Test fun `dos botones lado a lado a la misma altura se detectan como encimados`() {
         assertTrue(GeometriaDeBotones.seTocan(100f, 80f, 100f, 20f, 170f, 80f, 100f, 20f))
         assertFalse(GeometriaDeBotones.seTocan(100f, 80f, 100f, 20f, 300f, 80f, 100f, 20f))
     }
 
     @Test fun `repartir en fila deja los botones centrados y separados`() {
-        val rx = floatArrayOf(0f, 104f, 54f, 108f)
+        val rx = floatArrayOf(0f, 126f, 82f, 117f)
         val x = FloatArray(4)
-        GeometriaDeBotones.repartirEnFila(320f, 24f, rx, x, 1, 3)
+        GeometriaDeBotones.repartirEnFila(400f, 24f, rx, x, 1, 3)
         val izquierda = x[1] - rx[1]
         val derecha = x[3] + rx[3]
-        assertEquals(320f, (izquierda + derecha) / 2f, 0.001f)
-        assertTrue(izquierda >= 0f && derecha <= 640f)
+        assertEquals(400f, (izquierda + derecha) / 2f, 0.001f)
+        assertTrue(izquierda >= 0f && derecha <= 800f)
         assertEquals(24f, (x[2] - rx[2]) - (x[1] + rx[1]), 0.001f)
         assertEquals(24f, (x[3] - rx[3]) - (x[2] + rx[2]), 0.001f)
         assertFalse(GeometriaDeBotones.seTocan(x[1], rx[1], 100f, 20f, x[2], rx[2], 100f, 20f))

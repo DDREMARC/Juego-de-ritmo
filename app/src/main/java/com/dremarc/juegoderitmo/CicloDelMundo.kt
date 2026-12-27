@@ -47,6 +47,7 @@ class CicloDelMundo(
     private var accesoALaMusica = false
     private var posicionAncla = 0L
     private var horaAncla = 0.0
+    private var retrocesoVisto = false
     private var segundosSinLeerLaFicha = SEGUNDOS_ENTRE_PREGUNTAS
 
     fun alPausar() {
@@ -67,11 +68,21 @@ class CicloDelMundo(
         val p = puente
         accesoALaMusica = p != null && p.accesoALaMusica
         val f = if (accesoALaMusica) p?.musicaSonando else null
+        val previa = ficha
         ficha = f
-        if (f != null) {
-            posicionAncla = f.posicionMs
-            horaAncla = horaMs
+        if (f == null) {
+            retrocesoVisto = false
+            return
         }
+        val misma = previa != null && previa.reproduciendo && f.reproduciendo &&
+            previa.titulo == f.titulo && previa.artista == f.artista && previa.duracionMs == f.duracionMs
+        if (misma && f.posicionMs < posicionAncla + (horaMs - horaAncla).toLong() - MS_DE_RETROCESO_DUDOSO && !retrocesoVisto) {
+            retrocesoVisto = true
+            return
+        }
+        retrocesoVisto = false
+        posicionAncla = f.posicionMs
+        horaAncla = horaMs
     }
 
     private var tasaUsada = oido.tasaDeMuestreoHz
@@ -194,5 +205,6 @@ class CicloDelMundo(
 
     private companion object {
         const val SEGUNDOS_ENTRE_PREGUNTAS = 0.25f
+        const val MS_DE_RETROCESO_DUDOSO = 500L
     }
 }

@@ -40,7 +40,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private var yaBusco = false
     private var ultimaOferta: Lanzamiento? = null
     private val musica by lazy { MusicaSonando(this) }
-    @Volatile private var fichaDeMusica: FichaDeMusica? = null
+    @Volatile private var lecturaDeMusica: LecturaDeMusica? = null
     @Volatile private var accesoCacheado = false
     private var lectorDeMusica: ScheduledExecutorService? = null
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
@@ -195,9 +195,9 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             {
                 try {
                     accesoCacheado = musica.hayAcceso()
-                    fichaDeMusica = if (accesoCacheado) musica.leer() else null
+                    lecturaDeMusica = if (accesoCacheado) musica.leerLectura() else null
                 } catch (e: RuntimeException) {
-                    fichaDeMusica = null
+                    lecturaDeMusica = null
                 }
             },
             0L, 1000L, TimeUnit.MILLISECONDS,
@@ -205,12 +205,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     }
 
     override val musicaSonando: FichaDeMusica?
-        get() {
-            val ficha = fichaDeMusica ?: return null
-            if (!ficha.reproduciendo) return ficha
-            val posicion = ficha.posicionMs + musica.milisDesdeLaLectura()
-            return ficha.copy(posicionMs = if (ficha.duracionMs > 0L) posicion.coerceAtMost(ficha.duracionMs) else posicion)
-        }
+        get() = lecturaDeMusica?.fichaEn(SystemClock.elapsedRealtime())
 
     override val accesoALaMusica: Boolean
         get() = accesoCacheado

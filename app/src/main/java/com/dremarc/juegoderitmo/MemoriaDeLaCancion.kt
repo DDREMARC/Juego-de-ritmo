@@ -22,6 +22,9 @@ class MemoriaDeLaCancion(
     @Volatile private var generacion = 0
     private var cancionActiva = false
     private var clave = 0L
+    private var tituloDeLaClave: String? = null
+    private var artistaDeLaClave: String? = null
+    private var claveDeLaFicha = 0L
     private var duracionMs = 0L
     private var ultimaPosicionMs = 0L
     private var sinFichaDesdeMs = Double.NaN
@@ -84,7 +87,12 @@ class MemoriaDeLaCancion(
             return
         }
         sinFichaDesdeMs = Double.NaN
-        val k = MemoriaDeCanciones.clave(ficha.titulo, ficha.artista)
+        if (ficha.titulo !== tituloDeLaClave || ficha.artista !== artistaDeLaClave) {
+            claveDeLaFicha = MemoriaDeCanciones.clave(ficha.titulo, ficha.artista)
+            tituloDeLaClave = ficha.titulo
+            artistaDeLaClave = ficha.artista
+        }
+        val k = claveDeLaFicha
         val reinicio = cancionActiva && posicionMs < ultimaPosicionMs - MS_DE_SALTO_ATRAS && posicionMs < MS_DE_INICIO
         val otra = !cancionActiva || k != clave ||
             Math.abs(ficha.duracionMs - duracionMs) > MemoriaDeCanciones.TOLERANCIA_MS
@@ -109,7 +117,7 @@ class MemoriaDeLaCancion(
 
     @Synchronized
     fun alPausar() {
-        terminarCancion(true)
+        terminarCancion(false)
     }
 
     private fun empezar(k: Long, dur: Long) {
@@ -147,20 +155,25 @@ class MemoriaDeLaCancion(
     private fun terminarCancion(sincrono: Boolean) {
         if (!cancionActiva) return
         cancionActiva = false
+        val alineada = guardadas != null && alineador.confianza >= UMBRAL_DE_CONFIANZA
+        val desfase = alineador.desfaseMs
         guardadas = null
         carga = null
         generacion++
         alineador.reiniciar()
         if (registro.cantidad < MINIMO_DE_NOTAS || registro.cobertura < COBERTURA_MINIMA) return
-        val notas = registro.aNotas()
-        val mascara = registro.mascaraCopia()
+        val notas = if (alineada) desplazar(registro.aNotas(), desfase) else registro.aNotas()
+        val mascara = if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
         val k = clave
         val dur = duracionMs
         val tarea = Runnable {
             try {
                 synchronized(candado) {
                     val m = proveedor()
-                    if (m != null && m.put(k, dur, notas, mascara)) m.save()
+                    if (m != null) {
+                        m.put(k, dur, notas, mascara, alineada)
+                        m.save()
+                    }
                 }
             } catch (e: RuntimeException) {
             }
@@ -169,6 +182,34 @@ class MemoriaDeLaCancion(
     }
 
     companion object {
+        fun desplazar(notas: NotasGuardadas, desfaseMs: Int): NotasGuardadas {
+            if (desfaseMs == 0) return notas
+            val t = IntArray(notas.cantidad)
+            val k = ByteArray(notas.cantidad)
+            var n = 0
+            for (i in 0 until notas.cantidad) {
+                val v = notas.tiempos[i] - desfaseMs
+                if (v < 0) continue
+                t[n] = v
+                k[n] = notas.teclas[i]
+                n++
+            }
+            return NotasGuardadas(t, k, n)
+        }
+
+        fun desplazarMascara(mascara: ByteArray, desfaseMs: Int): ByteArray {
+            val pasos = Math.round(desfaseMs / RegistroDeNotas.BUCKET_MS.toFloat())
+            if (pasos == 0) return mascara
+            val out = ByteArray(mascara.size)
+            for (b in 0 until mascara.size * 8) {
+                if ((mascara[b shr 3].toInt() and (1 shl (b and 7))) == 0) continue
+                val d = b - pasos
+                if (d < 0 || (d shr 3) >= out.size) continue
+                out[d shr 3] = (out[d shr 3].toInt() or (1 shl (d and 7))).toByte()
+            }
+            return out
+        }
+
         const val SIN_MEMORIA = 0
         const val GRABANDO = 1
         const val ALINEANDO = 2

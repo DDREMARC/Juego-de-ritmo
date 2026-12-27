@@ -50,3 +50,12 @@ data class FichaDeMusica(
         }
     }
 }
+
+class LecturaDeMusica(val ficha: FichaDeMusica?, val leidoEn: Long) {
+    fun fichaEn(ahora: Long): FichaDeMusica? {
+        val f = ficha ?: return null
+        if (!f.reproduciendo) return f
+        val pos = f.posicionMs + (ahora - leidoEn).coerceAtLeast(0L)
+        return f.copy(posicionMs = if (f.duracionMs > 0L) pos.coerceAtMost(f.duracionMs) else pos)
+    }
+}

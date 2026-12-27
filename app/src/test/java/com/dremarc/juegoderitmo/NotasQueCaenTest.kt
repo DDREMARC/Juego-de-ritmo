@@ -28,7 +28,7 @@ private class PuenteFalso : PuenteConLaApp {
     override val estadoDeActualizacion: EstadoDeActualizacion = EstadoDeActualizacion.Nada
     override val avisoDeActualizacion = ""
     override val latenciaDeSalidaMs = 100
-    override val etiquetaDeSincronia = ""
+    override var etiquetaDeSincronia = ""
     var fijadas = ArrayList<Int>()
     var vibraciones = 0
     var alPausar: (() -> Unit)? = null
@@ -60,6 +60,7 @@ private class Escena2(
     val duracionMs: Long = 120_000L,
     val inicioDeCancionMs: Double = 0.0,
     val irregular: Boolean = false,
+    val espectro: FloatArray = ESPECTRO,
 ) {
     val mundo = MundoLateral()
     val partida = Partida(mundo).also {
@@ -73,10 +74,13 @@ private class Escena2(
     private var siguiente = if (inicioDeCancionMs % periodoMs == 0.0) inicioDeCancionMs else (Math.floor(inicioDeCancionMs / periodoMs) + 1) * periodoMs
     private var azar = 12345
     var golpesActivos = true
+    var activo = true
     var conMemoria = false
     var toques = 0
     var ultimoToque = -1e9
     var tocando = true
+    var tocarFallidas = false
+    var separacionDeToqueMs = 250.0
     var mejorFuente = 0
     var notasVistas = 0
     var vistoFallida = false
@@ -98,15 +102,15 @@ private class Escena2(
         var golpe = false
         golpes.fill(false)
         if (posicion >= siguiente) {
-            if (golpesActivos) {
+            if (golpesActivos && activo) {
                 golpes[0] = true
                 golpe = true
             }
             siguiente += proximo()
         }
-        mundo.avanzar(DT, true, 40f, ESPECTRO[0], ESPECTRO[ESPECTRO.size - 1] - 0.04f, ESPECTRO, golpe, 0.7f)
+        mundo.avanzar(DT, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
         partida.posicionDeLaCancionMs = if (conMemoria) posicion.toLong() else -1L
-        partida.avanzar(DT, true, if (golpe) 1f else 0f, golpe, ESPECTRO, 0f, golpe, golpes)
+        partida.avanzar(DT, activo, if (golpe) 1f else 0f, golpe, espectro, 0f, golpe, golpes)
         if (conMemoria) {
             val ficha = FichaDeMusica(titulo, "Artista", "App", duracionMs, posicion.toLong(), true)
             memoria.avanzar(ficha, posicion.toLong(), true, true, 0f, golpes, true, hora)
@@ -116,14 +120,19 @@ private class Escena2(
         if (partida.cantidadDeNotasCayendo > 0) notasVistas++
         for (i in 0 until partida.cantidadDeNotasCayendo) {
             if (partida.estadoDeNotaCayendo(i) == NotaPredicha.FALLIDA) vistoFallida = true
-            if (tocando && partida.progresoDeNotaCayendo(i) >= 0.995f && partida.estadoDeNotaCayendo(i) != NotaPredicha.FALLIDA &&
-                hora - ultimoToque > 250.0
+            if (tocando && partida.progresoDeNotaCayendo(i) >= 0.995f && (tocarFallidas || partida.estadoDeNotaCayendo(i) != NotaPredicha.FALLIDA) &&
+                hora - ultimoToque > separacionDeToqueMs
             ) {
                 ultimoToque = hora
                 toques++
                 partida.tocarNota(partida.teclaDeNotaCayendo(i))
             }
         }
+    }
+
+    fun reanudarDesfasado(desfaseMs: Double) {
+        activo = true
+        siguiente = (Math.floor(posicion / periodoMs) + 1) * periodoMs + desfaseMs
     }
 
     fun correr(segundos: Float) {
@@ -475,5 +484,116 @@ class NotasQueCaenTest {
         assertEquals(grietas, e.partida.grietas)
         assertEquals(vidas, e.partida.vertices)
         assertTrue(e.partida.toquesDeCalibracion > 0)
+    }
+
+    private fun tocarSoloLasQueCaen(periodo: Double, segundos: Float = 25f): Escena2 {
+        val e = Escena2(periodoMs = periodo)
+        e.separacionDeToqueMs = 100.0
+        e.hastaJugando()
+        e.correr(segundos)
+        return e
+    }
+
+    @Test fun `con un golpe cada 250 ms tocar solo las notas que caen no falla`() {
+        val e = tocarSoloLasQueCaen(250.0)
+        assertTrue("toques ${e.toques}", e.toques >= 10)
+        assertEquals(0, e.partida.notas.fallos)
+        assertEquals(0, e.partida.grietas)
+        assertEquals(FaseDePartida.JUGANDO, e.partida.fase)
+    }
+
+    @Test fun `con un golpe cada 280 ms tocar solo las notas que caen no falla`() {
+        val e = tocarSoloLasQueCaen(280.0)
+        assertTrue("toques ${e.toques}", e.toques >= 10)
+        assertEquals(0, e.partida.notas.fallos)
+        assertEquals(0, e.partida.grietas)
+        assertEquals(FaseDePartida.JUGANDO, e.partida.fase)
+    }
+
+    private fun cortarElRitmoTocandoTodo(retraso: Double) {
+        val e = Escena2(retraso = retraso, espectro = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.2f })
+        e.hastaJugando()
+        e.correr(20f)
+        e.golpesActivos = false
+        e.tocarFallidas = true
+        e.separacionDeToqueMs = 450.0
+        val fallosAntes = e.partida.notas.fallos
+        val grietasAntes = e.partida.grietas
+        val vidasAntes = e.partida.vertices
+        val malosAntes = e.falloDeNota
+        e.correr(1.3f)
+        assertTrue("falladas ${e.partida.caidas.falladas}", e.partida.caidas.falladas >= 1)
+        assertEquals("retraso $retraso", malosAntes, e.falloDeNota)
+        assertEquals(fallosAntes, e.partida.notas.fallos)
+        assertEquals(grietasAntes, e.partida.grietas)
+        assertEquals(vidasAntes, e.partida.vertices)
+    }
+
+    @Test fun `con retraso de 180 ms tocar a tiempo una nota mal predicha no es Bad`() {
+        cortarElRitmoTocandoTodo(180.0)
+    }
+
+    @Test fun `con retraso de 250 ms tocar a tiempo una nota mal predicha no es Bad`() {
+        cortarElRitmoTocandoTodo(250.0)
+    }
+
+    @Test fun `con retraso de 400 ms tocar a tiempo una nota mal predicha no es Bad`() {
+        cortarElRitmoTocandoTodo(400.0)
+    }
+
+    @Test fun `tras una pausa de la musica reanudar desfasado no da notas falladas`() {
+        val e = Escena2()
+        e.hastaJugando()
+        e.correr(20f)
+        e.activo = false
+        e.correr(1.5f)
+        val falladasAntes = e.partida.caidas.falladas
+        e.vistoFallida = false
+        e.reanudarDesfasado(230.0)
+        e.correr(10f)
+        assertEquals(falladasAntes, e.partida.caidas.falladas)
+        assertFalse(e.vistoFallida)
+    }
+
+    private fun calibrarHastaListo(): Pair<Escena2, PuenteFalso> {
+        val (e, p) = conPuente()
+        e.partida.retrasoMs = 100.0
+        repeat(120) { e.partida.avanzarCalibracion(DT, true, it % 30 == 0, 0f) }
+        assertTrue(e.partida.iniciarCalibracion())
+        calibrar(e, 6)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, e.partida.estadoDeCalibracion)
+        return e to p
+    }
+
+    @Test fun `si la salida de audio cambia antes de aplicar no se guarda nada`() {
+        val (e, p) = calibrarHastaListo()
+        p.etiquetaDeSincronia = "Sincronía 250 ms (Bluetooth)"
+        e.partida.avanzarCalibracion(DT, true, false, 0f)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, e.partida.estadoDeCalibracion)
+        assertEquals(CalibradorDeSincronia.Motivo.CHANGED, e.partida.motivoDeCalibracion)
+        assertTrue(e.partida.calibracionInvalidada)
+        assertFalse(e.partida.aceptarCalibracion())
+        assertTrue(p.fijadas.isEmpty())
+    }
+
+    @Test fun `si el retraso cambia antes de aplicar no se guarda nada`() {
+        val (e, p) = calibrarHastaListo()
+        e.partida.retrasoMs = 220.0
+        assertFalse(e.partida.aceptarCalibracion())
+        assertTrue(e.partida.calibracionInvalidada)
+        assertTrue(p.fijadas.isEmpty())
+        assertEquals(220.0, e.partida.retrasoMs, 0.0)
+    }
+
+    @Test fun `si la salida cambia mientras se reunen toques la calibracion falla`() {
+        val (e, p) = conPuente()
+        e.partida.retrasoMs = 100.0
+        repeat(120) { e.partida.avanzarCalibracion(DT, true, it % 30 == 0, 0f) }
+        assertTrue(e.partida.iniciarCalibracion())
+        e.partida.tocarCalibracion()
+        p.etiquetaDeSincronia = "otra"
+        e.partida.avanzarCalibracion(DT, true, false, 0f)
+        assertFalse(e.partida.calibrando)
+        assertTrue(e.partida.calibracionInvalidada)
     }
 }

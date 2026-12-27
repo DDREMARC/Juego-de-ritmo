@@ -105,14 +105,76 @@ class CalibradorDeSincroniaTest {
         assertEquals(CalibradorDeSincronia.Motivo.TOO_SPREAD, c.motivo)
     }
 
+    private fun alimentarLento(c: CalibradorDeSincronia, offset: Double, actual: Int) {
+        for (i in 0 until 28) c.hit(i * 1000.0)
+        c.start(actual)
+        for (i in 10 until 26) c.tap(i * 1000.0 + offset)
+    }
+
     @Test
-    fun limitaElResultadoDe0A600() {
+    fun unResultadoFueraDe0A600FallaEnVezDeRecortarse() {
         val a = CalibradorDeSincronia()
-        alimentar(a, 200.0, 0.0, actual = 500)
-        assertEquals(600, a.proposedMs)
+        alimentarLento(a, 200.0, 500)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, a.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.OUT_OF_RANGE, a.motivo)
         val b = CalibradorDeSincronia()
-        alimentar(b, -200.0, 0.0, actual = 50)
-        assertEquals(0, b.proposedMs)
+        alimentarLento(b, -200.0, 50)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, b.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.OUT_OF_RANGE, b.motivo)
+    }
+
+    private fun medir(c: CalibradorDeSincronia, periodoDeGolpes: Double, retrasoReal: Double, actual: Int = 30) {
+        var t = 0.0
+        while (t < 15000.0) {
+            c.hit(t)
+            t += periodoDeGolpes
+        }
+        c.start(actual)
+        for (i in 10 until 26) c.tap(i * periodo + retrasoReal - actual)
+    }
+
+    @Test
+    fun golpesCadaMediaSegundoDanElRetrasoRealONada() {
+        for (real in doubleArrayOf(100.0, 180.0, 230.0, 330.0)) {
+            val c = CalibradorDeSincronia()
+            medir(c, 500.0, real)
+            assertEquals("real $real ${c.motivo}", CalibradorDeSincronia.Estado.DONE, c.estado)
+            assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+            assertEquals(real, c.proposedMs.toDouble(), 10.0)
+        }
+    }
+
+    @Test
+    fun golpesMasRapidosQueLosToquesSonAmbiguosYFallan() {
+        for (periodoDeGolpes in doubleArrayOf(125.0, 250.0)) {
+            for (real in doubleArrayOf(100.0, 180.0, 230.0, 330.0)) {
+                val c = CalibradorDeSincronia()
+                medir(c, periodoDeGolpes, real)
+                assertEquals("golpes $periodoDeGolpes real $real", CalibradorDeSincronia.Estado.FAILED, c.estado)
+                assertEquals(CalibradorDeSincronia.Motivo.AMBIGUOUS, c.motivo)
+            }
+        }
+    }
+
+    @Test
+    fun nuncaDaUnValorSeguroEquivocado() {
+        for (periodoDeGolpes in doubleArrayOf(125.0, 250.0, 500.0)) {
+            for (real in doubleArrayOf(100.0, 180.0, 230.0, 330.0)) {
+                val c = CalibradorDeSincronia()
+                medir(c, periodoDeGolpes, real)
+                if (c.estado == CalibradorDeSincronia.Estado.DONE) assertEquals(real, c.proposedMs.toDouble(), 10.0)
+            }
+        }
+    }
+
+    @Test
+    fun invalidarDejaElResultadoEnFallo() {
+        val c = CalibradorDeSincronia()
+        alimentar(c, 80.0, 5.0)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        c.invalidar()
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.CHANGED, c.motivo)
     }
 
     @Test

@@ -283,4 +283,76 @@ class MemoriaDeCancionesTest {
         assertEquals(2, notas.entre(10000, 2000, 0, chico, ByteArray(2)))
         assertEquals(0, notas.entre(500000, 2000, 0, tiempos, teclas))
     }
+
+    @Test
+    fun unSoloRetrocesoSeIgnoraYDosReseteanElAlineador() {
+        val notas = cancionDeReferencia()
+        val al = AlineadorDeNotas()
+        vivosCon(notas, al, 100, 20, 200)
+        val conf = al.confianza
+        val ultima = (notas.tiempo(119) + 200).toLong()
+        al.alPosicion(ultima - 2000L)
+        al.alPosicion(ultima + 50L)
+        assertEquals(conf, al.confianza, 0f)
+        al.alPosicion(ultima - 2000L)
+        al.alPosicion(ultima - 2100L)
+        assertEquals(0f, al.confianza, 0f)
+    }
+
+    @Test
+    fun sesionConDesfaseSeResta() {
+        val d = 180
+        val n = IntArray(40) { 1000 + it * 1500 }
+        val base = NotasGuardadas(n, ByteArray(40) { (it % 3).toByte() }, 40)
+        val desplazada = MemoriaDeLaCancion.desplazar(NotasGuardadas(IntArray(40) { n[it] + d }, base.teclas, 40), d)
+        for (i in 0 until 40) assertEquals(n[i], desplazada.tiempos[i])
+        val m = MemoriaDeLaCancion.desplazarMascara(byteArrayOf(0b00001100), 2000)
+        assertEquals(0b00000011, m[0].toInt())
+    }
+
+    @Test
+    fun sinFusionarSoloReemplazaSiCubreMas() {
+        val mem = MemoriaDeCanciones(AlmacenFalso())
+        val dur = 100000L
+        val a = grabar(dur, 4.0, 0, 50000, 1L)
+        mem.put(1L, dur, a)
+        val menos = grabar(dur, 4.0, 0, 30000, 2L)
+        assertFalse(mem.put(1L, dur, menos.aNotas(), menos.mascaraCopia(), false))
+        assertEquals(a.cantidad, mem.get(1L, dur)!!.cantidad)
+        val mas = grabar(dur, 4.0, 0, 90000, 3L)
+        assertTrue(mem.put(1L, dur, mas.aNotas(), mas.mascaraCopia(), false))
+        assertEquals(mas.cantidad, mem.get(1L, dur)!!.cantidad)
+        assertTrue(mem.cobertura(1L, dur) > 0.85f)
+    }
+
+    @Test
+    fun registroDejaDeMarcarTrasElTope() {
+        val r = RegistroDeNotas(5)
+        r.iniciar(100000)
+        for (i in 0 until 5) r.onHit(i * 100L, 0)
+        val antes = r.cobertura
+        r.alPosicion(50000)
+        assertEquals(antes, r.cobertura, 0f)
+    }
+
+    @Test
+    fun cancionConocidaSeGuardaSiempreAlTerminar() {
+        val almacen = AlmacenFalso()
+        val mem = MemoriaDeCanciones(almacen)
+        mem.put(1L, 100000L, grabar(100000L, 4.0))
+        mem.save()
+        val antes = almacen.escrituras
+        mem.get(1L, 100000L)
+        mem.save()
+        assertEquals(antes + 1, almacen.escrituras)
+    }
+
+    @Test
+    fun lecturaFijaLaHoraJuntoALaFicha() {
+        val f = FichaDeMusica("a", "b", "c", 100000L, 5000L, true)
+        val l = LecturaDeMusica(f, 1000L)
+        assertEquals(5000L, l.fichaEn(1000L)!!.posicionMs)
+        assertEquals(5700L, l.fichaEn(1700L)!!.posicionMs)
+        assertEquals(5000L, LecturaDeMusica(f.copy(reproduciendo = false), 0L).fichaEn(9000L)!!.posicionMs)
+    }
 }

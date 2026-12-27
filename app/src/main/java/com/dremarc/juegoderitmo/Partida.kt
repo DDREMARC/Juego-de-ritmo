@@ -356,6 +356,8 @@ class Partida(
                 puntos += bono
                 if (bono > 0) bonoDeReflejoPendiente[carril] = bono
             }
+        } else if (abs(tiempoMs - objetivoRetiradoPorCarrilMs[carril]) <= JuegoDeNotas.VENTANA_BIEN_MS) {
+            trazo.perdonar(carril, tiempoMs)
         } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
             tapHuerfano[carril] = tiempoMs
         } else {
@@ -417,7 +419,14 @@ class Partida(
             segundosDesdeElFinal += segundos
             return
         }
-        if (!activo || segundos <= 0f) return
+        if (!activo) {
+            segundosInactiva += segundos
+            if (segundosInactiva >= SEGUNDOS_INACTIVA_PARA_OLVIDAR && !caidasOlvidadas) olvidarLasCaidas()
+            return
+        }
+        segundosInactiva = 0f
+        caidasOlvidadas = false
+        if (segundos <= 0f) return
 
         tiempoMs += segundos * 1000.0
         segundosJugados += segundos
@@ -1320,6 +1329,9 @@ class Partida(
     }
 
     private val confirmadoAhora = BooleanArray(3)
+    private var segundosInactiva = 0f
+    private var caidasOlvidadas = false
+    private val objetivoRetiradoPorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
     private val cViva = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val cTecla = IntArray(CAPACIDAD_DE_CAIDAS)
     private val cClave = DoubleArray(CAPACIDAD_DE_CAIDAS)
@@ -1343,6 +1355,8 @@ class Partida(
     private var relojDeCalibracionMs = 0.0
     private var segundosDelCuadroDeCalibracion = 0f
     private var segundosSinAudioCalibrando = 0f
+    private var retrasoAlCalibrar = 0.0
+    private var rutaAlCalibrar = ""
     var audioActivo = false
         private set
 
@@ -1386,8 +1400,18 @@ class Partida(
         if (!audioActivo) return false
         calibrador.reiniciar()
         calibrador.start(retrasoMs.toInt())
+        retrasoAlCalibrar = retrasoMs
+        rutaAlCalibrar = puente?.etiquetaDeSincronia ?: ""
         segundosSinAudioCalibrando = 0f
         return true
+    }
+
+    val calibracionInvalidada: Boolean get() = calibrador.estado == CalibradorDeSincronia.Estado.FAILED && calibrador.motivo == CalibradorDeSincronia.Motivo.CHANGED
+
+    private fun vigilarCambiosDeCalibracion() {
+        val estado = calibrador.estado
+        if (estado != CalibradorDeSincronia.Estado.COLLECTING && estado != CalibradorDeSincronia.Estado.DONE) return
+        if (retrasoMs != retrasoAlCalibrar || (puente?.etiquetaDeSincronia ?: "") != rutaAlCalibrar) calibrador.invalidar()
     }
 
     fun cancelarCalibracion() {
@@ -1395,6 +1419,7 @@ class Partida(
     }
 
     fun aceptarCalibracion(): Boolean {
+        vigilarCambiosDeCalibracion()
         if (calibrador.estado != CalibradorDeSincronia.Estado.DONE) return false
         val ms = calibrador.proposedMs
         puente?.fijarSincronia(ms)
@@ -1416,6 +1441,7 @@ class Partida(
         relojDeCalibracionMs += segundos * 1000.0
         segundosDelCuadroDeCalibracion = segundos
         audioActivo = activo
+        vigilarCambiosDeCalibracion()
         if (activo && golpe) calibrador.hit(relojDeCalibracionMs - edadDelAudioMs.coerceIn(0f, 80f) + retrasoMs)
         if (calibrador.estado != CalibradorDeSincronia.Estado.COLLECTING) return false
         if (activo) {
@@ -1458,11 +1484,29 @@ class Partida(
     }
 
     private fun quitarCaida(i: Int) {
-        if (cEstado[i] == NotaPredicha.PENDIENTE) notas.quitarCaida(cTecla[i], cClave[i])
+        if (cEstado[i] == NotaPredicha.PENDIENTE) {
+            notas.quitarCaida(cTecla[i], cClave[i])
+            recordarRetirada(cTecla[i], cObjetivo[i])
+        }
         cViva[i] = false
     }
 
+    private fun recordarRetirada(tecla: Int, objetivo: Double) {
+        if (tecla in 0 until 3) objetivoRetiradoPorCarrilMs[tecla] = objetivo
+    }
+
+    private fun olvidarLasCaidas() {
+        caidasOlvidadas = true
+        for (i in 0 until CAPACIDAD_DE_CAIDAS) if (cViva[i]) quitarCaida(i)
+        limpiarCaidas()
+        caidas.reiniciar()
+        relojDeCaida = Double.NEGATIVE_INFINITY
+        edadSuave = -1f
+        relojDeLaCancion = Double.NaN
+    }
+
     private fun limpiarCaidas() {
+        objetivoRetiradoPorCarrilMs.fill(Double.NEGATIVE_INFINITY)
         cViva.fill(false)
         cantidadDeNotasCayendo = 0
         cantidadDeDestellos = 0
@@ -1480,16 +1524,17 @@ class Partida(
     }
 
     private fun alResolverCaida(n: NotaPredicha) {
+        if (n.estado == NotaPredicha.CONFIRMADA && n.tecla in 0 until 3) confirmadoAhora[n.tecla] = true
         val i = buscarCaida(n.tecla, n.apareceMs, false)
         if (i < 0) return
         if (n.estado == NotaPredicha.CONFIRMADA) {
-            if (n.tecla in 0 until 3) confirmadoAhora[n.tecla] = true
             if (cEstado[i] != NotaPredicha.PENDIENTE) return
             cEstado[i] = NotaPredicha.CONFIRMADA
             cObjetivo[i] = n.realMs
             notas.confirmarCaida(n.tecla, n.apareceMs, n.realMs)
         } else if (cEstado[i] == NotaPredicha.PENDIENTE) {
             notas.quitarCaida(n.tecla, n.apareceMs)
+            recordarRetirada(n.tecla, cObjetivo[i])
             cEstado[i] = NotaPredicha.FALLIDA
             cFin[i] = tiempoMs
         }
@@ -1597,7 +1642,13 @@ class Partida(
                 mejor = i
             }
         }
-        if (mejor < 0) return
+        if (mejor < 0) {
+            for (j in 0 until n) {
+                if (bufferDeTeclas[j].toInt() != lead) continue
+                if (abs(bufferDeTiempos[j] - q + retrasoMs - relojDeCaida) <= NotasPredichas.TOLERANCIA_DE_NOTA_MS) confirmadoAhora[lead] = true
+            }
+            return
+        }
         cEstado[mejor] = NotaPredicha.CONFIRMADA
         cObjetivo[mejor] = relojDeCaida
         notas.confirmarCaida(lead, cClave[mejor], relojDeCaida)
@@ -1645,6 +1696,7 @@ class Partida(
         private const val MS_DE_PERMANENCIA_TOCADA = 1000.0
         private const val MS_DE_VIBRACION_POR_TOQUE = 18
         private const val SEGUNDOS_SIN_AUDIO_PARA_CANCELAR = 5f
+        private const val SEGUNDOS_INACTIVA_PARA_OLVIDAR = 1f
         const val VERTICES_INICIALES = 5
         const val MAXIMO_DE_VERTICES = 8
         const val VERTICES_PARA_PERDER = 2

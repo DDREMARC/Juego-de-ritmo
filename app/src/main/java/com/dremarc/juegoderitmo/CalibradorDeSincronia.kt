@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 class CalibradorDeSincronia {
     enum class Estado { IDLE, COLLECTING, DONE, FAILED }
-    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM }
+    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM, AMBIGUOUS, OUT_OF_RANGE, CHANGED }
 
     var estado = Estado.IDLE
         private set
@@ -77,25 +77,51 @@ class CalibradorDeSincronia {
         if (toques >= TOQUES_NECESARIOS) resolver()
     }
 
+    private fun puntaje(retraso: Double): Double {
+        val desplazamiento = retraso - actualMs
+        var suma = 0.0
+        for (i in 0 until TOQUES_NECESARIOS) {
+            var mejor = RADIO_DE_BUSQUEDA_MS
+            for (k in 0 until cuantos) {
+                val d = abs(tiempos[i] - golpes[(cabeza + k) % CAPACIDAD_DE_GOLPES] - desplazamiento)
+                if (d < mejor) mejor = d
+            }
+            suma += mejor
+        }
+        return suma
+    }
+
     private fun resolver() {
         if (cuantos < MINIMO_DE_GOLPES) {
             fallar(Motivo.NO_RHYTHM)
             return
         }
+        val pasos = ((MAXIMO_RETRASO_MS + 2 * MARGEN_DE_BUSQUEDA_MS) / PASO_DE_BUSQUEDA_MS).toInt() + 1
+        val candidatos = DoubleArray(pasos) { -MARGEN_DE_BUSQUEDA_MS + it * PASO_DE_BUSQUEDA_MS }
+        val puntajes = DoubleArray(pasos) { puntaje(candidatos[it]) }
+        var minimo = Double.MAX_VALUE
+        for (v in puntajes) if (v < minimo) minimo = v
+        val umbral = minimo * TOLERANCIA_DE_EMPATE + HOLGURA_POR_TOQUE_MS * TOQUES_NECESARIOS
+        var elegido = -1
+        for (c in 0 until pasos) {
+            if (!esMinimoLocal(puntajes, c) || puntajes[c] > umbral) continue
+            if (elegido < 0 || mejorQue(candidatos[c], candidatos[elegido])) elegido = c
+        }
+        val desplazamiento = candidatos[elegido] - actualMs
         var n = 0
         for (i in 0 until TOQUES_NECESARIOS) {
-            val t = tiempos[i]
-            var mejor = Double.MAX_VALUE
-            var mejorOffset = 0.0
+            var mejor = RADIO_DE_BUSQUEDA_MS
+            var hallado = Double.NaN
             for (k in 0 until cuantos) {
-                val d = t - golpes[(cabeza + k) % CAPACIDAD_DE_GOLPES]
-                if (abs(d) < abs(mejor)) {
+                val g = golpes[(cabeza + k) % CAPACIDAD_DE_GOLPES]
+                val d = abs(tiempos[i] - g - desplazamiento)
+                if (d <= mejor) {
                     mejor = d
-                    mejorOffset = d
+                    hallado = tiempos[i] - g
                 }
             }
-            if (abs(mejor) <= RADIO_DE_BUSQUEDA_MS) {
-                offsets[n] = mejorOffset
+            if (!hallado.isNaN()) {
+                offsets[n] = hallado
                 n++
             }
         }
@@ -125,13 +151,41 @@ class CalibradorDeSincronia {
         medianOffsetMs = mediana
         trimmedMeanMs = if (cuenta > 0) suma / cuenta else mediana
         spreadMs = mad
-        proposedMs = (actualMs + mediana).toInt().coerceIn(0, MAXIMO_RETRASO_MS)
+        val propuesto = actualMs + mediana
+        proposedMs = actualMs
         if (mad > MAXIMA_DISPERSION_MS) {
             fallar(Motivo.TOO_SPREAD)
             return
         }
+        for (c in 0 until pasos) {
+            if (!esMinimoLocal(puntajes, c) || puntajes[c] > umbral) continue
+            val separacion = abs(candidatos[c] - candidatos[elegido])
+            if (separacion >= SEPARACION_AMBIGUA_MINIMA_MS && separacion <= SEPARACION_AMBIGUA_MAXIMA_MS) {
+                fallar(Motivo.AMBIGUOUS)
+                return
+            }
+        }
+        if (propuesto < 0.0 || propuesto > MAXIMO_RETRASO_MS) {
+            fallar(Motivo.OUT_OF_RANGE)
+            return
+        }
+        proposedMs = Math.round(propuesto).toInt()
         motivo = Motivo.NONE
         estado = Estado.DONE
+    }
+
+    private fun mejorQue(a: Double, b: Double): Boolean {
+        val aDentro = a >= 0.0 && a <= MAXIMO_RETRASO_MS
+        val bDentro = b >= 0.0 && b <= MAXIMO_RETRASO_MS
+        if (aDentro != bDentro) return aDentro
+        return abs(a - actualMs) < abs(b - actualMs)
+    }
+
+    private fun esMinimoLocal(puntajes: DoubleArray, c: Int): Boolean =
+        (c == 0 || puntajes[c] <= puntajes[c - 1]) && (c == puntajes.size - 1 || puntajes[c] <= puntajes[c + 1])
+
+    fun invalidar() {
+        if (estado == Estado.COLLECTING || estado == Estado.DONE) fallar(Motivo.CHANGED)
     }
 
     private fun fallar(m: Motivo) {
@@ -165,6 +219,12 @@ class CalibradorDeSincronia {
         const val CAPACIDAD_DE_GOLPES = 256
         const val MINIMO_DE_GOLPES = 8
         const val SEPARACION_MINIMA_DE_TOQUES_MS = 80.0
+        const val MARGEN_DE_BUSQUEDA_MS = 300.0
+        const val PASO_DE_BUSQUEDA_MS = 5.0
+        const val TOLERANCIA_DE_EMPATE = 1.2
+        const val HOLGURA_POR_TOQUE_MS = 3.0
+        const val SEPARACION_AMBIGUA_MINIMA_MS = 40.0
+        const val SEPARACION_AMBIGUA_MAXIMA_MS = 450.0
         private const val ESCALA_DE_MAD = 1.4826
     }
 }

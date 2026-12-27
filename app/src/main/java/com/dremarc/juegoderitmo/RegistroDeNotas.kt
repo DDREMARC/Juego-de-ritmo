@@ -100,6 +100,11 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     }
 
     fun alPosicion(posMs: Long) {
+        if (cantidad >= maxNotas) return
+        marcar(posMs)
+    }
+
+    private fun marcar(posMs: Long) {
         if (buckets == 0 || posMs < 0L) return
         val b = (posMs / BUCKET_MS).toInt()
         if (b >= buckets) return
@@ -122,7 +127,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         tiempos[cantidad] = posMs.toInt()
         teclas[cantidad] = tecla.toByte()
         cantidad++
-        alPosicion(posMs)
+        marcar(posMs)
     }
 
     val cobertura: Float

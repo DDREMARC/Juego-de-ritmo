@@ -14,9 +14,7 @@ import android.service.notification.NotificationListenerService
 class EscuchaDeNotificaciones : NotificationListenerService()
 
 class MusicaSonando(private val contexto: Context) {
-    private var cache: FichaDeMusica? = null
-    @Volatile private var leidoEn = 0L
-    private var yaLeyo = false
+    @Volatile private var lectura: LecturaDeMusica? = null
 
     fun hayAcceso(): Boolean {
         val lista = Settings.Secure.getString(contexto.contentResolver, "enabled_notification_listeners")
@@ -27,30 +25,27 @@ class MusicaSonando(private val contexto: Context) {
     fun intentDeAjustes(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
     @Synchronized
-    fun leer(): FichaDeMusica? {
+    fun leerLectura(): LecturaDeMusica {
         val ahora = SystemClock.elapsedRealtime()
-        if (yaLeyo && ahora - leidoEn < REFRESCO_MS) return cache
-        yaLeyo = true
-        leidoEn = ahora
-        cache = try {
+        val previa = lectura
+        if (previa != null && ahora - previa.leidoEn < REFRESCO_MS) return previa
+        val ficha = try {
             if (hayAcceso()) leerDeVerdad(ahora) else null
         } catch (e: SecurityException) {
             null
         } catch (e: RuntimeException) {
             null
         }
-        return cache
+        val nueva = LecturaDeMusica(ficha, ahora)
+        lectura = nueva
+        return nueva
     }
 
-    fun milisDesdeLaLectura(): Long = SystemClock.elapsedRealtime() - leidoEn
+    fun leer(): FichaDeMusica? = leerLectura().ficha
 
-    @Synchronized
     fun posicionAhora(): Long {
-        val ficha = leer() ?: return 0L
-        if (!ficha.reproduciendo) return ficha.posicionMs
-        val pasado = SystemClock.elapsedRealtime() - leidoEn
-        val pos = ficha.posicionMs + pasado
-        return if (ficha.duracionMs > 0L) pos.coerceAtMost(ficha.duracionMs) else pos
+        val ficha = leerLectura().fichaEn(SystemClock.elapsedRealtime()) ?: return 0L
+        return ficha.posicionMs
     }
 
     private fun leerDeVerdad(ahora: Long): FichaDeMusica? {
