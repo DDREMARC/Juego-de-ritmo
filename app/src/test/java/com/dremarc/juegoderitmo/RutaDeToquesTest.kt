@@ -23,8 +23,10 @@ class RutaDeToquesTest {
 
     @Test fun `un dedo solo toca notas en la banda cercana y arrastra arriba de ella`() {
         val ruta = ruta()
-        assertEquals(Zona.NOTA, ruta.alTocar(0, 800f, ALTO * 0.1f, ANCHO, ALTO, true))
-        assertEquals(Zona.ARRASTRE, ruta.alTocar(1, 800f, ALTO * 0.6f, ANCHO, ALTO, true))
+        val x = RutaDeToques.centroDeCarril(1, ANCHO, 3)
+        val y = RutaDeToques.yCentroDeTecla(ALTO)
+        assertEquals(Zona.NOTA, ruta.alTocar(0, x, y, ANCHO, ALTO, true, 3))
+        assertEquals(Zona.ARRASTRE, ruta.alTocar(1, x, ALTO * 0.6f, ANCHO, ALTO, true, 3))
     }
 
     @Test fun `los carriles se reparten de izquierda a derecha`() {
@@ -63,7 +65,33 @@ class RutaDeToquesTest {
     @Test fun `la banda de notas queda debajo del panel y no se pisan`() {
         val ruta = ruta()
         assertTrue(ruta.panelAbajo > ALTO * RutaDeToques.BANDA_DE_NOTAS)
-        assertEquals(Zona.NOTA, ruta.alTocar(0, 1300f, ALTO * RutaDeToques.BANDA_DE_NOTAS - 4f, ANCHO, ALTO, true))
+        assertEquals(Zona.NOTA, ruta.alTocar(0, RutaDeToques.centroDeCarril(2, ANCHO, 3), RutaDeToques.yCentroDeTecla(ALTO), ANCHO, ALTO, true, 3))
+    }
+
+    @Test fun `la tecla es un rombo y el toque lo respeta con margen`() {
+        for (carril in 0 until 3) {
+            val cx = RutaDeToques.centroDeCarril(carril, ANCHO, 3)
+            val cy = RutaDeToques.yCentroDeTecla(ALTO)
+            val rx = RutaDeToques.mediaAnchoDeTecla(ANCHO, 3)
+            val ry = RutaDeToques.mediaAltoDeTecla(ALTO)
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx, cy, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx, cy, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx, cy - ry, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx - rx * 0.49f, cy + ry * 0.49f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx, 1f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 1.2f, ALTO * RutaDeToques.BANDA_DE_NOTAS, ANCHO, ALTO, false, 3))
+            assertEquals(-1, RutaDeToques.carrilDeNota(cx, ALTO * RutaDeToques.BANDA_DE_NOTAS + 2f, ANCHO, ALTO, false, 3))
+            assertEquals(-1, RutaDeToques.carrilDeNota(cx + rx * 3f, ALTO * 0.6f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, true, 3))
+        }
+    }
+
+    @Test fun `los rombos no se solapan ni se salen de su carril`() {
+        val rx = RutaDeToques.mediaAnchoDeTecla(ANCHO, 3) * RutaDeToques.MARGEN_DE_TECLA
+        val paso = RutaDeToques.centroDeCarril(1, ANCHO, 3) - RutaDeToques.centroDeCarril(0, ANCHO, 3)
+        assertTrue(rx * 2f < paso)
+        assertTrue(RutaDeToques.yCentroDeTecla(ALTO) + RutaDeToques.mediaAltoDeTecla(ALTO) * RutaDeToques.MARGEN_DE_TECLA < ALTO * RutaDeToques.BANDA_DE_NOTAS + ALTO * 0.02f)
     }
 
     @Test fun `el panel respeta los margenes de la camara`() {
@@ -103,7 +131,7 @@ class RutaDeToquesTest {
             assertEquals(-1, r.botonDeMusica(a * 0.5f, h * 0.3f))
             assertEquals(-1, RutaDeToques.carrilDeNota(a * 0.3f, h * 0.5f, a, h, false))
             assertTrue(RutaDeToques.carrilDeNota(a * 0.8f, h * 0.5f, a, h, true) >= 0)
-            assertTrue(RutaDeToques.carrilDeNota(a * 0.8f, h * 0.1f, a, h, false) >= 0)
+            assertTrue(RutaDeToques.carrilDeNota(RutaDeToques.centroDeCarril(3, a), RutaDeToques.yCentroDeTecla(h), a, h, false) >= 0)
             assertEquals(-1, RutaDeToques.carrilDeNota(a * 0.01f, h * 0.1f, a, h, true))
             assertTrue(r.panelAbajo > h * RutaDeToques.BANDA_DE_NOTAS)
         }

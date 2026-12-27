@@ -234,6 +234,9 @@ object CorpusSintetico {
     fun todas(silenciosa: Boolean): List<CancionSintetica> =
         listOf(a(silenciosa), b(silenciosa), c(silenciosa), d(silenciosa), e(silenciosa), f(silenciosa))
 
+    fun graves(silenciosa: Boolean): List<CancionSintetica> =
+        listOf(h(silenciosa), i(silenciosa), j(silenciosa), k(silenciosa))
+
     fun ruidos(): List<CancionSintetica> = listOf(ruidoBlanco(), ruidoRosa(), silencioConDither())
 
     fun a(silenciosa: Boolean = false): CancionSintetica {
@@ -401,6 +404,85 @@ object CorpusSintetico {
             p++
         }
         return finaliza(l, "f_voz_pads", silenciosa)
+    }
+
+    fun h(silenciosa: Boolean = false): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, 111)
+        val beat = 60000.0 / 120
+        val raices = doubleArrayOf(41.2, 49.0, 55.0, 43.65)
+        var i = 0
+        while (i * beat < SEGUNDOS * 1000.0) {
+            val t = i * beat
+            l.bombo(t, 120.0, 52.0, 0.03, 0.16, 1.0, 0.3)
+            l.golpe(t, 0)
+            val nota = t + 150.0 + 50.0 * (i % 3)
+            l.tono(nota, 220.0, raices[(i / 4) % 4], 0.8, 2, 2.0, 4.0, 0.2, 0.0)
+            l.golpe(nota, 0)
+            l.ruido(t + beat / 2, 0.05, 0.2, 7000.0, 0.0)
+            i++
+        }
+        return finaliza(l, "h_bombo_y_nota", silenciosa)
+    }
+
+    fun i(silenciosa: Boolean = false): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, 222)
+        val beat = 60000.0 / 100
+        var i = 0
+        while (i * beat < SEGUNDOS * 1000.0) {
+            val t = i * beat
+            l.bombo(t, 100.0, 48.0, 0.035, 0.2, 1.0, 0.2)
+            l.golpe(t, 0)
+            if (i % 2 == 1) {
+                val nota = t + beat * 0.5
+                l.tono(nota, 250.0, 58.0, 0.8, 2, 2.0, 4.0, 0.25, 0.0)
+                l.golpe(nota, 0)
+            }
+            i++
+        }
+        l.tono(0.0, SEGUNDOS * 1000.0 + 500.0, 38.0, 0.35, 1, 1.0, 50.0, 1000.0, 0.0)
+        l.sostenido(0, 0.0, SEGUNDOS * 1000.0)
+        return finaliza(l, "i_sub_sostenido", silenciosa)
+    }
+
+    fun j(silenciosa: Boolean = false): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, 333)
+        val beat = 60000.0 / 140
+        var i = 0
+        while (i * beat < SEGUNDOS * 1000.0) {
+            val t = i * beat
+            l.bombo(t, 140.0, 50.0, 0.02, 0.09, 1.0, 0.4)
+            l.ruido(t, 0.012, 0.9, 1500.0, 5000.0, 0.8)
+            l.golpe(t, 0)
+            if (i % 2 == 1) {
+                l.ruido(t, 0.1, 0.5, 1000.0, 3500.0, 1.0)
+                l.tono(t, 140.0, 200.0, 0.3, 1, 1.0, 1.0, 0.05, 0.0)
+            }
+            val nota = t + beat * 0.75
+            l.tono(nota, 160.0, 55.0, 0.8, 2, 2.0, 4.0, 0.12, 0.0)
+            l.golpe(nota, 0)
+            i++
+        }
+        return finaliza(l, "j_bombo_con_click", silenciosa)
+    }
+
+    fun k(silenciosa: Boolean = false): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, 444)
+        val paso = 60000.0 / 150 / 2
+        val raices = doubleArrayOf(36.7, 36.7, 43.65, 41.2)
+        var i = 0
+        while (i * paso < SEGUNDOS * 1000.0) {
+            val t = i * paso
+            if (i % 2 == 0) {
+                l.bombo(t, 110.0, 55.0, 0.03, 0.14, 1.0, 0.3)
+                l.golpe(t, 0)
+            } else if (i % 4 != 3 || i % 8 == 3) {
+                l.tono(t, 190.0, raices[(i / 16) % 4] * 2, 0.9, 2, 1.5, 3.0, 0.2, 0.0)
+                l.golpe(t, 0)
+            }
+            if (i % 4 == 2) l.ruido(t, 0.08, 0.4, 2000.0, 8000.0, 0.8)
+            i++
+        }
+        return finaliza(l, "k_bajo_denso", silenciosa)
     }
 
     fun ruidoBlanco(): CancionSintetica {

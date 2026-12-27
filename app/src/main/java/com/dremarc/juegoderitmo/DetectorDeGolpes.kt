@@ -37,6 +37,17 @@ class DetectorDeGolpes(private val tasaHz: Int) {
     private val desdeBanda = IntArray(BANDAS)
     private val hastaBanda = IntArray(BANDAS)
     private var ultimoBinUtil = 0
+    private var desdeBajo = 1
+    private var hastaBajo = 0
+    private val horasDeBajo = DoubleArray(HISTORIA_DE_BAJO)
+    private val energiasDeBajo = DoubleArray(HISTORIA_DE_BAJO)
+    private var cantidadDeBajo = 0
+    private var siguienteDeBajo = 0
+    private var subidaDeBajoDb = 0.0
+    private var bajoAbsoluto = false
+    private var energiaAnteriorDeBajo = 0.0
+    private val subidas = VentanaOrdenada(CAPACIDAD)
+    private val nivelesDeBajo = VentanaOrdenada(CAPACIDAD)
 
     private var tamano = 0
     private var ventana = DoubleArray(0)
@@ -138,12 +149,16 @@ class DetectorDeGolpes(private val tasaHz: Int) {
             v.agregar(hora, f)
         }
 
+        subidaAbsolutaDeGraves(hora)
+
         var algunGolpe = false
         if (hayAnterior) {
             val z = puntajeDeBanda
             val grave = maxOf(z[0], z[1])
             val medio = maxOf(z[2], z[3])
-            val eligeGraves = (candidata[0] || candidata[1]) && medio <= grave * LIMITE_DE_MEDIOS_SOBRE_GRAVES
+            val sinSpill = medio <= grave * LIMITE_DE_MEDIOS_SOBRE_GRAVES
+            val porFlujo = (candidata[0] || candidata[1]) && sinSpill
+            val eligeGraves = porFlujo || (bajoAbsoluto && (sinSpill || subidaDeBajoDb >= DB_CONTRA_SPILL))
             val formante = candidata[4] && z[3] >= FRACCION_DE_FORMANTE * z[4]
             val eligeMedios = (candidata[2] || candidata[3] || formante) && grave <= medioMaximo(z) * LIMITE_DE_GRAVES_SOBRE_MEDIOS
             val eligeAgudos = (candidata[5] || (candidata[4] && !formante)) &&
@@ -152,7 +167,8 @@ class DetectorDeGolpes(private val tasaHz: Int) {
             teclaElegida[1] = eligeMedios
             teclaElegida[2] = eligeAgudos
             for (t in 0 until TECLAS) {
-                if (teclaElegida[t] && hora - horaDelUltimoGolpePorTecla[t] >= MS_ENTRE_GOLPES_DE_TECLA) {
+                val espera = if (t == 0 && !porFlujo) MS_ENTRE_GOLPES_DE_BAJO else MS_ENTRE_GOLPES_DE_TECLA
+                if (teclaElegida[t] && hora - horaDelUltimoGolpePorTecla[t] >= espera) {
                     golpeDeBanda[t] = true
                     horaDelUltimoGolpePorTecla[t] = hora
                     algunGolpe = true
@@ -197,6 +213,40 @@ class DetectorDeGolpes(private val tasaHz: Int) {
         c.golpes = if (golpeUltimo) 1 else 0
     }
 
+    private fun subidaAbsolutaDeGraves(hora: Double) {
+        var e = 0.0
+        for (b in desdeBajo..hastaBajo) e += magnitud[b] * magnitud[b]
+        var minimo = Double.MAX_VALUE
+        var ultimas = Double.MAX_VALUE
+        for (i in 0 until cantidadDeBajo) {
+            if (hora - horasDeBajo[i] > MS_DE_MINIMO_DE_BAJO) continue
+            val v = energiasDeBajo[i]
+            if (v < minimo) minimo = v
+            if (hora - horasDeBajo[i] <= MS_DE_ULTIMAS_DE_BAJO && v < ultimas) ultimas = v
+        }
+        val previa = energiaAnteriorDeBajo
+        energiaAnteriorDeBajo = e
+        horasDeBajo[siguienteDeBajo] = hora
+        energiasDeBajo[siguienteDeBajo] = e
+        siguienteDeBajo = (siguienteDeBajo + 1) % HISTORIA_DE_BAJO
+        if (cantidadDeBajo < HISTORIA_DE_BAJO) cantidadDeBajo++
+        subidaDeBajoDb = 0.0
+        bajoAbsoluto = false
+        if (minimo == Double.MAX_VALUE || ultimas == Double.MAX_VALUE || e < PISO_DE_ENERGIA_DE_BAJO) return
+        val dMin = 10.0 * Math.log10(e / (minimo + 1e-9))
+        val dUlt = 10.0 * Math.log10((PESO_DE_ACTUAL_DE_BAJO * e + (1.0 - PESO_DE_ACTUAL_DE_BAJO) * previa) / (ultimas + 1e-9))
+        subidaDeBajoDb = dMin
+        val v = subidas
+        val mediana = v.mediana()
+        var escala = maxOf(1.4826 * v.desviacionAbsoluta(mediana), v.cuantil(CUANTIL_DE_COLA) - mediana)
+        if (escala < ESCALA_MINIMA_DE_BAJO) escala = ESCALA_MINIMA_DE_BAJO
+        val tipica = nivelesDeBajo.mediana()
+        val sobreTipica = tipica <= 0.0 || e >= tipica * FACTOR_SOBRE_TIPICA_DE_BAJO
+        nivelesDeBajo.agregar(hora, e)
+        bajoAbsoluto = sobreTipica && dUlt >= mediana + PUNTAJE_DE_BAJO * escala
+        v.agregar(hora, if (dUlt > 0.0) dUlt else 0.0)
+    }
+
     private fun medioMaximo(z: DoubleArray): Double = maxOf(z[2], z[3], z[4])
 
     private fun promedioLogaritmico(desde: Int, hasta: Int): Double {
@@ -239,6 +289,11 @@ class DetectorDeGolpes(private val tasaHz: Int) {
             hastaBanda[k] = minOf(tope - 1, Math.floor(bin(BORDES_DE_BANDA[k + 1], n)).toInt())
             if (hastaBanda[k] >= desdeBanda[k] && hastaBanda[k] + 1 > utiles) utiles = hastaBanda[k] + 1
         }
+        desdeBajo = maxOf(1, Math.ceil(bin(BORDES_DE_BANDA[0], n)).toInt())
+        hastaBajo = maxOf(desdeBajo, minOf(hastaBanda[1], Math.floor(bin(HZ_DE_BAJO, n)).toInt()))
+        cantidadDeBajo = 0
+        siguienteDeBajo = 0
+        energiaAnteriorDeBajo = 0.0
         for (k in 0 until TECLAS) if (hastaViejas[k] > utiles) utiles = hastaViejas[k]
         for (i in 0 until PUNTOS_DE_ESPECTRO) if (hastaEspectro[i] > utiles) utiles = hastaEspectro[i]
         ultimoBinUtil = minOf(tope, utiles)
@@ -362,6 +417,16 @@ class DetectorDeGolpes(private val tasaHz: Int) {
         private val PESOS_DE_SUBIDA = doubleArrayOf(1.5, 1.0, 0.5)
         private val PISO_DE_ESCALA = doubleArrayOf(0.2, 0.16, 0.07, 0.035, 0.02, 0.012)
 
+        private const val HISTORIA_DE_BAJO = 32
+        private const val HZ_DE_BAJO = 150.0
+        private const val PESO_DE_ACTUAL_DE_BAJO = 0.75
+        private const val MS_DE_MINIMO_DE_BAJO = 150.0
+        private const val MS_DE_ULTIMAS_DE_BAJO = 40.0
+        private const val PISO_DE_ENERGIA_DE_BAJO = 2e-5
+        private const val FACTOR_SOBRE_TIPICA_DE_BAJO = 2.5
+        private const val DB_CONTRA_SPILL = 12.0
+        private const val PUNTAJE_DE_BAJO = 3.5
+        private const val ESCALA_MINIMA_DE_BAJO = 1.5
         private const val CAPACIDAD = 512
         private const val PUNTAJE_DE_RUIDO = 2.0
         private const val MS_DE_MEMORIA = 1500.0
@@ -374,6 +439,7 @@ class DetectorDeGolpes(private val tasaHz: Int) {
         private const val LIMITE_DE_GRAVES_SOBRE_AGUDOS = 2.0
         private const val FRACCION_DE_FORMANTE = 0.15
         private const val MS_ENTRE_GOLPES_DE_TECLA = 120.0
+        private const val MS_ENTRE_GOLPES_DE_BAJO = 80.0
         private const val MS_ENTRE_GOLPES = 200.0
         private const val ESPECTRO_DESDE_HZ = 40.0
         private const val ESPECTRO_HASTA_HZ = 10000.0

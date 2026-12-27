@@ -63,7 +63,10 @@ class OidoSimple : FuenteDeAudio {
     private fun sondear() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         var privado = ByteArray(0)
+        var periodoMs = PERIODO_INICIAL_MS
+        var ultimoCambioNs = 0L
         while (escuchando) {
+            var cambio = false
             val actual = synchronized(this) { visualizer }
             if (actual != null) {
                 if (privado.size != bytes.size) privado = ByteArray(bytes.size)
@@ -72,25 +75,36 @@ class OidoSimple : FuenteDeAudio {
                 } catch (e: RuntimeException) {
                     Visualizer.ERROR
                 }
-                if (resultado == Visualizer.SUCCESS) publicar(privado)
+                if (resultado == Visualizer.SUCCESS) cambio = publicar(privado)
+            }
+            var pausa = PAUSA_ENTRE_LECTURAS_MS
+            if (cambio) {
+                val ahora = System.nanoTime()
+                if (ultimoCambioNs != 0L) {
+                    val medido = (ahora - ultimoCambioNs) / 1_000_000f
+                    if (medido >= PERIODO_MINIMO_MS && medido <= PERIODO_MAXIMO_MS) periodoMs += 0.2f * (medido - periodoMs)
+                }
+                ultimoCambioNs = ahora
+                pausa = maxOf(PAUSA_ENTRE_LECTURAS_MS, (periodoMs * FRACCION_DE_ESPERA).toLong())
             }
             try {
-                Thread.sleep(PAUSA_ENTRE_LECTURAS_MS)
+                Thread.sleep(pausa)
             } catch (e: InterruptedException) {
                 return
             }
         }
     }
 
-    private fun publicar(privado: ByteArray) {
+    private fun publicar(privado: ByteArray): Boolean {
         val ahora = System.nanoTime()
         synchronized(this) {
-            if (visualizer == null || privado.size != anteriores.size) return
-            if (privado.contentEquals(anteriores)) return
+            if (visualizer == null || privado.size != anteriores.size) return false
+            if (privado.contentEquals(anteriores)) return false
             System.arraycopy(privado, 0, anteriores, 0, privado.size)
             for (i in privado.indices) captura[i] = (privado[i].toInt() and 0xFF) - 128
             capturaNs = ahora
             contador++
+            return true
         }
     }
 
@@ -124,6 +138,10 @@ class OidoSimple : FuenteDeAudio {
     }
 
     private companion object {
-        const val PAUSA_ENTRE_LECTURAS_MS = 4L
+        const val PAUSA_ENTRE_LECTURAS_MS = 5L
+        const val PERIODO_INICIAL_MS = 20f
+        const val PERIODO_MINIMO_MS = 6f
+        const val PERIODO_MAXIMO_MS = 40f
+        const val FRACCION_DE_ESPERA = 0.5f
     }
 }
