@@ -70,6 +70,7 @@ class NotasPredichas {
     private val ciclo = DoubleArray(TECLAS)
     private val ultimoObjetivo = DoubleArray(TECLAS) { Double.NEGATIVE_INFINITY }
     private val fallosSeguidos = IntArray(TECLAS)
+    private val evaluacionesFallidas = IntArray(TECLAS)
     private val calidad = FloatArray(TECLAS)
     private val exito = FloatArray(TECLAS) { EXITO_INICIAL }
     private var cadenciaMs = CUADRO_NOMINAL_MS
@@ -91,6 +92,7 @@ class NotasPredichas {
         ciclo.fill(0.0)
         ultimoObjetivo.fill(Double.NEGATIVE_INFINITY)
         fallosSeguidos.fill(0)
+        evaluacionesFallidas.fill(0)
         calidad.fill(0f)
         exito.fill(EXITO_INICIAL)
         cadenciaMs = CUADRO_NOMINAL_MS
@@ -158,6 +160,7 @@ class NotasPredichas {
             teclaCantidad.fill(0)
             ciclo.fill(0.0)
             fallosSeguidos.fill(0)
+        evaluacionesFallidas.fill(0)
             calidad.fill(0f)
             exito.fill(EXITO_INICIAL)
             periodoMs = 0.0
@@ -325,10 +328,15 @@ class NotasPredichas {
         if (mejorL > 0.0) {
             ciclo[k] = mejorL
             calidad[k] = mejorQ
-        } else if (fallosSeguidos[k] >= FALLOS_PARA_SOLTAR) {
-            ciclo[k] = 0.0
-            calidad[k] = 0f
-            fallosSeguidos[k] = 0
+            evaluacionesFallidas[k] = 0
+        } else {
+            evaluacionesFallidas[k]++
+            if (fallosSeguidos[k] >= FALLOS_PARA_SOLTAR || (ciclo[k] > 0.0 && evaluacionesFallidas[k] >= EVALUACIONES_PARA_SOLTAR)) {
+                ciclo[k] = 0.0
+                calidad[k] = 0f
+                fallosSeguidos[k] = 0
+                evaluacionesFallidas[k] = 0
+            }
         }
     }
 
@@ -566,9 +574,10 @@ class NotasPredichas {
         private val DESPLAZAMIENTOS_DE_AZAR_MS = doubleArrayOf(370.0, 830.0)
         private const val RAZON_SOBRE_AZAR = 1.5f
         private const val MARGEN_SOBRE_AZAR = 0.25f
-        private const val CALIDAD_SIN_AZAR = 0.85f
+        private const val CALIDAD_SIN_AZAR = 0.95f
         private const val VOTOS_MINIMOS = 2
         private const val FALLOS_PARA_SOLTAR = 3
+        private const val EVALUACIONES_PARA_SOLTAR = 2
         private const val EXITO_INICIAL = 0.8f
         private const val EXITO_MINIMO = 0.55f
         private const val RITMO_DE_EXITO = 0.2f

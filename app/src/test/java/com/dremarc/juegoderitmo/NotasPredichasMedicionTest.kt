@@ -58,8 +58,8 @@ class NotasPredichasMedicionTest {
             val m = MedidorDeNotasPredichas.medir(c)
             filas.add(m)
             val tope = when (c.nombre) {
-                "q_hats125_bombo_sincopado" -> 140.0
-                "s_rejilla_azar" -> 100.0
+                "q_hats125_bombo_sincopado" -> 40.0
+                "s_rejilla_azar" -> 60.0
                 else -> 10.0
             }
             assertTrue("${c.nombre} notas por minuto ${m.notasPorMinuto}", m.notasPorMinuto <= tope)

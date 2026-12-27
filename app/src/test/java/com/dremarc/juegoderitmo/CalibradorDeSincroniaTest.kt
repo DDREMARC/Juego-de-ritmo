@@ -148,7 +148,7 @@ class CalibradorDeSincroniaTest {
         val c = CalibradorDeSincronia()
         medir(c, 500.0, 100.0)
         assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
-        assertEquals(CalibradorDeSincronia.Motivo.ALIAS_DE_PULSO, c.motivo)
+        assertEquals(CalibradorDeSincronia.Motivo.CANCION_RAPIDA, c.motivo)
     }
 
     @Test
@@ -447,7 +447,68 @@ class CalibradorDeSincroniaTest {
         }
         val c = correrEscenario(Escenario(500.0, { i -> if (i % 2 == 0) 2 else 0 }, 1), 80.0, 0, Random(4))
         assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
-        assertEquals(CalibradorDeSincronia.Motivo.ALIAS_DE_PULSO, c.motivo)
+        assertEquals(CalibradorDeSincronia.Motivo.CANCION_RAPIDA, c.motivo)
+    }
+
+    @Test
+    fun contarDeADosSoloSeSugiereSiPuedeAyudar() {
+        for (bpm in intArrayOf(120, 140, 160)) {
+            val beat = 60000.0 / bpm
+            for (cada in 1..2) {
+                for (s in 0 until 60) {
+                    val r = Random(s.toLong())
+                    val c = correrEscenario(Escenario(beat, { i -> if (i % 2 == 0) 2 else 0 }, cada), 40.0 + r.nextInt(60), 0, r)
+                    assertTrue("bpm $bpm cada $cada ${c.motivo}", c.motivo != CalibradorDeSincronia.Motivo.ALIAS_DE_PULSO)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun siHayBombosSoloCadaDosPulsosContarDeADosSiSeSugiere() {
+        var alias = 0
+        var raros = 0
+        for (s in 0 until 60) {
+            val r = Random(s.toLong())
+            val c = correrEscenario(Escenario(500.0, { i -> if (i % 4 == 0) 2 else if (i % 2 == 0) 1 else 0 }, 1), 40.0 + r.nextInt(60), 0, r)
+            if (c.estado == CalibradorDeSincronia.Estado.FAILED && c.motivo == CalibradorDeSincronia.Motivo.ALIAS_DE_PULSO) alias++
+            if (c.motivo == CalibradorDeSincronia.Motivo.CANCION_RAPIDA) raros++
+        }
+        println("ALIAS $alias RAPIDA $raros")
+        assertTrue("alias $alias", alias > 0)
+        assertEquals(0, raros)
+    }
+
+    private fun malosSinPista(patron: (Int) -> Int, beat: Double, cada: Int, offset: Int, semillas: Int): Pair<Int, Int> =
+        malos(Escenario(beat, patron, cada, offset), semillas, false)
+
+    @Test
+    fun contratiempoSoloConBomboSinPistaNuncaDaUnValorMalo() {
+        for (beat in doubleArrayOf(333.0, 429.0, 500.0, 600.0)) {
+            val res = malosSinPista({ i -> if (i % 4 == 0) 2 else 0 }, beat, 2, 1, 500)
+            println("CONTRATIEMPO beat $beat hechos ${res.first} malos ${res.second}")
+            assertEquals("beat $beat", 0, res.second)
+        }
+    }
+
+    @Test
+    fun tocarLosBombosSinPistaSigueDandoValorBueno() {
+        for (beat in doubleArrayOf(333.0, 429.0, 500.0)) {
+            val res = malosSinPista({ i -> if (i % 4 == 0) 2 else 0 }, beat, 2, 0, 200)
+            println("EN BOMBO beat $beat hechos ${res.first} malos ${res.second}")
+            assertEquals("beat $beat", 0, res.second)
+            assertTrue("beat $beat hechos ${res.first}", res.first >= 150)
+        }
+    }
+
+    @Test
+    fun bajoSincopadoSinPistaNuncaDaUnValorMalo() {
+        for (beat in doubleArrayOf(333.0, 375.0, 500.0)) {
+            for (cada in 1..2) {
+                val res = malosSinPista({ i -> when (i % 8) { 0, 3, 4, 7 -> 2; 2, 6 -> 1; else -> 0 } }, beat, cada, 0, 300)
+                assertEquals("beat $beat cada $cada", 0, res.second)
+            }
+        }
     }
 
     @Test

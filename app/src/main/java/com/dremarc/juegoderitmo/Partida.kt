@@ -1716,10 +1716,10 @@ class Partida(
                 crearCaida(lead, clave, h - dur, h, true)
             }
         }
-        for (k in 0 until 3) if (golpes[k]) confirmarGuardada(k, n, q)
+        for (k in 0 until 3) if (golpes[k]) confirmarGuardada(k, n, q, k == lead)
     }
 
-    private fun confirmarGuardada(lead: Int, n: Int, q: Double) {
+    private fun confirmarGuardada(lead: Int, n: Int, q: Double, esLider: Boolean) {
         var mejor = -1
         var md = NotasPredichas.TOLERANCIA_DE_NOTA_MS
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
@@ -1731,6 +1731,7 @@ class Partida(
             }
         }
         if (mejor < 0) {
+            if (!esLider) return
             for (j in 0 until n) {
                 if (bufferDeTeclas[j].toInt() != lead) continue
                 if (abs(bufferDeTiempos[j] - q + retrasoMs - relojDeCaida) <= NotasPredichas.TOLERANCIA_DE_NOTA_MS) confirmadoAhora[lead] = true
@@ -1797,7 +1798,7 @@ class Partida(
         private const val MS_MINIMOS_ENTRE_CAIDAS = 300.0
         private const val MS_DE_DESVANECER = 400.0
         private const val MS_DE_PERMANENCIA_CONFIRMADA = 250.0
-        private const val MS_DE_RETIRO_SIN_COSTO = 200.0
+        private const val MS_DE_RETIRO_SIN_COSTO = 230.0
         private const val MS_DE_PERMANENCIA_TOCADA = 1000.0
         private const val MS_DE_VIBRACION_POR_TOQUE = 18
         private const val CONFIANZA_DE_TEMPO_PARA_CALIBRAR = 0.5f

@@ -5,7 +5,7 @@ import kotlin.math.min
 
 class CalibradorDeSincronia {
     enum class Estado { IDLE, COLLECTING, DONE, FAILED }
-    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM, AMBIGUOUS, OUT_OF_RANGE, CHANGED, INCONSISTENT, OFF_BEAT, ALIAS_DE_PULSO, SIN_CAMBIO }
+    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM, AMBIGUOUS, OUT_OF_RANGE, CHANGED, INCONSISTENT, OFF_BEAT, ALIAS_DE_PULSO, SIN_CAMBIO, CANCION_RAPIDA }
 
     var estado = Estado.IDLE
         private set
@@ -449,7 +449,16 @@ class CalibradorDeSincronia {
         }
         if (rivalNoAlias) return Motivo.AMBIGUOUS
         if (!falla) return Motivo.NONE
-        return if (abs(a.mejor - actualMs) <= TOLERANCIA_SIN_CAMBIO_MS) Motivo.SIN_CAMBIO else Motivo.ALIAS_DE_PULSO
+        if (abs(a.mejor - actualMs) <= TOLERANCIA_SIN_CAMBIO_MS) return Motivo.SIN_CAMBIO
+        return if (contarDeADosAyuda()) Motivo.ALIAS_DE_PULSO else Motivo.CANCION_RAPIDA
+    }
+
+    private fun contarDeADosAyuda(): Boolean {
+        val p = periodoDeLaCancionMs
+        if (p <= 0.0) return false
+        if (intervaloDeToquesMs >= RAZON_DE_CUENTA_DE_A_DOS * p) return false
+        if (pulsoMs > 0.0 && p <= pulsoMs * RAZON_DE_BAJOS_EN_CADA_PULSO) return false
+        return true
     }
 
     private fun calcularIntervaloDeToques() {
@@ -525,6 +534,10 @@ class CalibradorDeSincronia {
         val veredicto = veredictoDeMargen(completo, m, candidatos, puntajes)
         if (veredicto != Motivo.NONE) {
             terminarConFallo(ultimo, veredicto)
+            return
+        }
+        if (intervaloDeToquesMs >= 2 * PERIODO_MINIMO_MS && completo.mejor >= intervaloDeToquesMs * 0.5 - HOLGURA_DE_ALIAS_MS) {
+            terminarConFallo(true, Motivo.AMBIGUOUS)
             return
         }
         if (pulsoMs > 0.0 && abs(intervaloDeToquesMs / pulsoMs - 2.0) <= TOLERANCIA_DE_DOBLE_PULSO &&
@@ -643,6 +656,8 @@ class CalibradorDeSincronia {
         private const val MINIMO_DE_VOTOS = 4f
         private const val RAZON_MINIMA_DE_PERIODO = 2.5f
         private val RAZONES_DE_TEMPO = doubleArrayOf(0.5, 1.0, 2.0)
+        private const val RAZON_DE_CUENTA_DE_A_DOS = 1.6
+        private const val RAZON_DE_BAJOS_EN_CADA_PULSO = 1.3
         private const val ESCALA_DE_MAD = 1.4826
     }
 }
