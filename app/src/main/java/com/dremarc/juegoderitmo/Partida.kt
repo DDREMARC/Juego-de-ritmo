@@ -1123,6 +1123,7 @@ class Partida(
                 pedirNota(carrilOido)
             }
         }
+        notas.carrilLiderAhora = carrilDeBanda(lider.banda)
         notas.avanzar(tiempoMs)
         val enGracia = tiempoMs < graciaHastaMs
         for (k in 0 until 3) {

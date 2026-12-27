@@ -113,4 +113,56 @@ class JuegoDeNotasTest {
         assertEquals(1, pendientes)
         assertEquals(1000.0, (0 until j.cantidad).first { j.estado(it) == JuegoDeNotas.PENDIENTE }.let { j.tiempo(it) }, 0.1)
     }
+
+    @Test fun `una nota de la tecla anterior que pasa sin tocar no quita vida ni rompe la racha`() {
+        val j = JuegoDeNotas()
+        j.carrilLiderAhora = 0
+        j.agregar(0, 1000.0)
+        j.agregar(0, 500.0)
+        assertEquals(Acierto.PERFECTO, j.tocar(0, 500.0))
+        assertEquals(1, j.racha)
+        j.carrilLiderAhora = 2
+        j.avanzar(1400.0)
+        assertFalse(j.falloAhora)
+        assertEquals(0, j.fallos)
+        assertEquals(1, j.racha)
+        assertEquals(JuegoDeNotas.NEUTRA, (0 until j.cantidad).map { j.estado(it) }.first { it == JuegoDeNotas.NEUTRA })
+    }
+
+    @Test fun `una nota de la tecla anterior que se toca todavia cuenta como acierto`() {
+        val j = JuegoDeNotas()
+        j.carrilLiderAhora = 0
+        j.agregar(0, 1000.0)
+        j.carrilLiderAhora = 2
+        assertEquals(Acierto.PERFECTO, j.tocar(0, 1010.0))
+        j.avanzar(1400.0)
+        assertEquals(1, j.aciertos)
+        assertEquals(0, j.fallos)
+    }
+
+    @Test fun `una nota que no se toca en la tecla actual sigue quitando vida`() {
+        val j = JuegoDeNotas()
+        j.carrilLiderAhora = 2
+        j.agregar(2, 1000.0)
+        j.avanzar(1400.0)
+        assertTrue(j.falloAhora)
+        assertEquals(1, j.fallos)
+        assertEquals(2, j.carrilDelFallo)
+    }
+
+    @Test fun `sin lider conocido una nota perdida sigue quitando vida`() {
+        val j = JuegoDeNotas()
+        j.agregar(1, 1000.0)
+        j.carrilLiderAhora = 2
+        j.avanzar(1400.0)
+        assertEquals(1, j.fallos)
+    }
+
+    @Test fun `una nota creada en una tecla que no mandaba sigue quitando vida`() {
+        val j = JuegoDeNotas()
+        j.carrilLiderAhora = 2
+        j.agregar(0, 1000.0)
+        j.avanzar(1400.0)
+        assertEquals(1, j.fallos)
+    }
 }
