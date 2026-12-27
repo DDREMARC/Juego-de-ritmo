@@ -1,0 +1,152 @@
+package com.dremarc.juegoderitmo
+
+import java.util.Random
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CalibradorDeSincroniaTest {
+    private val periodo = 500.0
+
+    private fun alimentar(
+        c: CalibradorDeSincronia,
+        offset: Double,
+        jitter: Double,
+        actual: Int = 100,
+        semilla: Long = 1,
+        retrasoDeteccion: Double = 0.0,
+        toques: Int = 16,
+        golpes: Int = 40
+    ) {
+        val r = Random(semilla)
+        for (i in 0 until golpes) {
+            val d = if (retrasoDeteccion > 0) r.nextDouble() * retrasoDeteccion else 0.0
+            c.hit(i * periodo + d)
+        }
+        c.start(actual)
+        for (i in 10 until 10 + toques) {
+            val j = (r.nextDouble() * 2 - 1) * jitter
+            c.tap(i * periodo + offset + j)
+        }
+    }
+
+    @Test
+    fun recuperaElOffsetConocido() {
+        for (offset in doubleArrayOf(0.0, 80.0, -50.0, 150.0)) {
+            val c = CalibradorDeSincronia()
+            alimentar(c, offset, 15.0, semilla = offset.toLong() + 7)
+            assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+            assertEquals(offset, c.medianOffsetMs, 15.0)
+            assertEquals(offset, c.trimmedMeanMs, 15.0)
+            assertEquals(16, c.validTaps)
+        }
+    }
+
+    @Test
+    fun signoLatenciaSubestimadaHaceCrecerElRetraso() {
+        val c = CalibradorDeSincronia()
+        alimentar(c, 100.0, 0.0, actual = 200)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        assertEquals(300, c.proposedMs)
+        val d = CalibradorDeSincronia()
+        alimentar(d, -60.0, 0.0, actual = 200)
+        assertEquals(140, d.proposedMs)
+    }
+
+    @Test
+    fun toleraTresToquesAtipicos() {
+        val c = CalibradorDeSincronia()
+        val r = Random(5)
+        for (i in 0 until 40) c.hit(i * periodo)
+        c.start(100)
+        for (i in 10 until 26) {
+            val atipico = i == 12 || i == 17 || i == 22
+            val t = if (atipico) i * periodo + 250.0 + r.nextDouble() * 50 else i * periodo + 60.0 + (r.nextDouble() * 2 - 1) * 10
+            c.tap(t)
+        }
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        assertEquals(60.0, c.medianOffsetMs, 15.0)
+        assertEquals(60.0, c.trimmedMeanMs, 15.0)
+    }
+
+    @Test
+    fun pocosGolpesEsSinRitmo() {
+        val c = CalibradorDeSincronia()
+        for (i in 0 until 3) c.hit(i * periodo)
+        c.start(100)
+        for (i in 0 until 16) c.tap(i * periodo)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.NO_RHYTHM, c.motivo)
+    }
+
+    @Test
+    fun toquesLejosDeGolpesSonPocos() {
+        val c = CalibradorDeSincronia()
+        for (i in 0 until 12) c.hit(i * periodo)
+        c.start(100)
+        for (i in 0 until 16) c.tap(20000.0 + i * periodo)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.TOO_FEW, c.motivo)
+    }
+
+    @Test
+    fun toquesAlAzarSonMuyDispersos() {
+        val c = CalibradorDeSincronia()
+        val r = Random(11)
+        for (i in 0 until 40) c.hit(i * periodo)
+        c.start(100)
+        var t = 5000.0
+        for (i in 0 until 16) {
+            t += 150.0 + r.nextDouble() * 500.0
+            c.tap(t)
+        }
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.TOO_SPREAD, c.motivo)
+    }
+
+    @Test
+    fun limitaElResultadoDe0A600() {
+        val a = CalibradorDeSincronia()
+        alimentar(a, 200.0, 0.0, actual = 500)
+        assertEquals(600, a.proposedMs)
+        val b = CalibradorDeSincronia()
+        alimentar(b, -200.0, 0.0, actual = 50)
+        assertEquals(0, b.proposedMs)
+    }
+
+    @Test
+    fun reiniciarVuelveAIdleYSePuedeRepetir() {
+        val c = CalibradorDeSincronia()
+        alimentar(c, 80.0, 5.0)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        c.reiniciar()
+        assertEquals(CalibradorDeSincronia.Estado.IDLE, c.estado)
+        assertEquals(0, c.toques)
+        c.tap(1000.0)
+        assertEquals(0, c.toques)
+        alimentar(c, -30.0, 5.0)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        assertEquals(-30.0, c.medianOffsetMs, 15.0)
+    }
+
+    @Test
+    fun cuentaToquesMientrasReune() {
+        val c = CalibradorDeSincronia()
+        for (i in 0 until 40) c.hit(i * periodo)
+        c.start(100)
+        assertEquals(CalibradorDeSincronia.Estado.COLLECTING, c.estado)
+        for (i in 0 until 5) c.tap(5000.0 + i * periodo)
+        assertEquals(5, c.toques)
+        assertEquals(CalibradorDeSincronia.Estado.COLLECTING, c.estado)
+    }
+
+    @Test
+    fun detectorConDemoraIrregular() {
+        val c = CalibradorDeSincronia()
+        alimentar(c, 90.0, 10.0, retrasoDeteccion = 40.0, semilla = 3)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        assertTrue(abs(c.medianOffsetMs - 70.0) < 30.0)
+        assertTrue(c.spreadMs < CalibradorDeSincronia.MAXIMA_DISPERSION_MS)
+    }
+}
