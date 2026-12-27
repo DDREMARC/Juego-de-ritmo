@@ -237,6 +237,67 @@ object CorpusSintetico {
     fun graves(silenciosa: Boolean): List<CancionSintetica> =
         listOf(h(silenciosa), i(silenciosa), j(silenciosa), k(silenciosa))
 
+    fun densas(silenciosa: Boolean): List<CancionSintetica> = listOf(q(silenciosa), r(silenciosa), s(silenciosa))
+
+    fun q(silenciosa: Boolean = false): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, 601)
+        var t = 0.0
+        while (t < SEGUNDOS * 1000.0) {
+            if (l.azar.uni() < 0.65) {
+                val tt = t + l.azar.sig() * 6.0
+                l.ruido(max(tt, 0.0), 0.03, 0.22, 7000.0, 0.0)
+                l.golpe(max(tt, 0.0), 2)
+            }
+            t += 125.0
+        }
+        val beat = 500.0
+        var barra = 0
+        while (barra * 4 * beat < SEGUNDOS * 1000.0) {
+            for (d in doubleArrayOf(0.0, 1.5, 2.0, 3.5)) {
+                val tt = barra * 4 * beat + d * beat + l.azar.sig() * 10.0
+                l.bombo(max(tt, 0.0), 120.0, 55.0, 0.028, 0.13, 1.0, 0.4)
+                l.golpe(max(tt, 0.0), 0)
+            }
+            barra++
+        }
+        return finaliza(l, "q_hats125_bombo_sincopado", silenciosa)
+    }
+
+    fun r(silenciosa: Boolean = false): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, 602)
+        var t = 200.0
+        while (t < SEGUNDOS * 1000.0) {
+            l.ruido(t, 0.03, 0.22, 7000.0, 0.0)
+            l.golpe(t, 2)
+            t += 60.0 - Math.log(1 - l.azar.uni()) * 90.0
+        }
+        t = 300.0
+        while (t < SEGUNDOS * 1000.0) {
+            l.bombo(t, 120.0, 55.0, 0.028, 0.13, 1.0, 0.4)
+            l.golpe(t, 0)
+            t += 250.0 - Math.log(1 - l.azar.uni()) * 450.0
+        }
+        return finaliza(l, "r_azar_denso", silenciosa)
+    }
+
+    fun s(silenciosa: Boolean = false): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, 603)
+        val rejilla = doubleArrayOf(125.0, 250.0, 375.0, 500.0)
+        var t = 100.0
+        while (t < SEGUNDOS * 1000.0) {
+            l.ruido(t, 0.03, 0.22, 7000.0, 0.0)
+            l.golpe(t, 2)
+            t += rejilla[(l.azar.uni() * rejilla.size).toInt().coerceAtMost(3)]
+        }
+        t = 100.0
+        while (t < SEGUNDOS * 1000.0) {
+            l.bombo(t, 120.0, 55.0, 0.028, 0.13, 1.0, 0.4)
+            l.golpe(t, 0)
+            t += rejilla[(l.azar.uni() * rejilla.size).toInt().coerceAtMost(3)] * 2
+        }
+        return finaliza(l, "s_rejilla_azar", silenciosa)
+    }
+
     fun ruidos(): List<CancionSintetica> = listOf(ruidoBlanco(), ruidoRosa(), silencioConDither())
 
     fun a(silenciosa: Boolean = false): CancionSintetica {

@@ -1950,7 +1950,7 @@ class JuegoGdx(
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         lote.begin()
         val titulo = when (estado) {
-            CalibradorDeSincronia.Estado.COLLECTING -> TEXTO_CAL_TOCA
+            CalibradorDeSincronia.Estado.COLLECTING -> if (partida.toquesDeCalibracion >= CalibradorDeSincronia.TOQUES_NECESARIOS) TEXTO_CAL_SIGUE else TEXTO_CAL_TOCA
             CalibradorDeSincronia.Estado.DONE -> textoDelRetraso
             else -> TEXTO_CAL_FALLO
         }
@@ -1964,13 +1964,15 @@ class JuegoGdx(
                 CalibradorDeSincronia.Motivo.TOO_FEW -> TEXTO_CAL_POCOS
                 CalibradorDeSincronia.Motivo.TOO_SPREAD -> TEXTO_CAL_DISPERSOS
                 CalibradorDeSincronia.Motivo.AMBIGUOUS -> TEXTO_CAL_AMBIGUA
+                CalibradorDeSincronia.Motivo.ALIAS_DE_PULSO -> TEXTO_CAL_ALIAS_DE_PULSO
+                CalibradorDeSincronia.Motivo.SIN_CAMBIO -> TEXTO_CAL_SIN_CAMBIO
                 CalibradorDeSincronia.Motivo.OUT_OF_RANGE -> TEXTO_CAL_FUERA
                 CalibradorDeSincronia.Motivo.CHANGED -> TEXTO_CAL_CAMBIO
                 CalibradorDeSincronia.Motivo.INCONSISTENT -> TEXTO_CAL_INCONSISTENTE
                 CalibradorDeSincronia.Motivo.OFF_BEAT -> TEXTO_CAL_FUERA_DE_TIEMPO
                 else -> TEXTO_CAL_SIN_PULSO
             }
-            textoDeCalibracionMotivo.dibujar(lote, fuenteCuerpo, motivo, ROJO_R, ROJO_G, ROJO_B, 1f, 0f, alto * Disposicion.Y_CAL_PUNTOS + fuenteCuerpo.capHeight / 2f, ancho, Align.center, false)
+            textoDeCalibracionMotivo.dibujar(lote, fuenteCuerpo, motivo, ROJO_R, ROJO_G, ROJO_B, 1f, ancho * 0.05f, alto * Disposicion.Y_CAL_PUNTOS + fuenteCuerpo.capHeight / 2f, ancho * 0.9f, Align.center, true)
         }
         if (segundosDelAvisoDeAudio > 0f && estado != CalibradorDeSincronia.Estado.COLLECTING) {
             textoDelAvisoDeAudio.dibujar(lote, fuenteCuerpo, TEXTO_PON_MUSICA, ROJO_R, ROJO_G, ROJO_B, 1f, 0f, alto * Disposicion.Y_CAL_AYUDA, ancho, Align.center, false)
@@ -2088,13 +2090,16 @@ class JuegoGdx(
         const val SEGUNDOS_DEL_AVISO_DE_AUDIO = 2.5f
         const val SEGUNDOS_SIN_BOTONES_TRAS_MEDIR = 0.7f
         const val TEXTO_CAL_TOCA = "Toca 16 veces al ritmo"
+        const val TEXTO_CAL_SIGUE = "Un poco más; sigue el pulso"
         const val TEXTO_CAL_AYUDA = "Sigue el pulso de la canción; vibra con cada toque"
         const val TEXTO_CAL_APLICAR = "Aplicar guarda este retraso"
         const val TEXTO_CAL_FALLO = "No se pudo medir"
         const val TEXTO_CAL_POCOS = "Muy pocos toques con la música"
         const val TEXTO_CAL_DISPERSOS = "Los toques no siguen un ritmo parejo"
         const val TEXTO_CAL_SIN_PULSO = "La canción no tiene un pulso claro"
-        const val TEXTO_CAL_AMBIGUA = "El ritmo es muy rápido para medir; prueba con otra canción"
+        const val TEXTO_CAL_AMBIGUA = "No se distingue un pulso de otro; prueba una canción más lenta o cuenta de a dos"
+        const val TEXTO_CAL_ALIAS_DE_PULSO = "Cuenta de a dos: toca un pulso sí y otro no"
+        const val TEXTO_CAL_SIN_CAMBIO = "Tu sincronía ya estaba bien; no hace falta cambiarla"
         const val TEXTO_CAL_FUERA = "El retraso medido sale de lo posible; repite al ritmo"
         const val TEXTO_CAL_INCONSISTENTE = "Tus toques no dieron el mismo resultado; repite"
         const val TEXTO_CAL_FUERA_DE_TIEMPO = "Toca al pulso de la canción, no más rápido ni más lento"

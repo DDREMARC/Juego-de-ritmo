@@ -167,7 +167,7 @@ class CicloDelMundo(
         if (jugando) {
             partida.avanzar(
                 segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
-                edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora,
+                edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora, capturaNueva,
             )
         } else {
             partida.animarVista(segundos)

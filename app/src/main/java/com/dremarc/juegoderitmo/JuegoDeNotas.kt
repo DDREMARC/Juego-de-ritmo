@@ -43,6 +43,8 @@ class JuegoDeNotas {
 
     fun estado(i: Int) = estados[i]
 
+    fun esCaida(i: Int) = caidas[i]
+
     fun reiniciar() {
         cantidad = 0
         aciertos = 0

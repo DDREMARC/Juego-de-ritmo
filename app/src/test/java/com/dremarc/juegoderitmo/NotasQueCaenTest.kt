@@ -431,11 +431,11 @@ class NotasQueCaenTest {
         repeat(120) { e.partida.avanzarCalibracion(DT, true, it % 30 == 0, 0f) }
         assertTrue(e.partida.iniciarCalibracion())
         assertTrue(e.partida.calibrando)
-        calibrar(e, 6)
+        calibrar(e, 12)
         assertEquals("${e.partida.motivoDeCalibracion}", CalibradorDeSincronia.Estado.DONE, e.partida.estadoDeCalibracion)
         assertEquals(16, e.partida.toquesDeCalibracion)
         assertEquals(16, p.vibraciones)
-        val esperado = 5.5 * 1000.0 / 60.0
+        val esperado = 11.5 * 1000.0 / 60.0
         assertEquals(esperado, e.partida.resultadoDeCalibracionMs.toDouble(), 12.0)
         assertTrue(e.partida.aceptarCalibracion())
         assertEquals(1, p.fijadas.size)
@@ -561,7 +561,7 @@ class NotasQueCaenTest {
         e.partida.retrasoMs = 100.0
         repeat(120) { e.partida.avanzarCalibracion(DT, true, it % 30 == 0, 0f) }
         assertTrue(e.partida.iniciarCalibracion())
-        calibrar(e, 6)
+        calibrar(e, 12)
         assertEquals("${e.partida.motivoDeCalibracion}", CalibradorDeSincronia.Estado.DONE, e.partida.estadoDeCalibracion)
         return e to p
     }

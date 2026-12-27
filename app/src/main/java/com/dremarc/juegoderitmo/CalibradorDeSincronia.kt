@@ -5,7 +5,7 @@ import kotlin.math.min
 
 class CalibradorDeSincronia {
     enum class Estado { IDLE, COLLECTING, DONE, FAILED }
-    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM, AMBIGUOUS, OUT_OF_RANGE, CHANGED, INCONSISTENT, OFF_BEAT }
+    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM, AMBIGUOUS, OUT_OF_RANGE, CHANGED, INCONSISTENT, OFF_BEAT, ALIAS_DE_PULSO, SIN_CAMBIO }
 
     var estado = Estado.IDLE
         private set
@@ -67,11 +67,13 @@ class CalibradorDeSincronia {
     private val referencia = DoubleArray(CAPACIDAD_DE_GOLPES)
     private var cantidadDeReferencia = 0
     private val auxiliar = DoubleArray(CAPACIDAD_DE_GOLPES)
+    private val bajos = DoubleArray(CAPACIDAD_DE_GOLPES)
+    private var pulsoMs = 0.0
     private var periodoSugeridoMs = 0.0
-    private val tiempos = DoubleArray(TOQUES_NECESARIOS)
-    private val offsets = DoubleArray(TOQUES_NECESARIOS)
-    private val orden = DoubleArray(TOQUES_NECESARIOS)
-    private val todosLosToques = IntArray(TOQUES_NECESARIOS) { it }
+    private val tiempos = DoubleArray(MAXIMO_DE_TOQUES)
+    private val offsets = DoubleArray(MAXIMO_DE_TOQUES)
+    private val orden = DoubleArray(MAXIMO_DE_TOQUES)
+    private val todosLosToques = IntArray(MAXIMO_DE_TOQUES) { it }
     private var ultimoToqueMs = -1.0e18
 
     fun start(retrasoActualMs: Int) {
@@ -121,32 +123,55 @@ class CalibradorDeSincronia {
     private fun armarReferencia(): Motivo {
         cantidadDeReferencia = 0
         periodoDeLaCancionMs = 0.0
+        pulsoMs = periodoSugeridoMs
+        if (pulsoMs <= 0.0 && todos.cuantos >= MINIMO_DE_GOLPES) {
+            for (i in 0 until todos.cuantos) auxiliar[i] = todos[i]
+            pulsoMs = estimarPeriodo(auxiliar, todos.cuantos)
+        }
         if (graves.cuantos >= MINIMO_DE_GOLPES) {
+            var nb = 0
             var ultimo = -1.0e18
             for (i in 0 until graves.cuantos) {
                 val t = graves[i]
                 if (t - ultimo >= SEPARACION_DE_GRAVES_MS) {
-                    referencia[cantidadDeReferencia++] = t
+                    bajos[nb++] = t
                     ultimo = t
                 }
             }
-            if (cantidadDeReferencia >= MINIMO_DE_GOLPES) {
-                var p = estimarPeriodo(referencia, cantidadDeReferencia)
+            if (nb >= MINIMO_DE_GOLPES) {
+                var p = estimarPeriodo(bajos, nb)
                 if (p <= 0.0) p = periodoSugeridoMs
+                if (p <= 0.0) return Motivo.NO_RHYTHM
+                if (periodoSugeridoMs <= 0.0 && pulsoMs > 0.0 && !sonMultiplos(p, pulsoMs)) pulsoMs = p
+                if (pulsoMs > 0.0) {
+                    val faseDeBajos = faseDeCuadricula(bajos, nb, pulsoMs)
+                    if (faseDeBajos.isNaN()) return Motivo.AMBIGUOUS
+                    if (todos.cuantos >= MINIMO_DE_GOLPES) {
+                        for (i in 0 until todos.cuantos) auxiliar[i] = todos[i]
+                        val faseGlobal = faseDeCuadricula(auxiliar, todos.cuantos, pulsoMs)
+                        if (!faseGlobal.isNaN() && abs(desvioDeFase(faseDeBajos, faseGlobal, pulsoMs)) > TOLERANCIA_DE_CUADRICULA_MS) return Motivo.AMBIGUOUS
+                    }
+                }
                 periodoDeLaCancionMs = p
-                return if (p > 0.0) Motivo.NONE else Motivo.NO_RHYTHM
+                for (i in 0 until nb) referencia[i] = bajos[i]
+                cantidadDeReferencia = nb
+                return Motivo.NONE
             }
-            cantidadDeReferencia = 0
         }
         val n = todos.cuantos
         if (n < MINIMO_DE_GOLPES) return Motivo.NO_RHYTHM
         for (i in 0 until n) auxiliar[i] = todos[i]
-        var p = estimarPeriodo(auxiliar, n)
-        if (p <= 0.0) p = periodoSugeridoMs
+        var p = pulsoMs
+        if (p <= 0.0) p = estimarPeriodo(auxiliar, n)
         if (p <= 0.0) return Motivo.NO_RHYTHM
         periodoDeLaCancionMs = p
         if (!armarCuadricula(auxiliar, n, p)) return Motivo.AMBIGUOUS
         return if (cantidadDeReferencia >= MINIMO_DE_GOLPES) Motivo.NONE else Motivo.NO_RHYTHM
+    }
+
+    private fun sonMultiplos(a: Double, b: Double): Boolean {
+        val razon = maxOf(a, b) / minOf(a, b)
+        return abs(razon - Math.round(razon)) <= TOLERANCIA_DE_TEMPO * razon
     }
 
     private fun estimarPeriodo(a: DoubleArray, n: Int): Double {
@@ -217,7 +242,7 @@ class CalibradorDeSincronia {
         return d
     }
 
-    private fun armarCuadricula(a: DoubleArray, n: Int, p: Double): Boolean {
+    private fun faseDeCuadricula(a: DoubleArray, n: Int, p: Double): Double {
         var mejorFase = a[0]
         var mejorCuenta = -1
         for (i in 0 until n) {
@@ -245,7 +270,10 @@ class CalibradorDeSincronia {
             for (j in 0 until n) if (abs(desvioDeFase(a[j], a[i], p)) <= TOLERANCIA_DE_CUADRICULA_MS) cuenta++
             if (cuenta > rival) rival = cuenta
         }
-        if (rival >= mejorCuenta * FRACCION_DE_FASE_RIVAL) return false
+        return if (rival >= mejorCuenta * FRACCION_DE_FASE_RIVAL) Double.NaN else fase
+    }
+
+    private fun llenarReferenciaDeCuadricula(a: DoubleArray, n: Int, fase: Double, p: Double) {
         var celdaActual = Long.MIN_VALUE
         var desvioActual = 0.0
         for (j in 0 until n) {
@@ -264,6 +292,12 @@ class CalibradorDeSincronia {
                 desvioActual = desvio
             }
         }
+    }
+
+    private fun armarCuadricula(a: DoubleArray, n: Int, p: Double): Boolean {
+        val fase = faseDeCuadricula(a, n, p)
+        if (fase.isNaN()) return false
+        llenarReferenciaDeCuadricula(a, n, fase, p)
         return true
     }
 
@@ -374,29 +408,52 @@ class CalibradorDeSincronia {
 
     private var intervaloDeToquesMs = 0.0
 
-    private fun esAlias(distancia: Double): Boolean {
+    private fun centroDeAlias(distancia: Double): Double {
         val d = abs(distancia)
+        val signo = if (distancia < 0) -1.0 else 1.0
         for (per in doubleArrayOf(intervaloDeToquesMs, periodoDeLaCancionMs)) {
             if (per <= 0.0) continue
-            for (k in 1..ALIAS_MULTIPLOS) if (abs(d - k * per) <= SEPARACION_AMBIGUA_MINIMA_MS) return true
+            for (k in 1..ALIAS_MULTIPLOS) if (abs(d - k * per) <= SEPARACION_AMBIGUA_MINIMA_MS) return signo * k * per
         }
-        return false
+        if (pulsoMs > 0.0) {
+            if (abs(d - pulsoMs) <= SEPARACION_AMBIGUA_MINIMA_MS) return signo * pulsoMs
+            if (abs(d - pulsoMs * 0.5) <= SEPARACION_AMBIGUA_MINIMA_MS) return signo * pulsoMs * 0.5
+        }
+        return Double.NaN
     }
 
-    private fun margenContraAlias(a: Analisis, candidatos: DoubleArray, puntajes: DoubleArray, m: Int): Boolean {
+    private fun esAlias(distancia: Double): Boolean = !centroDeAlias(distancia).isNaN()
+
+    private fun enRangoHolgado(c: Double): Boolean = c >= -HOLGURA_DE_ALIAS_MS && c <= MAXIMO_RETRASO_MS + HOLGURA_DE_ALIAS_MS
+
+    private fun esAliasPosible(distancia: Double, mejor: Double): Boolean {
+        val centro = centroDeAlias(distancia)
+        return !centro.isNaN() && enRangoHolgado(mejor + centro)
+    }
+
+    private fun veredictoDeMargen(a: Analisis, m: Int, candidatos: DoubleArray, puntajes: DoubleArray): Motivo {
+        var falla = false
+        var rivalNoAlias = false
         for (c in candidatos.indices) {
-            if (!elegible(candidatos[c]) || !esAlias(candidatos[c] - a.mejor)) continue
-            if (puntajes[c] - a.puntaje < MARGEN_CONTRA_ALIAS_POR_TOQUE_MS * m) return false
+            if (!enRangoHolgado(candidatos[c])) continue
+            val d = candidatos[c] - a.mejor
+            if (abs(d) <= SEPARACION_AMBIGUA_MINIMA_MS) continue
+            if (!elegible(candidatos[c]) && !esAliasPosible(d, a.mejor)) continue
+            val brecha = puntajes[c] - a.puntaje
+            if (esAlias(d)) {
+                val minimo = if (esAliasPosible(d, a.mejor)) MARGEN_CONTRA_ALIAS_POR_TOQUE_MS else MARGEN_POR_TOQUE_MS
+                if (brecha < minimo * m) falla = true
+            } else if (brecha < MARGEN_POR_TOQUE_MS * m) {
+                rivalNoAlias = true
+            }
         }
-        return true
+        if (rivalNoAlias) return Motivo.AMBIGUOUS
+        if (!falla) return Motivo.NONE
+        return if (abs(a.mejor - actualMs) <= TOLERANCIA_SIN_CAMBIO_MS) Motivo.SIN_CAMBIO else Motivo.ALIAS_DE_PULSO
     }
-
-    private fun margenSuficiente(a: Analisis, m: Int, candidatos: DoubleArray, puntajes: DoubleArray): Boolean =
-        abs(a.mejor - actualMs) <= TOLERANCIA_SIN_CAMBIO_MS ||
-            (a.segundo - a.puntaje >= MARGEN_POR_TOQUE_MS * m && margenContraAlias(a, candidatos, puntajes, m))
 
     private fun calcularIntervaloDeToques() {
-        val n = TOQUES_NECESARIOS - 1
+        val n = toques - 1
         for (i in 0 until n) orden[i] = tiempos[i + 1] - tiempos[i]
         ordenar(n)
         intervaloDeToquesMs = medianaDeOrden(n)
@@ -411,10 +468,12 @@ class CalibradorDeSincronia {
     }
 
     private fun resolver() {
+        val m = toques
+        val ultimo = m >= MAXIMO_DE_TOQUES
         proposedMs = actualMs
         val referenciaLista = armarReferencia()
         if (referenciaLista != Motivo.NONE) {
-            fallar(referenciaLista)
+            terminarConFallo(true, referenciaLista)
             return
         }
         calcularIntervaloDeToques()
@@ -422,17 +481,17 @@ class CalibradorDeSincronia {
         val candidatos = DoubleArray(pasos) { -MARGEN_DE_BUSQUEDA_MS + it * PASO_DE_BUSQUEDA_MS }
         val puntajes = DoubleArray(pasos)
         val completo = Analisis()
-        analizar(todosLosToques, TOQUES_NECESARIOS, candidatos, puntajes, completo)
-        val margenCompleto = MARGEN_POR_TOQUE_MS * TOQUES_NECESARIOS
+        analizar(todosLosToques, m, candidatos, puntajes, completo)
+        val margenCompleto = MARGEN_POR_TOQUE_MS * m
         val desplazamiento = completo.mejor
         if (completo.globalFuera && !esAlias(completo.candidatoGlobal - completo.mejor) && completo.puntaje - completo.puntajeGlobal >= margenCompleto) {
-            fallar(Motivo.OUT_OF_RANGE)
+            terminarConFallo(ultimo, Motivo.OUT_OF_RANGE)
             return
         }
-        val n = asignar(todosLosToques, TOQUES_NECESARIOS, desplazamiento)
+        val n = asignar(todosLosToques, m, desplazamiento)
         validTaps = n
         if (n < MINIMO_DE_TOQUES_VALIDOS) {
-            fallar(Motivo.TOO_FEW)
+            terminarConFallo(ultimo, Motivo.TOO_FEW)
             return
         }
         val mediana = medianaDeOffsets(n)
@@ -456,23 +515,30 @@ class CalibradorDeSincronia {
         spreadMs = mad
         val propuesto = actualMs + mediana
         if (mad > MAXIMA_DISPERSION_MS) {
-            fallar(Motivo.TOO_SPREAD)
+            terminarConFallo(ultimo, Motivo.TOO_SPREAD)
             return
         }
         if (!toquesCoincidenConElTempo()) {
-            fallar(Motivo.OFF_BEAT)
+            terminarConFallo(ultimo, Motivo.OFF_BEAT)
             return
         }
-        if (!margenSuficiente(completo, TOQUES_NECESARIOS, candidatos, puntajes)) {
-            fallar(Motivo.AMBIGUOUS)
+        val veredicto = veredictoDeMargen(completo, m, candidatos, puntajes)
+        if (veredicto != Motivo.NONE) {
+            terminarConFallo(ultimo, veredicto)
+            return
+        }
+        if (pulsoMs > 0.0 && abs(intervaloDeToquesMs / pulsoMs - 2.0) <= TOLERANCIA_DE_DOBLE_PULSO &&
+            (enRangoHolgado(completo.mejor - pulsoMs) || enRangoHolgado(completo.mejor + pulsoMs))) {
+            terminarConFallo(ultimo, Motivo.AMBIGUOUS)
             return
         }
         val a = Analisis()
-        val seleccion = IntArray(TOQUES_NECESARIOS / 2)
+        val seleccion = IntArray(m / 2)
         val mitades = Array(2) { DoubleArray(2) }
         var particionesConEvidencia = 0
         val lejos = abs(propuesto - actualMs) > MAXIMA_DIFERENCIA_PLAUSIBLE_MS
-        val tolerancia = if (lejos) TOLERANCIA_ESTRECHA_ENTRE_MITADES_MS else TOLERANCIA_ENTRE_MITADES_MS
+        val tolerancia = if (lejos) TOLERANCIA_ESTRECHA_ENTRE_MITADES_MS else maxOf(TOLERANCIA_ENTRE_MITADES_MS, minOf(MAXIMA_TOLERANCIA_ENTRE_MITADES_MS, FACTOR_DE_MAD_ENTRE_MITADES * mad))
+        val toleranciaMediana = maxOf(TOLERANCIA_ENTRE_MITADES_MS, minOf(MAXIMA_TOLERANCIA_ENTRE_MITADES_MS, FACTOR_DE_MAD_ENTRE_MITADES * mad))
         for (particion in 0 until 2) {
             var completa = true
             for (lado in 0 until 2) {
@@ -484,42 +550,48 @@ class CalibradorDeSincronia {
                     completa = false
                     continue
                 }
-                if (!margenSuficiente(a, seleccion.size, candidatos, puntajes)) {
-                    fallar(Motivo.AMBIGUOUS)
+                val vm = veredictoDeMargen(a, seleccion.size, candidatos, puntajes)
+                if (vm != Motivo.NONE) {
+                    terminarConFallo(ultimo, vm)
                     return
                 }
                 mitades[particion][lado] = mediaMitad
             }
             if (!completa) {
                 if (particion == 0) {
-                    fallar(Motivo.TOO_FEW)
+                    terminarConFallo(ultimo, Motivo.TOO_FEW)
                     return
                 }
                 continue
             }
             particionesConEvidencia++
             if (abs(mitades[particion][0] - mitades[particion][1]) > tolerancia) {
-                fallar(Motivo.INCONSISTENT)
+                terminarConFallo(ultimo, Motivo.INCONSISTENT)
                 return
             }
             for (lado in 0 until 2) {
-                if (abs(mitades[particion][lado] - mediana) > TOLERANCIA_ENTRE_MITADES_MS) {
-                    fallar(Motivo.INCONSISTENT)
+                if (abs(mitades[particion][lado] - mediana) > toleranciaMediana) {
+                    terminarConFallo(ultimo, Motivo.INCONSISTENT)
                     return
                 }
             }
         }
         if (particionesConEvidencia < 1) {
-            fallar(Motivo.TOO_FEW)
+            terminarConFallo(ultimo, Motivo.TOO_FEW)
             return
         }
         if (propuesto < 0.0 || propuesto > MAXIMO_RETRASO_MS) {
-            fallar(Motivo.OUT_OF_RANGE)
+            terminarConFallo(ultimo, Motivo.OUT_OF_RANGE)
             return
         }
         proposedMs = Math.round(propuesto).toInt()
         motivo = Motivo.NONE
         estado = Estado.DONE
+    }
+
+    private fun terminarConFallo(ultimo: Boolean, m: Motivo) {
+        if (!ultimo && (m == Motivo.TOO_FEW || m == Motivo.AMBIGUOUS || m == Motivo.INCONSISTENT || m == Motivo.TOO_SPREAD)) return
+        fallar(m)
     }
 
     fun invalidar() {
@@ -533,11 +605,12 @@ class CalibradorDeSincronia {
 
     companion object {
         const val TOQUES_NECESARIOS = 16
+        const val MAXIMO_DE_TOQUES = 24
         const val MINIMO_DE_TOQUES_VALIDOS = 8
         const val MINIMO_DE_TOQUES_POR_MITAD = 4
         const val TOQUES_DESCARTADOS = 3
         const val RADIO_DE_BUSQUEDA_MS = 150.0
-        const val RADIO_DE_ASIGNACION_MS = 120.0
+        const val RADIO_DE_ASIGNACION_MS = 150.0
         const val RADIO_ALREDEDOR_DEL_CENTRO_MS = 200.0
         const val MAXIMA_DISPERSION_MS = 60.0
         const val MAXIMO_RETRASO_MS = 600
@@ -553,15 +626,19 @@ class CalibradorDeSincronia {
         const val ALIAS_MULTIPLOS = 3
         const val TOLERANCIA_SIN_CAMBIO_MS = 40.0
         const val TOLERANCIA_ENTRE_MITADES_MS = 35.0
+        const val MAXIMA_TOLERANCIA_ENTRE_MITADES_MS = 60.0
+        const val FACTOR_DE_MAD_ENTRE_MITADES = 1.5
         const val TOLERANCIA_ESTRECHA_ENTRE_MITADES_MS = 20.0
         const val MAXIMA_DIFERENCIA_PLAUSIBLE_MS = 350.0
         const val TOLERANCIA_DE_TEMPO = 0.08
+        const val TOLERANCIA_DE_DOBLE_PULSO = 0.16
+        const val HOLGURA_DE_ALIAS_MS = 50.0
         const val SEPARACION_DE_GRAVES_MS = 200.0
         const val TOLERANCIA_DE_CUADRICULA_MS = 35.0
         const val PERIODO_MINIMO_MS = 280.0
         const val PERIODO_MAXIMO_MS = 1600.0
         private const val FRACCION_DE_SUBMULTIPLO = 0.6f
-        private const val FRACCION_DE_FASE_RIVAL = 0.8
+        private const val FRACCION_DE_FASE_RIVAL = 0.6
         private const val MS_POR_BIN = 10.0
         private const val MINIMO_DE_VOTOS = 4f
         private const val RAZON_MINIMA_DE_PERIODO = 2.5f

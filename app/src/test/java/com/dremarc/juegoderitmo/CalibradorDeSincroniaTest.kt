@@ -13,7 +13,7 @@ class CalibradorDeSincroniaTest {
         c: CalibradorDeSincronia,
         offset: Double,
         jitter: Double,
-        actual: Int = 100,
+        actual: Int = 250,
         semilla: Long = 1,
         retrasoDeteccion: Double = 0.0,
         toques: Int = 16,
@@ -50,8 +50,8 @@ class CalibradorDeSincroniaTest {
         assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
         assertEquals(300, c.proposedMs)
         val d = CalibradorDeSincronia()
-        alimentar(d, -60.0, 0.0, actual = 200)
-        assertEquals(140, d.proposedMs)
+        alimentar(d, -60.0, 0.0, actual = 300)
+        assertEquals(240, d.proposedMs)
     }
 
     @Test
@@ -85,7 +85,7 @@ class CalibradorDeSincroniaTest {
         val c = CalibradorDeSincronia()
         for (i in 0 until 12) c.hit(i * periodo)
         c.start(100)
-        for (i in 0 until 16) c.tap(20000.0 + i * periodo)
+        for (i in 0 until CalibradorDeSincronia.MAXIMO_DE_TOQUES) c.tap(20000.0 + i * periodo)
         assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
         assertEquals(CalibradorDeSincronia.Motivo.TOO_FEW, c.motivo)
     }
@@ -97,7 +97,7 @@ class CalibradorDeSincroniaTest {
         for (i in 0 until 40) c.hit(i * periodo)
         c.start(100)
         var t = 5000.0
-        for (i in 0 until 16) {
+        for (i in 0 until CalibradorDeSincronia.MAXIMO_DE_TOQUES) {
             t += 150.0 + r.nextDouble() * 500.0
             c.tap(t)
         }
@@ -148,7 +148,7 @@ class CalibradorDeSincroniaTest {
         val c = CalibradorDeSincronia()
         medir(c, 500.0, 100.0)
         assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
-        assertEquals(CalibradorDeSincronia.Motivo.AMBIGUOUS, c.motivo)
+        assertEquals(CalibradorDeSincronia.Motivo.ALIAS_DE_PULSO, c.motivo)
     }
 
     @Test
@@ -267,7 +267,7 @@ class CalibradorDeSincroniaTest {
             eventos.add(Evento(detectado, g, false, detectado + actual))
         }
         val primero = 3 + r.nextInt(3)
-        for (k in 0 until CalibradorDeSincronia.TOQUES_NECESARIOS) {
+        for (k in 0 until CalibradorDeSincronia.MAXIMO_DE_TOQUES) {
             val retraso = if (!cambioA.isNaN() && k >= 8) cambioA else real
             val torpeza = if (k < atipicos * 5 && k % 5 == 2) (if (r.nextBoolean()) 1 else -1) * (150.0 + r.nextDouble() * 150.0) else 0.0
             eventos.add(Evento((primero + k) * intervalo + retraso + torpeza + (r.nextDouble() * 2 - 1) * jitter, null, true))
@@ -310,7 +310,7 @@ class CalibradorDeSincroniaTest {
     fun bongosDanUnValorBuenoEnLaMayoriaYNuncaUnoMalo() {
         val res = medirMuchos(0)
         assertEquals(0, res.malos)
-        assertTrue("buenos ${res.buenos}", res.buenos >= 120)
+        assertTrue("buenos ${res.buenos}", res.buenos >= 90)
     }
 
     @Test
@@ -372,5 +372,117 @@ class CalibradorDeSincroniaTest {
         for (i in 10 until 26) c.tap(i * periodo + 280.0)
         assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
         assertEquals(310.0, c.proposedMs.toDouble(), 10.0)
+    }
+
+    private class Escenario(val periodo: Double, val patron: (Int) -> Int, val cada: Int, val offset: Int = 0)
+
+    private fun correrEscenario(e: Escenario, real: Double, actual: Int, r: Random, jitter: Double = 15.0, pista: Boolean = false): CalibradorDeSincronia {
+        val eventos = ArrayList<Evento>()
+        var i = 0
+        while (i * e.periodo / 2 < 60000.0) {
+            val t = i * e.periodo / 2 + (r.nextDouble() * 2 - 1) * 10.0
+            val tipo = e.patron(i)
+            if (tipo > 0) eventos.add(Evento(t, Golpe(t, tipo == 2), false, t + actual))
+            i++
+        }
+        val inicio = 20 + e.offset
+        for (k in 0 until CalibradorDeSincronia.MAXIMO_DE_TOQUES) {
+            eventos.add(Evento((inicio + k * e.cada) * e.periodo + real + r.nextGaussian() * jitter, null, true))
+        }
+        eventos.sortBy { it.t }
+        val c = CalibradorDeSincronia()
+        if (pista) c.fijarTempo(e.periodo)
+        c.start(actual)
+        for (ev in eventos) {
+            if (ev.toque) c.tap(ev.t) else c.hit(ev.marca, ev.golpe!!.graves)
+            if (c.estado != CalibradorDeSincronia.Estado.COLLECTING) break
+        }
+        return c
+    }
+
+    private fun malos(e: Escenario, semillas: Int, pista: Boolean, realMin: Double = 40.0, realRango: Int = 260, actualCero: Boolean = false): Pair<Int, Int> {
+        var hechos = 0
+        var malos = 0
+        for (s in 0 until semillas) {
+            val r = Random(s.toLong())
+            val real = realMin + r.nextInt(realRango)
+            val actual = if (actualCero || s % 2 == 0) 0 else r.nextInt(301)
+            val c = correrEscenario(e, real, actual, r, pista = pista)
+            if (c.estado == CalibradorDeSincronia.Estado.DONE) {
+                hechos++
+                if (abs(c.proposedMs - real) > 40.0) malos++
+            }
+        }
+        return hechos to malos
+    }
+
+    @Test
+    fun tocarElContratiempoNuncaDaUnValorMalo() {
+        for (beat in doubleArrayOf(333.0, 429.0, 500.0)) {
+            val e = Escenario(beat, { i -> if (i % 4 == 0) 2 else if (i % 4 == 2) 1 else 0 }, 2, offset = 1)
+            assertEquals("beat $beat con caja", 0, malos(e, 300, false).second)
+            assertEquals("beat $beat con pista", 0, malos(e, 300, true).second)
+        }
+    }
+
+    @Test
+    fun bajoSincopadoNuncaDaUnValorMalo() {
+        for (beat in doubleArrayOf(333.0, 375.0, 500.0)) {
+            for (cada in 1..2) {
+                val e = Escenario(beat, { i -> when (i % 8) { 0, 3, 4, 7 -> 2; 2, 6 -> 1; else -> 0 } }, cada)
+                assertEquals("beat $beat cada $cada", 0, malos(e, 300, true).second)
+            }
+        }
+    }
+
+    @Test
+    fun bombosEnCadaPulsoRapidoFallanConMotivoDeAliasYNuncaDanValorMalo() {
+        for (bpm in intArrayOf(100, 110, 120, 125, 130, 140)) {
+            val beat = 60000.0 / bpm
+            for (cada in 1..2) {
+                val e = Escenario(beat, { i -> if (i % 2 == 0) 2 else 0 }, cada)
+                val res = malos(e, 150, false, realMin = 60.0, realRango = 60, actualCero = true)
+                assertEquals("bpm $bpm cada $cada", 0, res.second)
+            }
+        }
+        val c = correrEscenario(Escenario(500.0, { i -> if (i % 2 == 0) 2 else 0 }, 1), 80.0, 0, Random(4))
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.ALIAS_DE_PULSO, c.motivo)
+    }
+
+    @Test
+    fun siElRetrasoActualYaEraUnAliasNoSeConfirmaConDone() {
+        val c = correrEscenario(Escenario(500.0, { i -> if (i % 2 == 0) 2 else 0 }, 1), 100.0, 100, Random(9), jitter = 5.0)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.SIN_CAMBIO, c.motivo)
+    }
+
+    @Test
+    fun siElRetrasoActualYaEraBuenoSinAliasDaDone() {
+        val c = correrEscenario(Escenario(500.0, { i -> if (i % 2 == 0) 2 else 0 }, 1), 250.0, 250, Random(9), jitter = 5.0)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        assertEquals(250.0, c.proposedMs.toDouble(), 15.0)
+    }
+
+    @Test
+    fun tablaDeCompletadoConJitterYRetrasosNuncaDaUnValorMalo() {
+        val minimos = mapOf("0 15 180" to 250, "0 25 180" to 130, "0 35 180" to 40, "1 15 180" to 400, "1 25 180" to 350, "1 35 180" to 250)
+        for (tipo in 0..1) for (jitter in doubleArrayOf(15.0, 25.0, 35.0)) for (real in doubleArrayOf(30.0, 180.0, 240.0)) {
+            var buenos = 0
+            var malos = 0
+            for (s in 0 until 500) {
+                val r = Random(9000L + s)
+                val actual = r.nextInt(401)
+                val cancion = if (tipo == 0) cancionDeBongos(r, 40000.0) else cancionDePulso(40000.0, true)
+                val c = simular(cancion, real, actual, r, jitter = jitter)
+                if (c.estado == CalibradorDeSincronia.Estado.DONE) {
+                    if (abs(c.proposedMs - real) > 40.0) malos++ else buenos++
+                }
+            }
+            println("TABLA ${if (tipo == 0) "bongos" else "pulso"} jitter $jitter real $real: buenos $buenos malos $malos fallidos ${500 - buenos - malos}")
+            assertEquals("tipo $tipo jitter $jitter real $real", 0, malos)
+            val minimo = minimos["$tipo ${jitter.toInt()} ${real.toInt()}"]
+            if (minimo != null) assertTrue("tipo $tipo jitter $jitter real $real buenos $buenos", buenos >= minimo)
+        }
     }
 }

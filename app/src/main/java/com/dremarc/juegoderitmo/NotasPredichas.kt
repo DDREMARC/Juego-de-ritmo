@@ -77,6 +77,7 @@ class NotasPredichas {
     private var periodoMs = 0.0
     private var ultimoTempoMs = Double.NEGATIVE_INFINITY
     private var ultimaHora = Double.NEGATIVE_INFINITY
+    private var ultimaCapturaMs = Double.NEGATIVE_INFINITY
     private var votosDeCambio = 0
     private var silencioDesdeMs = Double.NaN
 
@@ -99,6 +100,7 @@ class NotasPredichas {
         duracionDeCaidaS = DURACION_NEUTRA
         ultimoTempoMs = Double.NEGATIVE_INFINITY
         ultimaHora = Double.NEGATIVE_INFINITY
+        ultimaCapturaMs = Double.NEGATIVE_INFINITY
         votosDeCambio = 0
         silencioDesdeMs = Double.NaN
         emitidas = 0
@@ -107,11 +109,15 @@ class NotasPredichas {
         cantidadVisible = 0
     }
 
-    fun avanzar(tMs: Double, golpes: BooleanArray, niveles: FloatArray, lider: Int) {
+    fun avanzar(tMs: Double, golpes: BooleanArray, niveles: FloatArray, lider: Int, capturaNueva: Boolean = true) {
         if (tMs < ultimaHora - 500.0) reiniciar()
         val dtS = if (ultimaHora == Double.NEGATIVE_INFINITY) 0.0 else (tMs - ultimaHora) / 1000.0
         ultimaHora = tMs
-        if (dtS > 0.005 && dtS < 0.1) cadenciaMs += (dtS * 1000.0 - cadenciaMs) * 0.1
+        if (capturaNueva) {
+            val dtCaptura = tMs - ultimaCapturaMs
+            ultimaCapturaMs = tMs
+            if (dtCaptura > 5.0 && dtCaptura < 100.0) cadenciaMs += (dtCaptura - cadenciaMs) * 0.1
+        }
 
         controlarSilencio(tMs, niveles)
 
@@ -152,6 +158,8 @@ class NotasPredichas {
             teclaCantidad.fill(0)
             ciclo.fill(0.0)
             fallosSeguidos.fill(0)
+            calidad.fill(0f)
+            exito.fill(EXITO_INICIAL)
             periodoMs = 0.0
             bpm = 0.0
             confianzaDeTempo = 0f
@@ -378,8 +386,22 @@ class NotasPredichas {
             if (!buscar(k, e, tolFina).isNaN()) cumplidas++
         }
         if (esperadas < 3 || cumplidas < ceil(FRACCION_MINIMA * esperadas)) return 0f
+        val q = ok.toFloat() / vistos
+        var azar = 0
+        for (f in 0 until FASES_DE_AZAR.size + DESPLAZAMIENTOS_DE_AZAR_MS.size) {
+            val desplazamiento = if (f < FASES_DE_AZAR.size) l * FASES_DE_AZAR[f] else DESPLAZAMIENTOS_DE_AZAR_MS[f - FASES_DE_AZAR.size]
+            var coinciden = 0
+            i = n - 1
+            for (v in 0 until vistos) {
+                if (!buscar(k, a[i] - desplazamiento, tolFina).isNaN()) coinciden++
+                i--
+            }
+            if (coinciden > azar) azar = coinciden
+        }
+        val base = azar.toFloat() / vistos
+        if (q < CALIDAD_SIN_AZAR && (q < RAZON_SOBRE_AZAR * base || q - base < MARGEN_SOBRE_AZAR)) return 0f
         ultimoLag = l
-        return ok.toFloat() / vistos
+        return q
     }
 
     private fun resolverConGolpe(k: Int, t: Double) {
@@ -540,6 +562,11 @@ class NotasPredichas {
         private const val FRACCION_MINIMA = 0.6
         private const val CALIDAD_SIN_VOTO = 0.9f
         private const val CICLOS_DE_VOTO = 3
+        private val FASES_DE_AZAR = doubleArrayOf(0.37, 0.83)
+        private val DESPLAZAMIENTOS_DE_AZAR_MS = doubleArrayOf(370.0, 830.0)
+        private const val RAZON_SOBRE_AZAR = 1.5f
+        private const val MARGEN_SOBRE_AZAR = 0.25f
+        private const val CALIDAD_SIN_AZAR = 0.85f
         private const val VOTOS_MINIMOS = 2
         private const val FALLOS_PARA_SOLTAR = 3
         private const val EXITO_INICIAL = 0.8f
