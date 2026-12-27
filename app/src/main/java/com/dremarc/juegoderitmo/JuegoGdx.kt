@@ -625,9 +625,10 @@ class JuegoGdx(
     }
 
     private fun milisegundosDelToque(dedo: Int): Double {
-        val nanos = toqueNanos[dedo]
+        val registrado = toqueNanos[dedo]
         toqueNanos[dedo] = 0L
-        if (nanos == 0L || marcaDelCuadroNanos == 0L) return Double.NaN
+        if (marcaDelCuadroNanos == 0L) return Double.NaN
+        val nanos = if (registrado == 0L) TimeUtils.nanoTime() else registrado
         val edadMs = (TimeUtils.nanoTime() - nanos) / 1_000_000.0
         if (edadMs < 0.0 || edadMs > MS_MAXIMOS_DE_EDAD_DEL_TOQUE) return Double.NaN
         return marcaDelCuadroMs + (nanos - marcaDelCuadroNanos) / 1_000_000.0
@@ -840,12 +841,14 @@ class JuegoGdx(
             gradoColor = 0
             gradoX = ancho * 0.5f
             gradoTiempo = GRADO_SEGUNDOS * 1.4f
+            excelenteTiempo = 0f
         } else if (partida.falloDeNotaAhora) {
             gradoTexto = TEXTO_FALLO
             gradoColor = 2
             val fallo = partida.carrilDelFalloAhora
             gradoX = if (fallo in 0..2) RutaDeToques.centroDeCarril(fallo, ancho, CARRILES_DEL_PIANO_FIJOS) else ancho * 0.5f
             gradoTiempo = GRADO_SEGUNDOS
+            excelenteTiempo = 0f
         }
     }
 
@@ -1526,11 +1529,11 @@ class JuegoGdx(
             val foco = if (k == lider) 1f else 0.4f
             val abajoPulsada = if (teclaPulsada[k]) 1f else 0f
             val luz = abajoPulsada
-            formas.setColor(t[0], t[1], t[2], (0.04f + 0.14f * foco + 0.34f * luz) * a)
+            formas.setColor(t[0], t[1], t[2], (0.04f + 0.14f * foco + 0.10f * luz) * a)
             formas.triangle(cx - rx, cy, cx, cy + ry, cx + rx, cy)
             formas.triangle(cx - rx, cy, cx + rx, cy, cx, cy - ry)
-            formas.setColor(t[0], t[1], t[2], (0.8f + 0.2f * luz) * foco * a)
-            romboAMano(cx, cy, rx, ry, 70 + k, (1.6f + 1.2f * foco + 1.6f * abajoPulsada) * d)
+            formas.setColor(t[0], t[1], t[2], 0.8f * foco * a)
+            romboAMano(cx, cy, rx, ry, 70 + k, (1.6f + 1.2f * foco) * d)
             val anillo = anilloDelCarril[k]
             if (anillo > 0f) {
                 val p = 1f - anillo

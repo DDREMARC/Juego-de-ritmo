@@ -76,6 +76,15 @@ class VidaDelPianoTest {
         }
     }
 
+    @Test fun `quien acierta ocho de diez sobrevive cayendo y de oido`() {
+        for (semilla in 1..3) {
+            for (irregular in listOf(false, true)) {
+                val r = jugar(0.8, semilla, irregular, 300)
+                assertEquals("semilla $semilla irregular $irregular", -1.0, r.muerteS, 0.0)
+            }
+        }
+    }
+
     @Test fun `la curacion de oido es el doble y la racha suma una grieta cada diez`() {
         assertEquals(2f * Partida.CURACION_POR_ACIERTO, Partida.CURACION_DE_OIDO, 1e-6f)
         assertEquals(1f, Partida.CURACION_DE_RACHA, 0f)
