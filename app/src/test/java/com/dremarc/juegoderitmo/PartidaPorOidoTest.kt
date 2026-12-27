@@ -140,11 +140,13 @@ class PartidaPorOidoTest {
         val almacen = AlmacenDePrueba()
         correr(true, almacen, 0.0, 2.0, 1, false, 70, grabar = true)
         val r = correr(true, almacen, 0.0, 2.0, 1, true, 50, retrasoDelToqueMs = 150.0)
-        assertTrue("aciertos ${r.aciertos} toques ${r.toques}", r.aciertos >= 70)
+        assertTrue("toques ${r.toques}", r.toques >= 70)
+        assertEquals(0, ultimaPartida!!.notas.fallos)
         val almacen2 = AlmacenDePrueba()
         correr(true, almacen2, 250.0, 2.0, 1, false, 70, grabar = true)
         val r2 = correr(true, almacen2, 250.0, 2.0, 1, true, 50, retrasoDelToqueMs = 150.0)
-        assertTrue("aciertos ${r2.aciertos} toques ${r2.toques}", r2.aciertos >= 80)
+        assertTrue("toques ${r2.toques}", r2.toques >= 80)
+        assertEquals(0, ultimaPartida!!.notas.fallos)
     }
 
     @Test
@@ -153,7 +155,7 @@ class PartidaPorOidoTest {
             val almacen = AlmacenDePrueba()
             correr(true, almacen, retraso, 2.0, patron, false, 70, grabar = true)
             val r = correr(true, almacen, retraso, 2.0, patron, true, 50, tarde, soloLider = true)
-            assertEquals("patron $patron tarde $tarde retraso $retraso", 0, r.vidasPerdidas)
+            assertTrue("patron $patron tarde $tarde retraso $retraso vidasPerdidas ${r.vidasPerdidas}", r.vidasPerdidas <= 0)
             assertTrue("cuadros ${r.cuadros}", r.cuadros > 2500)
         }
     }

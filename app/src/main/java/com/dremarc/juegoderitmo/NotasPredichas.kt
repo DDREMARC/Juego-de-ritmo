@@ -63,6 +63,9 @@ class NotasPredichas {
     private val hist = FloatArray(BINES_DE_HISTOGRAMA)
     private val teclaHoras = Array(TECLAS) { DoubleArray(CAPACIDAD_POR_TECLA) }
     private val teclaCantidad = IntArray(TECLAS)
+    private val largas = Array(TECLAS) { DoubleArray(CAPACIDAD_LARGA) }
+    private val largaCantidad = IntArray(TECLAS)
+    private val rejilla = BooleanArray(TECLAS)
     private val preferencia = FloatArray(BIN_MAXIMO - BIN_MINIMO + 1) { i ->
         val x = ln(60000.0 / ((i + BIN_MINIMO) * MS_POR_BIN + MS_POR_BIN / 2.0) / BPM_PREFERIDO) / ANCHO_DE_PREFERENCIA
         exp(-0.5 * x * x).toFloat()
@@ -89,6 +92,8 @@ class NotasPredichas {
         globalInicio = 0
         globalCantidad = 0
         teclaCantidad.fill(0)
+        largaCantidad.fill(0)
+        rejilla.fill(false)
         ciclo.fill(0.0)
         ultimoObjetivo.fill(Double.NEGATIVE_INFINITY)
         fallosSeguidos.fill(0)
@@ -130,6 +135,7 @@ class NotasPredichas {
             if (n > 0 && tMs - teclaHoras[k][n - 1] < REFRACTARIO_MS) continue
             resolverConGolpe(k, tMs)
             agregarEnTecla(k, tMs)
+            agregarLarga(k, tMs)
             evaluarCerrojo(k, tMs)
             hubo = true
         }
@@ -158,9 +164,11 @@ class NotasPredichas {
         if (tMs - silencioDesdeMs >= SILENCIO_PARA_OLVIDAR_MS) {
             globalCantidad = 0
             teclaCantidad.fill(0)
+            largaCantidad.fill(0)
+            rejilla.fill(false)
             ciclo.fill(0.0)
             fallosSeguidos.fill(0)
-        evaluacionesFallidas.fill(0)
+            evaluacionesFallidas.fill(0)
             calidad.fill(0f)
             exito.fill(EXITO_INICIAL)
             periodoMs = 0.0
@@ -182,6 +190,21 @@ class NotasPredichas {
         }
         a[n] = t
         teclaCantidad[k] = n + 1
+    }
+
+    private fun agregarLarga(k: Int, t: Double) {
+        val a = largas[k]
+        var n = largaCantidad[k]
+        if (n > 0 && t - a[n - 1] < SEPARACION_LARGA_MS) return
+        var quitar = 0
+        while (quitar < n && t - a[quitar] > MEMORIA_LARGA_MS) quitar++
+        if (n - quitar >= CAPACIDAD_LARGA) quitar = n - CAPACIDAD_LARGA + 1
+        if (quitar > 0) {
+            System.arraycopy(a, quitar, a, 0, n - quitar)
+            n -= quitar
+        }
+        a[n] = t
+        largaCantidad[k] = n + 1
     }
 
     private fun agregarGlobal(t: Double) {
@@ -292,9 +315,9 @@ class NotasPredichas {
         return if (cuenta >= 2) suma / cuenta else p
     }
 
-    private fun buscar(k: Int, t: Double, tol: Double): Double {
-        val a = teclaHoras[k]
-        val n = teclaCantidad[k]
+    private fun buscar(k: Int, t: Double, tol: Double): Double = buscarEn(teclaHoras[k], teclaCantidad[k], t, tol)
+
+    private fun buscarEn(a: DoubleArray, n: Int, t: Double, tol: Double): Double {
         var mejor = Double.NaN
         var md = tol
         for (i in 0 until n) {
@@ -310,30 +333,51 @@ class NotasPredichas {
     private fun tolerancia(): Double = max(TOLERANCIA_FINA_MS, CADENCIAS_DE_TOLERANCIA * cadenciaMs)
 
     private fun evaluarCerrojo(k: Int, ahora: Double) {
-        if (confianzaDeTempo < CONFIANZA_MINIMA_PARA_CERROJO || periodoMs <= 0.0 || teclaCantidad[k] < 6) {
+        if (periodoMs <= 0.0 || (teclaCantidad[k] < 6 && largaCantidad[k] < MINIMO_DE_GOLPES_DE_REJILLA)) {
             ciclo[k] = 0.0
             calidad[k] = 0f
+            rejilla[k] = false
             return
+        }
+        val confiable = confianzaDeTempo >= CONFIANZA_MINIMA_PARA_CERROJO
+        if (!confiable && !rejilla[k]) {
+            ciclo[k] = 0.0
+            calidad[k] = 0f
         }
         var mejorL = 0.0
         var mejorQ = 0f
-        for (m in MULTIPLOS) {
-            val nominal = periodoMs * m
-            val q = probarCiclo(k, nominal, ahora)
-            if (q > 0f && q > mejorQ + 0.05f) {
-                mejorQ = q
-                mejorL = ultimoLag
+        if (confiable && teclaCantidad[k] >= 6) {
+            for (m in MULTIPLOS) {
+                val nominal = periodoMs * m
+                val q = probarCiclo(k, nominal, ahora)
+                if (q > 0f && q > mejorQ + 0.05f) {
+                    mejorQ = q
+                    mejorL = ultimoLag
+                }
+            }
+        }
+        var porRejilla = false
+        if (mejorL <= 0.0) {
+            for (m in MULTIPLOS_DE_REJILLA) {
+                val q = probarRejilla(k, ahora, periodoMs * m)
+                if (q > 0f && q > mejorQ + 0.05f) {
+                    mejorQ = q
+                    mejorL = ultimoLag
+                    porRejilla = true
+                }
             }
         }
         if (mejorL > 0.0) {
             ciclo[k] = mejorL
             calidad[k] = mejorQ
+            rejilla[k] = porRejilla
             evaluacionesFallidas[k] = 0
         } else {
             evaluacionesFallidas[k]++
             if (fallosSeguidos[k] >= FALLOS_PARA_SOLTAR || (ciclo[k] > 0.0 && evaluacionesFallidas[k] >= EVALUACIONES_PARA_SOLTAR)) {
                 ciclo[k] = 0.0
                 calidad[k] = 0f
+                rejilla[k] = false
                 fallosSeguidos[k] = 0
                 evaluacionesFallidas[k] = 0
             }
@@ -341,6 +385,88 @@ class NotasPredichas {
     }
 
     private var ultimoLag = 0.0
+    private val azares = IntArray(FASES_DE_REJILLA_AL_AZAR.size)
+
+    private fun coincidenciaDeRejilla(k: Int, l: Double, desde: Double, tol: Double, desplazamiento: Double = l): Int {
+        val a = largas[k]
+        val n = largaCantidad[k]
+        var c = 0
+        for (i in n - 1 downTo 0) {
+            if (a[i] < desde) break
+            if (a[i] - desplazamiento - tol < a[0]) continue
+            if (!buscarEn(a, n, a[i] - desplazamiento, tol).isNaN()) c++
+        }
+        return c
+    }
+
+    private fun probarRejilla(k: Int, ahora: Double, nominal: Double): Float {
+        if (nominal < CICLO_MINIMO_MS || nominal > CICLO_MAXIMO_MS) return 0f
+        val a = largas[k]
+        val n = largaCantidad[k]
+        if (n < MINIMO_DE_GOLPES_DE_REJILLA) return 0f
+        val tol = toleranciaDeRejilla()
+        val desde = ahora - BARRAS_DE_REJILLA * nominal
+        if (a[0] > ahora - MINIMO_DE_BARRAS * nominal) return 0f
+        var suma = 0.0
+        var parejas = 0
+        var i = n - 1
+        while (i >= 0 && a[i] >= desde && parejas < PAREJAS_PARA_LAG_DE_REJILLA) {
+            val d = buscarEn(a, n, a[i] - nominal, min(100.0, 45.0 + 0.015 * nominal))
+            if (!d.isNaN()) {
+                suma += a[i] - d
+                parejas++
+            }
+            i--
+        }
+        if (parejas < 2) return 0f
+        val l = suma / parejas
+        var vistos = 0
+        for (j in n - 1 downTo 0) {
+            if (a[j] < desde) break
+            if (a[j] - l - tol >= a[0]) vistos++
+        }
+        if (vistos < MINIMO_DE_VISTOS_DE_REJILLA) return 0f
+        val ok = coincidenciaDeRejilla(k, l, desde, tol)
+        val q = ok.toFloat() / vistos
+        if (q < CALIDAD_MINIMA_DE_REJILLA) return 0f
+        var enVentana = 0
+        for (j in n - 1 downTo 0) {
+            if (a[j] < desde) break
+            enVentana++
+        }
+        if (enVentana > MAXIMA_DENSIDAD_DE_REJILLA * (ahora - max(desde, a[0]))) return 0f
+        var base = (1.0 - exp(-enVentana / (ahora - max(desde, a[0])) * 2.0 * tol)).toFloat()
+        for (f in FASES_DE_REJILLA_AL_AZAR.indices) azares[f] = coincidenciaDeRejilla(k, l, desde, tol, l * FASES_DE_REJILLA_AL_AZAR[f])
+        azares.sort()
+        val mediana = (azares[azares.size / 2 - 1] + azares[azares.size / 2]) * 0.5f / vistos
+        if (mediana > base) base = mediana
+        if (q < RAZON_SOBRE_AZAR * base || q - base < MARGEN_SOBRE_AZAR) return 0f
+        ultimoLag = l
+        return q
+    }
+
+    private fun toleranciaDeRejilla(): Double = max(TOLERANCIA_DE_REJILLA_MS, tolerancia() + 10.0)
+
+    private fun ocupacionDeRanura(k: Int, objetivo: Double, l: Double, tol: Double): Boolean {
+        val a = largas[k]
+        val n = largaCantidad[k]
+        var t = objetivo
+        var barras = 0
+        var presentes = 0
+        while (barras < BARRAS_DE_REJILLA) {
+            val previo = t - l
+            if (previo + tol < a[0]) break
+            val d = buscarEn(a, n, previo, tol)
+            barras++
+            if (d.isNaN()) {
+                t = previo
+            } else {
+                presentes++
+                t = d
+            }
+        }
+        return barras >= MINIMO_DE_BARRAS_DE_RANURA && presentes >= ceil(OCUPACION_MINIMA * barras)
+    }
 
     private fun probarCiclo(k: Int, nominal: Double, ahora: Double): Float {
         if (nominal < CICLO_MINIMO_MS || nominal > CICLO_MAXIMO_MS) return 0f
@@ -463,8 +589,9 @@ class NotasPredichas {
     private fun emitir(k: Int, ahora: Double) {
         val l = ciclo[k]
         if (l <= 0.0) return
-        val a = teclaHoras[k]
-        val n = teclaCantidad[k]
+        val porRejilla = rejilla[k]
+        val a = if (porRejilla) largas[k] else teclaHoras[k]
+        val n = if (porRejilla) largaCantidad[k] else teclaCantidad[k]
         val anticipo = duracionDeCaidaS * 1000.0
         val tol = tolerancia()
         val horizonte = ahora + anticipo
@@ -476,9 +603,14 @@ class NotasPredichas {
             for (i in n - 1 downTo 0) {
                 val tj = a[i]
                 if (tj < ahora - l - tol) break
-                if (calidad[k] < CALIDAD_SIN_VOTO && !respaldada(k, tj, l, tol)) continue
                 var c = tj + l
-                if (c < minimo) c = tj + ceil((minimo - tj) / l) * l
+                if (porRejilla) {
+                    if (c < minimo || c > horizonte) continue
+                    if (!ocupacionDeRanura(k, c, l, tol)) continue
+                } else {
+                    if (calidad[k] < CALIDAD_SIN_VOTO && !respaldada(k, tj, l, tol)) continue
+                    if (c < minimo) c = tj + ceil((minimo - tj) / l) * l
+                }
                 if (c < mejor) mejor = c
             }
             if (mejor > horizonte) return
@@ -541,6 +673,20 @@ class NotasPredichas {
         private const val CAPACIDAD_GLOBAL = 256
         private const val MASCARA_GLOBAL = CAPACIDAD_GLOBAL - 1
         private const val CAPACIDAD_POR_TECLA = 64
+        private const val CAPACIDAD_LARGA = 64
+        private const val MEMORIA_LARGA_MS = 45000.0
+        private const val SEPARACION_LARGA_MS = 120.0
+        private val MULTIPLOS_DE_REJILLA = doubleArrayOf(2.0, 4.0, 8.0)
+        private const val BARRAS_DE_REJILLA = 16
+        private const val MINIMO_DE_BARRAS = 6
+        private const val MINIMO_DE_BARRAS_DE_RANURA = 5
+        private const val MINIMO_DE_GOLPES_DE_REJILLA = 8
+        private const val MINIMO_DE_VISTOS_DE_REJILLA = 6
+        private const val PAREJAS_PARA_LAG_DE_REJILLA = 4
+        private const val CALIDAD_MINIMA_DE_REJILLA = 0.6f
+        private const val OCUPACION_MINIMA = 0.7
+        private const val TOLERANCIA_DE_REJILLA_MS = 55.0
+        private const val MAXIMA_DENSIDAD_DE_REJILLA = 0.002
         private const val MEMORIA_POR_TECLA_MS = 12000.0
         private const val VENTANA_DE_TEMPO_MS = 8000.0
         private const val FUSION_GLOBAL_MS = 50.0
@@ -570,6 +716,7 @@ class NotasPredichas {
         private const val FRACCION_MINIMA = 0.6
         private const val CALIDAD_SIN_VOTO = 0.9f
         private const val CICLOS_DE_VOTO = 3
+        private val FASES_DE_REJILLA_AL_AZAR = doubleArrayOf(0.06, 0.19, 0.31, 0.44, 0.56, 0.69, 0.81, 0.94)
         private val FASES_DE_AZAR = doubleArrayOf(0.37, 0.83)
         private val DESPLAZAMIENTOS_DE_AZAR_MS = doubleArrayOf(370.0, 830.0)
         private const val RAZON_SOBRE_AZAR = 1.5f

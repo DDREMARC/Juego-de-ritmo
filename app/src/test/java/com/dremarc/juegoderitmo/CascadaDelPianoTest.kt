@@ -40,7 +40,7 @@ class CascadaDelPianoTest {
     }
 
     @Test
-    fun lasLineasDeAfueraCaenCasiRectasYSoloSeAbrenCercaDeLasTeclas() {
+    fun lasLineasDeAfueraBajanVerticalesArribaYSeCurvanDeFormaProgresivaHaciaLasTeclas() {
         assertEquals(CascadaDelPiano.ESCALA_LEJOS, CascadaDelPiano.escala(CascadaDelPiano.PROFUNDIDAD_MAXIMA), 0.001f)
         var antes = CascadaDelPiano.escala(0f)
         var d = 0.02f
@@ -50,10 +50,47 @@ class CascadaDelPianoTest {
             antes = e
             d += 0.02f
         }
-        val arriba = 0.5f * (1f - 0.34f)
-        assertTrue(xRelativa(0.6f, arriba) - xRelativa(CascadaDelPiano.PROFUNDIDAD_MAXIMA, arriba) < 0.01f)
-        assertTrue(CascadaDelPiano.escala(0f) - CascadaDelPiano.escala(0.35f) > 0.2f)
-        assertTrue(CascadaDelPiano.escala(0.6f) - CascadaDelPiano.escala(1.1f) < 0.02f)
+        assertTrue(CascadaDelPiano.escalaDeAltura(0.95f) - CascadaDelPiano.escalaDeAltura(1f) < 0.003f)
+        assertTrue(CascadaDelPiano.escala(0.6f) - CascadaDelPiano.escala(1.1f) > 0.03f)
+        assertTrue(CascadaDelPiano.escala(0f) - CascadaDelPiano.escala(0.35f) > 0.12f)
+        var pendienteAnterior = 0f
+        var h = 0.95f
+        while (h >= 0.05f) {
+            val pendiente = CascadaDelPiano.escalaDeAltura(h - 0.05f) - CascadaDelPiano.escalaDeAltura(h)
+            assertTrue("h $h", pendiente >= pendienteAnterior - 1e-6f)
+            pendienteAnterior = pendiente
+            h -= 0.05f
+        }
+    }
+
+    @Test
+    fun lasLineasNuncaSeAbrenMasQueEnLasTeclasYArribaQuedanComoAntes() {
+        var h = -0.1f
+        while (h <= 1f) {
+            val e = CascadaDelPiano.escalaDeAltura(h)
+            if (h >= 0f) assertTrue(e <= CascadaDelPiano.ESCALA_CERCA + 1e-5f)
+            assertTrue(e >= CascadaDelPiano.ESCALA_LEJOS - 1e-5f)
+            h += 0.01f
+        }
+        assertTrue(CascadaDelPiano.escalaDeAltura(0.88f) < CascadaDelPiano.ESCALA_LEJOS + 0.01f)
+        val mitadEnLasTeclas = 0.5f * 0.9f * CascadaDelPiano.ESCALA_CERCA
+        assertTrue(mitadEnLasTeclas < 0.4f)
+        assertTrue(0.5f - mitadEnLasTeclas > 0.1f)
+    }
+
+    @Test
+    fun lasNotasUsanLaMismaCurvaYLlegaranALasTeclasEnElMomento() {
+        assertEquals(0f, CascadaDelPiano.altura(0f), 0.01f)
+        assertEquals(CascadaDelPiano.ESCALA_CERCA, CascadaDelPiano.escalaDeAltura(CascadaDelPiano.altura(0f)), 0.001f)
+        var antes = -1f
+        var d = 0f
+        while (d <= CascadaDelPiano.PROFUNDIDAD_MAXIMA) {
+            val h = CascadaDelPiano.altura(d)
+            assertTrue(h >= antes)
+            antes = h
+            assertEquals(CascadaDelPiano.escala(d), CascadaDelPiano.escalaDeAltura(h), 1e-6f)
+            d += 0.01f
+        }
     }
 
     @Test

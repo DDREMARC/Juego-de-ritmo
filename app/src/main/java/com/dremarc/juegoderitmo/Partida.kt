@@ -49,6 +49,14 @@ class Partida(
         private set
     var grietas = 0
         private set
+    var curacionParcial = 0f
+        private set
+    var aciertoDeOidoAhora = false
+        private set
+    var neutroDeNotaAhora = false
+        private set
+    var carrilDelNeutroAhora = -1
+        private set
     var aspecto = 2.2f
     var sostenido = false
     var retrasoMs = 0.0
@@ -175,7 +183,7 @@ class Partida(
     private var alturaDeLaVoz = 0.5f
 
     val salud: Float
-        get() = ((vertices - VERTICES_PARA_PERDER - grietas.toFloat() / GRIETAS_POR_VERTICE) /
+        get() = ((vertices - VERTICES_PARA_PERDER - (grietas - curacionParcial) / GRIETAS_POR_VERTICE) /
             (MAXIMO_DE_VERTICES - VERTICES_PARA_PERDER)).coerceIn(0f, 1f)
 
     fun xDelPortal(): Float = MundoLateral.X_JUGADOR + ((portalLlegadaMs - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
@@ -206,12 +214,20 @@ class Partida(
     private var escenaAnterior = Escena.ORBE
     private var olaActiva = false
     private var acierroPendiente = Acierto.NADA
+    private var deOidoPendiente = false
+    private var neutroPendiente = false
+    private var carrilNeutroPendiente = -1
     private var falloDeTocarPendiente = false
     private var graciaHastaMs = 0.0
     private var pianoPreparado = false
     private var ultimoCastigoPorTocarMs = Double.NEGATIVE_INFINITY
     private val teclasAbajo = BooleanArray(3)
     private val tapHuerfano = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private val tapHuerfanoEnRafaga = BooleanArray(3)
+    private val ultimoToquePorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private val ultimoMaloPorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private var inicioDeVentanaDeCuracionMs = Double.NEGATIVE_INFINITY
+    private var curadoEnLaVentana = 0f
     private var edadActual = 0f
     private var ultimoGolpeGraveMs = Double.NEGATIVE_INFINITY
     private val segundosSinGolpe = FloatArray(3)
@@ -301,7 +317,10 @@ class Partida(
         caidasRetiradas = 0
         cancelarCalibracion()
         grietas = 0
+        curacionParcial = 0f
         acierroPendiente = Acierto.NADA
+        deOidoPendiente = false
+        neutroPendiente = false
         escenaAnterior = centinela(modo.escena)
         olaActiva = false
         nivelGraves = 0f
@@ -336,35 +355,92 @@ class Partida(
         restoDeBeats = 0f
     }
 
-    fun tocarNota(carril: Int): Acierto {
+    fun tocarNota(carril: Int, tapMs: Double = Double.NaN): Acierto {
         if (calibrando) {
             tocarCalibracion()
             return Acierto.NADA
         }
         if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
         if (carril !in 0 until 3 || (carril == 1 && carrilesActivos < 3)) return Acierto.NADA
+        val t = if (tapMs.isNaN()) tiempoMs else tapMs.coerceIn(tiempoMs - MS_MAXIMOS_DE_TOQUE_ATRASADO, tiempoMs + MS_MAXIMOS_DE_TOQUE_ADELANTADO)
         trazo.tocar(carril, tiempoMs)
-        val resultado = notas.tocar(carril, tiempoMs)
+        val enRafaga = tiempoMs - ultimoToquePorCarrilMs[carril] < MS_DE_TOQUE_DOBLE || tiempoMs - ultimoMaloPorCarrilMs[carril] < MS_ANTIMACHACAR
+        ultimoToquePorCarrilMs[carril] = tiempoMs
+        val resultado = notas.tocar(carril, t, ventanaCompletaDeCaidaMs())
+        if (notas.ultimoToqueNeutro) {
+            ultimoMaloPorCarrilMs[carril] = tiempoMs
+            trazo.perdonar(carril, tiempoMs)
+            neutroPendiente = true
+            carrilNeutroPendiente = carril
+            retirarCaidaTocada(carril, notas.claveDelAcierto)
+            return Acierto.NADA
+        }
         if (resultado != Acierto.NADA) {
             trazo.calificar(carril, true, tiempoMs)
             puntos += if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN
             acierroPendiente = resultado
             carrilPendiente = carril
             if (notas.caidaDelAcierto) {
-                marcarCaidaTocada(carril, notas.claveDelAcierto)
+                retirarCaidaTocada(carril, notas.claveDelAcierto)
+                deOidoPendiente = false
+                if (!enRafaga) curarPorAcierto(false)
             } else {
-                val bono = reflejo.registrar(tiempoMs - notas.aparicionDelAcierto)
+                val bono = reflejo.registrar(t - notas.aparicionDelAcierto)
                 puntos += bono
                 if (bono > 0) bonoDeReflejoPendiente[carril] = bono
+                deOidoPendiente = true
+                if (!enRafaga) curarPorAcierto(true)
             }
         } else if (abs(tiempoMs - objetivoRetiradoPorCarrilMs[carril]) <= JuegoDeNotas.VENTANA_BIEN_MS) {
+            ultimoMaloPorCarrilMs[carril] = tiempoMs
             trazo.perdonar(carril, tiempoMs)
         } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
-            tapHuerfano[carril] = tiempoMs
+            if (tapHuerfano[carril] == Double.NEGATIVE_INFINITY) {
+                tapHuerfano[carril] = tiempoMs
+                tapHuerfanoEnRafaga[carril] = enRafaga
+            }
+            ultimoMaloPorCarrilMs[carril] = tiempoMs
         } else {
+            ultimoMaloPorCarrilMs[carril] = tiempoMs
             trazo.perdonar(carril, tiempoMs)
         }
         return resultado
+    }
+
+    fun ventanaCompletaDeCaidaMs(): Double = FRACCION_DE_PRECISION_DE_CAIDA * caidas.duracionDeCaidaS * 1000.0
+
+    private fun curarPorAcierto(deOido: Boolean) {
+        var cantidad = if (deOido) CURACION_DE_OIDO else CURACION_POR_ACIERTO
+        if (notas.racha > 0 && notas.racha % RACHA_DE_BONO_DE_VIDA == 0) cantidad += CURACION_DE_RACHA
+        curar(cantidad, deOido)
+    }
+
+    private fun curar(pedidas: Float, limitar: Boolean) {
+        if (fase != FaseDePartida.JUGANDO) return
+        var grietasSanadas = pedidas
+        if (limitar) {
+            if (tiempoMs - inicioDeVentanaDeCuracionMs >= MS_DE_VENTANA_DE_CURACION) {
+                inicioDeVentanaDeCuracionMs = tiempoMs
+                curadoEnLaVentana = 0f
+            }
+            grietasSanadas = min(pedidas, MAXIMO_CURADO_POR_VENTANA - curadoEnLaVentana)
+            if (grietasSanadas <= 0f) return
+            curadoEnLaVentana += grietasSanadas
+        }
+        curacionParcial += grietasSanadas
+        while (curacionParcial >= 1f) {
+            curacionParcial -= 1f
+            if (grietas > 0) {
+                grietas--
+            } else if (vertices < MAXIMO_DE_VERTICES) {
+                vertices++
+                grietas = GRIETAS_POR_VERTICE - 1
+            } else {
+                curacionParcial = 0f
+                return
+            }
+        }
+        if (vertices >= MAXIMO_DE_VERTICES && grietas == 0) curacionParcial = 0f
     }
 
     fun teclaAbajo(tecla: Int, abajo: Boolean) {
@@ -411,6 +487,11 @@ class Partida(
         aciertoDeNotaAhora = acierroPendiente
         carrilDelAciertoAhora = if (acierroPendiente != Acierto.NADA) carrilPendiente else -1
         acierroPendiente = Acierto.NADA
+        aciertoDeOidoAhora = deOidoPendiente && aciertoDeNotaAhora != Acierto.NADA
+        deOidoPendiente = false
+        neutroDeNotaAhora = neutroPendiente
+        carrilDelNeutroAhora = if (neutroPendiente) carrilNeutroPendiente else -1
+        neutroPendiente = false
         for (c in 0 until 3) {
             bonoDeReflejoAhora[c] = bonoDeReflejoPendiente[c]
             bonoDeReflejoPendiente[c] = 0
@@ -911,6 +992,8 @@ class Partida(
         limpiarCaidas()
         bonoDeReflejoPendiente.fill(0)
         bonoDeReflejoAhora.fill(0)
+        deOidoPendiente = false
+        neutroPendiente = false
         lider.reiniciar()
         ultimoGolpeDelLiderMs = Double.NEGATIVE_INFINITY
         falloDeTocarPendiente = false
@@ -925,6 +1008,9 @@ class Partida(
             ultimoFinDeSostenidoMs[k] = Double.NEGATIVE_INFINITY
             teclasAbajo[k] = false
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
+            tapHuerfanoEnRafaga[k] = false
+            ultimoToquePorCarrilMs[k] = Double.NEGATIVE_INFINITY
+            ultimoMaloPorCarrilMs[k] = Double.NEGATIVE_INFINITY
             segundosSinGolpe[k] = 0f
             segundosSostenida[k] = 0f
             retencionConfirmada[k] = false
@@ -1015,15 +1101,24 @@ class Partida(
             if (banda != bandaOida || tiempoMs < silencioHastaPorCarrilMs[carril]) ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
         }
         if (carrilOido >= 0 && tiempoMs >= silencioHastaPorCarrilMs[carrilOido]) {
-            if (tiempoMs - tapHuerfano[carrilOido] <= MS_DE_TOQUE_ADELANTADO) {
+            val tapAbierto = tiempoMs - tapHuerfano[carrilOido] <= MS_DE_TOQUE_ADELANTADO
+            if (notasQueCaen && confirmadoAhora[carrilOido]) {
+                ultimoGolpeOidoPorCarrilMs[carrilOido] = tiempoMs
+                if (tapAbierto) {
+                    trazo.perdonar(carrilOido, tapHuerfano[carrilOido])
+                    tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
+                }
+            } else if (tapAbierto) {
+                val enRafaga = tapHuerfanoEnRafaga[carrilOido]
                 trazo.calificar(carrilOido, true, tapHuerfano[carrilOido])
                 tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
+                ultimoMaloPorCarrilMs[carrilOido] = Double.NEGATIVE_INFINITY
                 notas.acertarSinNota()
                 puntos += PUNTOS_BIEN
                 acierroPendiente = Acierto.BIEN
                 carrilPendiente = carrilOido
-            } else if (notasQueCaen && confirmadoAhora[carrilOido]) {
-                ultimoGolpeOidoPorCarrilMs[carrilOido] = tiempoMs
+                deOidoPendiente = true
+                if (!enRafaga) curarPorAcierto(true)
             } else {
                 pedirNota(carrilOido)
             }
@@ -1034,6 +1129,7 @@ class Partida(
             if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < MS_DE_TOQUE_ADELANTADO) continue
             trazo.calificar(k, false, tapHuerfano[k])
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
+            ultimoMaloPorCarrilMs[k] = tiempoMs
             falloDeNotaAhora = true
             carrilDelFalloAhora = k
             carrilPendiente = k
@@ -1073,6 +1169,7 @@ class Partida(
                     trazo.calificarSostenida(carril, true, trazo.inicioDelUltimo(carril))
                     acierroPendiente = Acierto.PERFECTO
                     carrilPendiente = carril
+                    deOidoPendiente = false
                 }
             } else if (!retencionConfirmada[banda] && !retencionFallida[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                 retencionFallida[banda] = true
@@ -1089,7 +1186,12 @@ class Partida(
     private fun hayCaidaPendienteEnElCarril(carril: Int): Boolean {
         if (!notasQueCaen) return false
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
-            if (!cViva[i] || cTecla[i] != carril || cEstado[i] != NotaPredicha.PENDIENTE) continue
+            if (!cViva[i] || cTecla[i] != carril) continue
+            if (cEstado[i] == TOCADA) {
+                if (abs(cObjetivo[i] - relojDeCaida) <= MS_DE_VENTANA_DE_CAIDA_TOCADA) return true
+                continue
+            }
+            if (cEstado[i] != NotaPredicha.PENDIENTE) continue
             if (abs(cObjetivo[i] - relojDeCaida) <= MS_DE_VENTANA_DE_CAIDA_PENDIENTE || relojDeCaida == Double.NEGATIVE_INFINITY) return true
         }
         return false
@@ -1134,8 +1236,12 @@ class Partida(
         ultimaGrietaMs = tiempoMs
         grietas++
         if (grietas >= GRIETAS_POR_VERTICE) {
-            grietas = 0
-            if (!invulnerable) recibirDano(1, false)
+            if (invulnerable) {
+                grietas = GRIETAS_POR_VERTICE - 1
+            } else {
+                grietas = 0
+                recibirDano(1, false)
+            }
         }
     }
 
@@ -1599,10 +1705,15 @@ class Partida(
         ultimaCaidaMs = Double.NEGATIVE_INFINITY
     }
 
-    private fun marcarCaidaTocada(carril: Int, clave: Double) {
+    private fun retirarCaidaTocada(carril: Int, clave: Double) {
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
             if (cViva[i] && cTecla[i] == carril && cClave[i] == clave && cEstado[i] != TOCADA) {
                 cEstado[i] = TOCADA
+                cDestello[i] = true
+                var v = 0
+                for (j in 0 until cantidadDeNotasCayendo) if (visibles[j] != i) visibles[v++] = visibles[j]
+                cantidadDeNotasCayendo = v
+                omitir(carril, clave, cObjetivo[i])
                 return
             }
         }
@@ -1731,6 +1842,10 @@ class Partida(
             }
         }
         if (mejor < 0) {
+            if (hayGuardadaTocadaCerca(lead)) {
+                confirmadoAhora[lead] = true
+                return
+            }
             if (!esLider) return
             for (j in 0 until n) {
                 if (bufferDeTeclas[j].toInt() != lead) continue
@@ -1742,6 +1857,14 @@ class Partida(
         cObjetivo[mejor] = relojDeCaida
         notas.confirmarCaida(lead, cClave[mejor], relojDeCaida)
         confirmadoAhora[lead] = true
+    }
+
+    private fun hayGuardadaTocadaCerca(tecla: Int): Boolean {
+        for (i in 0 until CAPACIDAD_DE_CAIDAS) {
+            if (!cViva[i] || !cGuardada[i] || cTecla[i] != tecla || cEstado[i] != TOCADA) continue
+            if (abs(cObjetivo[i] - relojDeCaida) <= NotasPredichas.TOLERANCIA_DE_NOTA_MS) return true
+        }
+        return false
     }
 
     private fun retirarCaidas(lead: Int) {
@@ -1788,6 +1911,14 @@ class Partida(
         private const val MS_DE_MEMORIA_DE_OMITIDAS = 600.0
         private const val MS_DE_ESPERA_DE_PREDICHA_VENCIDA = 200.0
         private const val MS_DE_VENTANA_DE_CAIDA_PENDIENTE = 400.0
+        private const val MS_DE_VENTANA_DE_CAIDA_TOCADA = 250.0
+        private const val MS_MAXIMOS_DE_TOQUE_ATRASADO = 150.0
+        private const val MS_MAXIMOS_DE_TOQUE_ADELANTADO = 60.0
+        const val FRACCION_DE_PRECISION_DE_CAIDA = 0.05
+        const val CURACION_POR_ACIERTO = 0.25f
+        const val CURACION_DE_OIDO = 0.5f
+        const val CURACION_DE_RACHA = 1f
+        const val RACHA_DE_BONO_DE_VIDA = 10
         private const val CAPACIDAD_DE_BUFFER = 48
         private const val SEGUNDOS_DE_EDAD_SUAVE = 0.3f
         private const val MS_DE_TEMBLOR_DEL_RELOJ = 40.0
@@ -1854,6 +1985,10 @@ class Partida(
         private const val MS_DE_RESPETO_AL_LIDER = 500.0
         private const val MS_ENTRE_NOTAS_DE_UNA_TECLA = 700.0
         private const val MS_ENTRE_GRIETAS = 900.0
+        private const val MS_ANTIMACHACAR = 500.0
+        private const val MS_DE_TOQUE_DOBLE = 450.0
+        private const val MS_DE_VENTANA_DE_CURACION = 1500.0
+        private const val MAXIMO_CURADO_POR_VENTANA = 1f
         private const val MS_ENTRE_SOSTENIDOS = 1500.0
         private const val MS_SIN_NOTAS_AL_EMPEZAR = 5000.0
         private const val MS_SIN_NOTAS_TRAS_TECLA_NUEVA = 4000.0

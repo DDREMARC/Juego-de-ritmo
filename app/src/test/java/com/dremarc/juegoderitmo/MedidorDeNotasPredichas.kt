@@ -44,6 +44,7 @@ object MedidorDeNotasPredichas {
         "a_electronica124" to 124.0, "b_lenta808_70" to 70.0, "c_rock110" to 110.0, "d_guitarra90" to 90.0,
         "e_piano60" to 60.0, "f_voz_pads" to 0.0, "h_bombo_y_nota" to 120.0, "i_sub_sostenido" to 100.0,
         "j_bombo_con_click" to 140.0, "k_bajo_denso" to 150.0,
+        "t_rala_100" to 100.0, "u_rala_80" to 80.0, "v_rala_132" to 132.0, "w_rala_hats_90" to 90.0,
     )
 
     const val DESPLAZAMIENTO_A_MS = 370.0

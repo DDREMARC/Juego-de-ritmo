@@ -546,4 +546,50 @@ class CalibradorDeSincroniaTest {
             if (minimo != null) assertTrue("tipo $tipo jitter $jitter real $real buenos $buenos", buenos >= minimo)
         }
     }
+
+    private fun malosConBombos135(beat: Double, pista: Boolean, jitter: Double, tocarBombos: Boolean = false): Pair<Int, Int> {
+        val e = Escenario(beat, { i -> if (i % 8 == 0 || i % 8 == 4 || i % 8 == 5) 2 else 0 }, 2, offset = if (tocarBombos) 0 else 1)
+        var hechos = 0
+        var malos = 0
+        for (s in 0 until 500) {
+            val r = Random(s.toLong())
+            val real = 40.0 + r.nextInt(261)
+            val actual = if (s % 2 == 0) 0 else r.nextInt(301)
+            val c = correrEscenario(e, real, actual, r, jitter = jitter, pista = pista)
+            if (c.estado == CalibradorDeSincronia.Estado.DONE) {
+                hechos++
+                if (abs(c.proposedMs - real) > 40.0) {
+                    malos++
+                    println("MAL s $s real $real actual $actual prop ${c.proposedMs} per ${c.periodoDeLaCancionMs}")
+                }
+            }
+        }
+        return hechos to malos
+    }
+
+    @Test
+    fun bombosEnUnoTresYYDeTresTocandoDosYCuatroNuncaDanValorMalo() {
+        var total = 0
+        for (bpm in intArrayOf(85, 90, 95)) {
+            for (jitter in doubleArrayOf(15.0, 25.0)) {
+                for (pista in booleanArrayOf(false, true)) {
+                    val res = malosConBombos135(60000.0 / bpm, pista, jitter)
+                    println("BOMBOS135 bpm $bpm jitter $jitter pista $pista hechos ${res.first} malos ${res.second}")
+                    total += res.second
+                }
+            }
+        }
+        assertEquals(0, total)
+    }
+
+    @Test
+    fun bombosEnUnoTresYYDeTresTocandoLosBombosSigueDandoValorBueno() {
+        for (bpm in intArrayOf(85, 90, 95)) {
+            for (jitter in doubleArrayOf(15.0, 25.0)) {
+                val res = malosConBombos135(60000.0 / bpm, false, jitter, tocarBombos = true)
+                println("BOMBOS135EN bpm $bpm jitter $jitter hechos ${res.first} malos ${res.second}")
+                assertEquals("bpm $bpm jitter $jitter", 0, res.second)
+            }
+        }
+    }
 }

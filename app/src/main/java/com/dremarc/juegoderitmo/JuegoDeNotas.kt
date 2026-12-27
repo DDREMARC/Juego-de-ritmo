@@ -29,6 +29,8 @@ class JuegoDeNotas {
         private set
     var claveDelAcierto = Double.NaN
         private set
+    var ultimoToqueNeutro = false
+        private set
 
     private val carriles = IntArray(CAPACIDAD)
     private val tiempos = DoubleArray(CAPACIDAD)
@@ -124,7 +126,8 @@ class JuegoDeNotas {
         return false
     }
 
-    fun tocar(carril: Int, tMs: Double): Acierto {
+    fun tocar(carril: Int, tMs: Double, ventanaDeCaidaMs: Double = VENTANA_BIEN_MS): Acierto {
+        ultimoToqueNeutro = false
         var mejor = -1
         var mejorDistancia = Double.MAX_VALUE
         for (i in 0 until cantidad) {
@@ -136,6 +139,12 @@ class JuegoDeNotas {
             }
         }
         if (mejor < 0) return Acierto.NADA
+        if (caidas[mejor] && mejorDistancia > ventanaDeCaidaMs) {
+            estados[mejor] = NEUTRA
+            ultimoToqueNeutro = true
+            claveDelAcierto = claves[mejor]
+            return Acierto.NADA
+        }
         estados[mejor] = ACERTADA
         aciertos++
         racha++
@@ -199,6 +208,7 @@ class JuegoDeNotas {
         const val PENDIENTE = 0
         const val ACERTADA = 1
         const val FALLADA = 2
+        const val NEUTRA = 3
         const val VENTANA_PERFECTO_MS = 100.0
         const val VENTANA_BIEN_MS = 230.0
         private const val CAPACIDAD = 24
