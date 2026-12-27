@@ -486,14 +486,15 @@ class CalibradorDeSincronia {
             return
         }
         calcularIntervaloDeToques()
-        val pasos = ((MAXIMO_RETRASO_MS + 2 * MARGEN_DE_BUSQUEDA_MS) / PASO_DE_BUSQUEDA_MS).toInt() + 1
-        val candidatos = DoubleArray(pasos) { -MARGEN_DE_BUSQUEDA_MS + it * PASO_DE_BUSQUEDA_MS }
+        val margenDeBusqueda = maxOf(MARGEN_DE_BUSQUEDA_MS, minOf(pulsoMs, MAXIMO_MARGEN_DE_BUSQUEDA_MS) + HOLGURA_DE_ALIAS_MS)
+        val pasos = ((MAXIMO_RETRASO_MS + 2 * margenDeBusqueda) / PASO_DE_BUSQUEDA_MS).toInt() + 1
+        val candidatos = DoubleArray(pasos) { -margenDeBusqueda + it * PASO_DE_BUSQUEDA_MS }
         val puntajes = DoubleArray(pasos)
         val completo = Analisis()
         analizar(todosLosToques, m, candidatos, puntajes, completo)
         val margenCompleto = MARGEN_POR_TOQUE_MS * m
         val desplazamiento = completo.mejor
-        if (completo.globalFuera && !esAlias(completo.candidatoGlobal - completo.mejor) && completo.puntaje - completo.puntajeGlobal >= margenCompleto) {
+        if (completo.globalFuera && completo.puntaje - completo.puntajeGlobal >= margenCompleto) {
             terminarConFallo(ultimo, Motivo.OUT_OF_RANGE)
             return
         }
@@ -632,6 +633,7 @@ class CalibradorDeSincronia {
         const val MINIMO_DE_GOLPES = 8
         const val SEPARACION_MINIMA_DE_TOQUES_MS = 80.0
         const val MARGEN_DE_BUSQUEDA_MS = 300.0
+        const val MAXIMO_MARGEN_DE_BUSQUEDA_MS = 1000.0
         const val PASO_DE_BUSQUEDA_MS = 5.0
         const val SEPARACION_AMBIGUA_MINIMA_MS = 40.0
         const val MARGEN_POR_TOQUE_MS = 12.0

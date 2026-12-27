@@ -69,11 +69,27 @@ class NotasPredichasMedicionTest {
     }
 
     @Test
+    fun lasCancionesConGolpesRalosPorTeclaEmitenNotasConAciertoPorEncimaDelDesplazamiento() {
+        val minimos = mapOf("t_rala_100" to 20, "v_rala_132" to 40, "u_rala_80" to 8)
+        for (c in listOf(CorpusSintetico.t(), CorpusSintetico.u(), CorpusSintetico.v())) {
+            val m = MedidorDeNotasPredichas.medir(c)
+            println("RALA ${c.nombre} notas ${m.emitidas} precDet ${m.precisionDetectada} oido ${m.porcentajeConElOido} desplazado ${m.porcentajeDesplazado}")
+            assertTrue("${c.nombre} notas ${m.emitidas}", m.emitidas >= minimos.getValue(c.nombre))
+            assertTrue("${c.nombre} precDet ${m.precisionDetectada}", m.precisionDetectada >= 0.65)
+            assertTrue("${c.nombre} oido ${m.porcentajeConElOido} desplazado ${m.porcentajeDesplazado}", m.porcentajeConElOido >= m.porcentajeDesplazado + 10.0)
+        }
+    }
+
+    @Test
     fun medirYMostrar() {
         val r = ArrayList<MedidaDeNotas>()
         for (paso in intArrayOf(1, 2)) {
-            for (c in CorpusSintetico.todas(false) + CorpusSintetico.graves(false) + CorpusSintetico.realistas(false) + CorpusSintetico.densas(false)) r.add(MedidorDeNotasPredichas.medir(c, null, paso))
-            for (c in CorpusSintetico.todas(true) + CorpusSintetico.graves(true) + CorpusSintetico.realistas(true)) r.add(MedidorDeNotasPredichas.medir(renombrar(c, "_bajo"), null, paso))
+            for (grupo in listOf({ CorpusSintetico.todas(false) }, { CorpusSintetico.graves(false) }, { CorpusSintetico.realistas(false) }, { CorpusSintetico.ralas(false) }, { CorpusSintetico.densas(false) })) {
+                for (c in grupo()) r.add(MedidorDeNotasPredichas.medir(c, null, paso))
+            }
+            for (grupo in listOf({ CorpusSintetico.todas(true) }, { CorpusSintetico.graves(true) }, { CorpusSintetico.realistas(true) }, { CorpusSintetico.ralas(true) })) {
+                for (c in grupo()) r.add(MedidorDeNotasPredichas.medir(renombrar(c, "_bajo"), null, paso))
+            }
             for (c in CorpusSintetico.ruidos()) r.add(MedidorDeNotasPredichas.medir(c, null, paso))
         }
         println(MedidorDeNotasPredichas.tabla(r))

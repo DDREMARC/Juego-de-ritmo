@@ -220,6 +220,7 @@ private class Lienzo(segundos: Int, semilla: Long) {
 object CorpusSintetico {
     const val TASA = 44100
     const val SEGUNDOS = 30
+    const val SEGUNDOS_RALAS = 60
     private const val PICO = 0.5
     private val FACTOR_SILENCIOSA = 10.0.pow(-24.0 / 20.0)
 
@@ -613,6 +614,66 @@ object CorpusSintetico {
                 l.tono(t, 140.0, 190.0 + 15.0 * (i % 4), 0.4, 1, 1.0, 1.0, 0.05, 0.0)
                 l.golpe(t, 1)
             }
+        }
+        return finaliza(l, nombre, silenciosa)
+    }
+
+    fun ralas(silenciosa: Boolean): List<CancionSintetica> = listOf(t(silenciosa), u(silenciosa), v(silenciosa), w(silenciosa))
+
+    fun t(silenciosa: Boolean = false) = rala("t_rala_100", 701, 100.0, 20.0, 0.9, 0.6, 0.3, 0.7, 0.12, 0.0, silenciosa)
+
+    fun u(silenciosa: Boolean = false) = rala("u_rala_80", 702, 80.0, 25.0, 0.85, 0.5, 0.35, 0.65, 0.15, 0.0, silenciosa)
+
+    fun v(silenciosa: Boolean = false) = rala("v_rala_132", 703, 132.0, 20.0, 0.9, 0.55, 0.3, 0.7, 0.1, 0.0, silenciosa)
+
+    fun w(silenciosa: Boolean = false) = rala("w_rala_hats_90", 704, 90.0, 20.0, 0.8, 0.3, 0.1, 0.5, 0.08, 0.65, silenciosa)
+
+    private fun rala(
+        nombre: String, semilla: Long, bpm: Double, jitterMs: Double, pBombo1: Double, pBombo3: Double, pBombo35: Double,
+        pCaja: Double, pHats: Double, pHatsFuera: Double, silenciosa: Boolean,
+    ): CancionSintetica {
+        val l = Lienzo(SEGUNDOS_RALAS, semilla)
+        val raices = doubleArrayOf(55.0, 55.0, 65.41, 49.0)
+        val acordes = arrayOf(
+            doubleArrayOf(220.0, 261.63, 329.63), doubleArrayOf(174.61, 220.0, 261.63),
+            doubleArrayOf(261.63, 329.63, 392.0), doubleArrayOf(196.0, 246.94, 293.66),
+        )
+        val beat = 60000.0 / bpm
+        var barra = 0
+        while (barra * 4 * beat < SEGUNDOS_RALAS * 1000.0) {
+            val t0 = barra * 4 * beat
+            fun j() = max(l.azar.sig() * jitterMs, -t0)
+            for (f in acordes[barra % 4]) l.tono(t0, 4 * beat * 1.4, f, 0.18, 4, 1.5, 300.0, 1.4, 0.3)
+            l.sostenido(1, t0 + 300.0, t0 + 4 * beat)
+            for (paso in 0 until 8) {
+                val pos = paso / 2.0
+                val base = t0 + pos * beat
+                val pBombo = when (pos) {
+                    0.0 -> pBombo1
+                    2.0 -> pBombo3
+                    2.5 -> pBombo35
+                    else -> 0.0
+                }
+                if (pBombo > 0.0 && l.azar.uni() < pBombo) {
+                    val t = base + j()
+                    l.bombo(t, 120.0, 55.0, 0.028, 0.13, 1.0, 0.4)
+                    l.tono(t + 20.0, 180.0, raices[barra % 4], 0.5, 2, 2.0, 4.0, 0.15, 0.0)
+                    l.golpe(t, 0)
+                }
+                if (pos == 2.0 && l.azar.uni() < pCaja) {
+                    val t = base + j()
+                    l.ruido(t, 0.11, 0.55, 1500.0, 9000.0, 0.7)
+                    l.tono(t, 180.0, 200.0, 0.45, 2, 1.0, 1.0, 0.07, 0.0)
+                    l.golpe(t, 1)
+                    l.golpe(t, 2)
+                }
+                if (l.azar.uni() < (if (paso % 2 == 1) pHats + pHatsFuera else pHats)) {
+                    val t = base + j()
+                    l.ruido(t, 0.03, 0.22, 7000.0, 0.0)
+                    l.golpe(t, 2)
+                }
+            }
+            barra++
         }
         return finaliza(l, nombre, silenciosa)
     }
