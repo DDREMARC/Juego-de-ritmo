@@ -6,10 +6,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val DT = 1f / 60f
-private val ESPECTRO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f }
+internal const val DT = 1f / 60f
+internal val ESPECTRO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f }
 
-private class AlmacenEnMemoria : AlmacenDeBytes {
+internal class AlmacenEnMemoria : AlmacenDeBytes {
     var datos: ByteArray? = null
     var escrituras = 0
     override fun leer(): ByteArray? = datos
@@ -20,7 +20,7 @@ private class AlmacenEnMemoria : AlmacenDeBytes {
     }
 }
 
-private class PuenteFalso : PuenteConLaApp {
+internal class PuenteFalso : PuenteConLaApp {
     override val tienePermiso = true
     override val permisoDenegado = false
     override val oidoDisponible = true
@@ -52,7 +52,7 @@ private class PuenteFalso : PuenteConLaApp {
     override fun ajustarSincronia(deltaMs: Int) {}
 }
 
-private class Escena2(
+internal class Escena2(
     val periodoMs: Double = 500.0,
     val retraso: Double = 0.0,
     val almacen: AlmacenEnMemoria = AlmacenEnMemoria(),
@@ -83,6 +83,9 @@ private class Escena2(
     var separacionDeToqueMs = 250.0
     var mejorFuente = 0
     var bandaDeGolpes = 0
+    var segundaBanda = -1
+    var desfaseDeSegundaBanda = 250.0
+    private var siguienteDeSegunda = 0.0
     var notasVistas = 0
     var vistoFallida = false
     var falloDeNota = 0
@@ -108,6 +111,14 @@ private class Escena2(
                 golpe = true
             }
             siguiente += proximo()
+        }
+        if (segundaBanda >= 0 && activo && golpesActivos) {
+            if (siguienteDeSegunda == 0.0) siguienteDeSegunda = Math.ceil(posicion / periodoMs) * periodoMs + desfaseDeSegundaBanda
+            if (posicion >= siguienteDeSegunda) {
+                golpes[segundaBanda] = true
+                golpe = true
+                siguienteDeSegunda += periodoMs
+            }
         }
         mundo.avanzar(DT, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
         partida.posicionDeLaCancionMs = if (conMemoria) posicion.toLong() else -1L

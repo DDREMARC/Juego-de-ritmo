@@ -2,6 +2,7 @@ package com.dremarc.juegoderitmo
 
 import com.badlogic.gdx.ApplicationListener
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.InputAdapter
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.OrthographicCamera
@@ -110,8 +111,17 @@ class JuegoGdx(
     private val dedoAntes = BooleanArray(MAXIMO_DE_DEDOS)
     private var dedoDeArrastre = -1
     private val centroAux = FloatArray(2)
-    private val destelloDelCarril = FloatArray(RutaDeToques.CARRILES)
     private val anilloDelCarril = FloatArray(RutaDeToques.CARRILES)
+    private val anilloDeIris = FloatArray(RutaDeToques.CARRILES)
+    private val anilloNeutro = FloatArray(RutaDeToques.CARRILES)
+    private val colorDeIris = FloatArray(3)
+    private val toqueNanos = LongArray(MAXIMO_DE_DEDOS)
+    private var marcaDelCuadroNanos = 0L
+    private var marcaDelCuadroMs = 0.0
+    private var excelenteTiempo = 0f
+    private var excelenteX = 0f
+    private var saludAnterior = 1f
+    private var vidaBrillo = 0f
     private val teclaPulsada = BooleanArray(RutaDeToques.CARRILES)
     private val gestoInicioY = FloatArray(MAXIMO_DE_DEDOS)
     private val tintesDelPiano = arrayOf(
@@ -202,6 +212,12 @@ class JuegoGdx(
         partida = ciclo.partida
         partida.alCambiarElHistorial = { puente.guardarHistorialDeModos(it) }
         partida.entrar(puente.historialDeModos)
+        Gdx.input.inputProcessor = object : InputAdapter() {
+            override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (pointer in 0 until MAXIMO_DE_DEDOS) toqueNanos[pointer] = Gdx.input.currentEventTime
+                return false
+            }
+        }
         cosenos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { cos(-PI / 2 + 2 * PI * it / n).toFloat() } }
         senos = Array(Partida.MAXIMO_DE_VERTICES + 1) { n -> FloatArray(n) { sin(-PI / 2 + 2 * PI * it / n).toFloat() } }
     }
@@ -277,6 +293,7 @@ class JuegoGdx(
     }
 
     override fun render() {
+        val nanosDelCuadro = TimeUtils.nanoTime()
         nivelDeCalidad = calidad.avanzar(Gdx.graphics.deltaTime)
         val segundos = min(Gdx.graphics.deltaTime, 0.1f)
         menu.avanzar(segundos, partida.fase)
@@ -289,10 +306,13 @@ class JuegoGdx(
         amplitud = 1f + 0.6f * ciclo.mundo.pulso
         apretado = max(0f, apretado - segundos / 0.3f)
         for (c in 0 until RutaDeToques.CARRILES) {
-            destelloDelCarril[c] = max(0f, destelloDelCarril[c] - segundos / DESTELLO_SEGUNDOS)
             anilloDelCarril[c] = max(0f, anilloDelCarril[c] - segundos / ANILLO_SEGUNDOS)
+            anilloDeIris[c] = max(0f, anilloDeIris[c] - segundos / ANILLO_SEGUNDOS)
+            anilloNeutro[c] = max(0f, anilloNeutro[c] - segundos / ANILLO_SEGUNDOS)
         }
         gradoTiempo = max(0f, gradoTiempo - segundos)
+        excelenteTiempo = max(0f, excelenteTiempo - segundos)
+        vidaBrillo = max(0f, vidaBrillo - segundos / VIDA_BRILLO_SEGUNDOS)
         for (c in 0 until RutaDeToques.CARRILES) reflejoTiempoDelCarril[c] = max(0f, reflejoTiempoDelCarril[c] - segundos)
         val estadoDeCalibracion = partida.estadoDeCalibracion
         calibracionActiva = estadoDeCalibracion != CalibradorDeSincronia.Estado.IDLE
@@ -305,6 +325,8 @@ class JuegoGdx(
         construirBotones()
         atenderToques()
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
+        marcaDelCuadroNanos = nanosDelCuadro
+        marcaDelCuadroMs = partida.tiempoMs
         reaccionar()
         particulas.avanzar(segundos)
         actualizarRastro(segundos)
@@ -536,7 +558,7 @@ class JuegoGdx(
                 val y = GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto)
                 when (ruta.alTocar(dedo, xPantalla, y, ancho, alto, conNotas, CARRILES_DEL_PIANO_FIJOS, !modo.enPrimeraPersona)) {
                     Zona.MUSICA -> puente.controlDeMusica(ruta.botonDe(dedo))
-                    Zona.NOTA -> tocarUnaNota(ruta.carrilDe(dedo))
+                    Zona.NOTA -> tocarUnaNota(ruta.carrilDe(dedo), milisegundosDelToque(dedo))
                     Zona.ARRASTRE -> {
                         if (menu.aceptaToques) {
                             tocarBoton(xPantalla, y)
@@ -599,17 +621,20 @@ class JuegoGdx(
             partida.teclaAbajo(k, enJuego && teclaAbajo)
             val abierta = k != 1 || partida.carrilesActivos >= 3
             teclaPulsada[k] = teclaAbajo && abierta
-            if (teclaAbajo && abierta) destelloDelCarril[k] = max(destelloDelCarril[k], 0.55f)
         }
     }
 
-    private fun tocarUnaNota(carril: Int) {
-        if (carril != 1 || partida.carrilesActivos >= 3) destelloDelCarril[carril] = 1f
-        val resultado = partida.tocarNota(carril)
-        if (resultado != Acierto.NADA) {
-            val d = Gdx.graphics.density
-            particulas.emitir(if (resultado == Acierto.PERFECTO) 10 else 5, RutaDeToques.centroDeCarril(carril, ancho, CARRILES_DEL_PIANO_FIJOS), alto * 0.18f, 170f * d)
-        }
+    private fun milisegundosDelToque(dedo: Int): Double {
+        val nanos = toqueNanos[dedo]
+        toqueNanos[dedo] = 0L
+        if (nanos == 0L || marcaDelCuadroNanos == 0L) return Double.NaN
+        val edadMs = (TimeUtils.nanoTime() - nanos) / 1_000_000.0
+        if (edadMs < 0.0 || edadMs > MS_MAXIMOS_DE_EDAD_DEL_TOQUE) return Double.NaN
+        return marcaDelCuadroMs + (nanos - marcaDelCuadroNanos) / 1_000_000.0
+    }
+
+    private fun tocarUnaNota(carril: Int, tapMs: Double) {
+        partida.tocarNota(carril, tapMs)
     }
 
     private fun tocarBoton(x: Float, y: Float) {
@@ -778,7 +803,7 @@ class JuegoGdx(
         proyectar(MundoLateral.X_JUGADOR, partida.yDelJugador, e)
         val jx = px
         val jy = py
-        if (ciclo.golpeAhora) particulas.emitir(10, jx, jy, 180f * d)
+        if (ciclo.golpeAhora && e < 0.5f) particulas.emitir(10, jx, jy, 180f * d)
         if (partida.choqueAhora) {
             Gdx.input.vibrate(80)
             particulas.emitir(24, jx, jy, 320f * d)
@@ -787,15 +812,6 @@ class JuegoGdx(
         if (partida.portalRecogidoAhora) particulas.emitir(30, jx, jy, 300f * d)
         if (partida.saltoAhora) particulas.emitir(5, jx, jy, 130f * d)
         if (partida.choqueAhora || partida.esquivaAhora || partida.portalRecogidoAhora) apretado = 1f
-        if (partida.fuenteDeLasCaidas != Partida.FUENTE_NINGUNA) {
-            for (i in 0 until partida.cantidadDeDestellos) {
-                val tecla = partida.teclaDelDestello(i)
-                if (tecla !in 0 until CARRILES_DEL_PIANO_FIJOS) continue
-                anilloDelCarril[tecla] = 1f
-                destelloDelCarril[tecla] = max(destelloDelCarril[tecla], 0.8f)
-                particulas.emitir(4, RutaDeToques.centroDeCarril(tecla, ancho, CARRILES_DEL_PIANO_FIJOS), RutaDeToques.yCentroDeTecla(alto), 130f * d)
-            }
-        }
         for (c in 0 until 3) {
             val bono = partida.bonoDeReflejoAhora[c]
             if (bono > 0) {
@@ -803,11 +819,21 @@ class JuegoGdx(
                 reflejoTiempoDelCarril[c] = REFLEJO_SEGUNDOS
             }
         }
-        if (partida.aciertoDeNotaAhora != Acierto.NADA) {
+        val salud = partida.salud
+        if (salud > saludAnterior + 0.0005f) vidaBrillo = 1f
+        saludAnterior = salud
+        if (partida.neutroDeNotaAhora) anilloNeutro[partida.carrilDelNeutroAhora.coerceIn(0, 2)] = 1f
+        if (partida.aciertoDeNotaAhora != Acierto.NADA && partida.aciertoDeOidoAhora) {
+            excelenteX = RutaDeToques.centroDeCarril(partida.carrilDelAciertoAhora.coerceAtLeast(0), ancho, CARRILES_DEL_PIANO_FIJOS)
+            excelenteTiempo = GRADO_SEGUNDOS
+            gradoTiempo = 0f
+            anilloDeIris[partida.carrilDelAciertoAhora.coerceIn(0, 2)] = 1f
+        } else if (partida.aciertoDeNotaAhora != Acierto.NADA) {
             gradoTexto = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) TEXTO_PERFECTO else TEXTO_BIEN
             gradoColor = if (partida.aciertoDeNotaAhora == Acierto.PERFECTO) 0 else 1
             gradoX = RutaDeToques.centroDeCarril(partida.carrilDelAciertoAhora.coerceAtLeast(0), ancho, CARRILES_DEL_PIANO_FIJOS)
             gradoTiempo = GRADO_SEGUNDOS
+            excelenteTiempo = 0f
             anilloDelCarril[partida.carrilDelAciertoAhora.coerceIn(0, 2)] = 1f
         } else if (partida.subioDeNivelAhora) {
             gradoTexto = TEXTO_NIVEL
@@ -1182,7 +1208,7 @@ class JuegoGdx(
             val lado = (10f + 22f * vida) * d
             lote.setColor(VERDE_R, VERDE_G, VERDE_B, vida)
             lote.draw(brillo, particulas.x(i) - lado / 2f, particulas.y(i) - lado / 2f, lado, lado)
-            if (nivelDeCalidad >= 2) continue
+            if (nivelDeCalidad >= 2 || e > 0.5f) continue
             lote.setColor(1f, 1f, 1f, vida * 0.8f)
             lote.draw(destello, particulas.x(i) - lado * 0.7f, particulas.y(i) - lado * 0.7f, lado * 1.4f, lado * 1.4f)
         }
@@ -1199,13 +1225,13 @@ class JuegoGdx(
             val centro = 7f * d * pesc
             lote.setColor(0.6f + 0.4f * r, 0.6f + 0.4f * g, 0.6f + 0.4f * b, 0.95f)
             lote.draw(brillo, px - centro / 2f, py - centro / 2f, centro, centro)
-            val esEspina = m > 0.5f && perfil.cantidad == hilo.cantidad &&
+            val esEspina = e < 0.5f && m > 0.5f && perfil.cantidad == hilo.cantidad &&
                 (if (abajo) perfil.espinaDeSuelo(i) else perfil.espinaDeTecho(i))
             if (esEspina) {
                 val estrella = 44f * d * pesc
                 lote.setColor(1f, 1f, 1f, 0.9f * m)
                 lote.draw(destello, px - estrella / 2f, py - estrella / 2f, estrella, estrella)
-            } else if (i == hilo.cantidad - 1 && pulso > 0.05f) {
+            } else if (e < 0.5f && i == hilo.cantidad - 1 && pulso > 0.05f) {
                 val estrella = (30f + 40f * pulso) * d * pesc
                 lote.setColor(r, g, b, 0.9f * pulso)
                 lote.draw(destello, px - estrella / 2f, py - estrella / 2f, estrella, estrella)
@@ -1497,35 +1523,130 @@ class JuegoGdx(
                 formas.rectLine(cx - 4f * d, ly + 5f * d, cx + 4f * d, ly + 5f * d, 1.4f * d)
                 continue
             }
-            val extra = destelloDelCarril[k]
             val foco = if (k == lider) 1f else 0.4f
             val abajoPulsada = if (teclaPulsada[k]) 1f else 0f
-            val luz = max(extra, abajoPulsada)
+            val luz = abajoPulsada
             formas.setColor(t[0], t[1], t[2], (0.04f + 0.14f * foco + 0.34f * luz) * a)
             formas.triangle(cx - rx, cy, cx, cy + ry, cx + rx, cy)
             formas.triangle(cx - rx, cy, cx + rx, cy, cx, cy - ry)
             formas.setColor(t[0], t[1], t[2], (0.8f + 0.2f * luz) * foco * a)
-            romboAMano(cx, cy, rx, ry, 70 + k, (1.6f + 1.2f * foco + 1.8f * extra + 1.6f * abajoPulsada) * d)
+            romboAMano(cx, cy, rx, ry, 70 + k, (1.6f + 1.2f * foco + 1.6f * abajoPulsada) * d)
             val anillo = anilloDelCarril[k]
             if (anillo > 0f) {
                 val p = 1f - anillo
-                val ex = rx * (0.4f + 0.9f * p)
-                val ey = ry * (0.4f + 0.9f * p)
-                formas.setColor(1f, 1f, 1f, 0.85f * anillo * a)
-                val pasos = 24
-                var ax0 = cx + ex
-                var ay0 = cy
-                for (i in 1..pasos) {
-                    val ang = (i.toFloat() / pasos) * 2f * PI.toFloat()
-                    val bx = cx + cos(ang) * ex
-                    val by = cy + sin(ang) * ey
-                    formas.rectLine(ax0, ay0, bx, by, 2.4f * d)
-                    ax0 = bx
-                    ay0 = by
-                }
+                anilloDeTecla(cx, cy, rx * (0.4f + 0.9f * p), ry * (0.4f + 0.9f * p), 2.4f * d, false, 1f, 1f, 1f, 0.85f * anillo * a)
+            }
+            val iris = anilloDeIris[k]
+            if (iris > 0f) {
+                val p = 1f - iris
+                anilloDeTecla(cx, cy, rx * (0.5f + 1.3f * p), ry * (0.5f + 1.3f * p), 3.4f * d, true, 1f, 1f, 1f, 0.95f * iris * a)
+            }
+            val neutro = anilloNeutro[k]
+            if (neutro > 0f) {
+                val p = 1f - neutro
+                anilloDeTecla(cx, cy, rx * (0.4f + 0.7f * p), ry * (0.4f + 0.7f * p), 2.2f * d, false, AMBAR_R, AMBAR_G, AMBAR_B, 0.8f * neutro * a)
             }
         }
         formas.end()
+    }
+
+    private fun anilloDeTecla(cx: Float, cy: Float, ex: Float, ey: Float, grosor: Float, iris: Boolean, r: Float, g: Float, b: Float, alfa: Float) {
+        val pasos = 24
+        var ax0 = cx + ex
+        var ay0 = cy
+        for (i in 1..pasos) {
+            val ang = (i.toFloat() / pasos) * 2f * PI.toFloat()
+            val bx = cx + cos(ang) * ex
+            val by = cy + sin(ang) * ey
+            if (iris) {
+                tonoDeIris(i.toFloat() / pasos + tiempoMano * 0.6f)
+                formas.setColor(colorDeIris[0], colorDeIris[1], colorDeIris[2], alfa)
+            } else {
+                formas.setColor(r, g, b, alfa)
+            }
+            formas.rectLine(ax0, ay0, bx, by, grosor)
+            ax0 = bx
+            ay0 = by
+        }
+    }
+
+    private fun tonoDeIris(h: Float) {
+        val x = (h - h.toInt()) * 6f
+        val i = x.toInt()
+        val f = x - i
+        val q = 1f - f
+        when (i) {
+            0 -> { colorDeIris[0] = 1f; colorDeIris[1] = f; colorDeIris[2] = 0.1f }
+            1 -> { colorDeIris[0] = q; colorDeIris[1] = 1f; colorDeIris[2] = 0.1f }
+            2 -> { colorDeIris[0] = 0.1f; colorDeIris[1] = 1f; colorDeIris[2] = f }
+            3 -> { colorDeIris[0] = 0.1f; colorDeIris[1] = q; colorDeIris[2] = 1f }
+            4 -> { colorDeIris[0] = f; colorDeIris[1] = 0.1f; colorDeIris[2] = 1f }
+            else -> { colorDeIris[0] = 1f; colorDeIris[1] = 0.1f; colorDeIris[2] = q }
+        }
+    }
+
+    private fun dibujarExcelente(d: Float) {
+        if (excelenteTiempo <= 0f) return
+        val t = 1f - excelenteTiempo / GRADO_SEGUNDOS
+        val alfa = min(1f, excelenteTiempo / 0.3f)
+        val pop = 1f + 0.35f * max(0f, 1f - t * 6f)
+        val celda = 19f * d * pop
+        val altoLetra = 28f * d * pop
+        val paso = celda * 1.28f
+        val anchoMayor = TEXTO_EXCELENTE_A.length * paso
+        val centro = excelenteX.coerceIn(margenIzquierdo + anchoMayor / 2f + 4f * d, max(margenIzquierdo + anchoMayor / 2f + 4f * d, ancho - margenDerecho - anchoMayor / 2f - 4f * d))
+        val yBase = alto * 0.37f + t * alto * 0.14f
+        trazarPalabra(TEXTO_EXCELENTE_A, centro, yBase + altoLetra * 1.5f, celda, altoLetra, paso, 0, alfa, d)
+        trazarPalabra(TEXTO_EXCELENTE_B, centro, yBase, celda, altoLetra, paso, TEXTO_EXCELENTE_A.length, alfa, d)
+    }
+
+    private fun trazarPalabra(palabra: String, centro: Float, y0: Float, celda: Float, altoLetra: Float, paso: Float, primero: Int, alfa: Float, d: Float) {
+        val x0 = centro - palabra.length * paso / 2f
+        for (c in 0 until palabra.length) {
+            val trazos = letraAMano(palabra[c])
+            val ox = x0 + c * paso
+            val semilla = primero + c
+            var ax = 0f
+            var ay = 0f
+            var pluma = false
+            var i = 0
+            while (i < trazos.size) {
+                val tx = trazos[i]
+                if (tx < 0f) {
+                    pluma = false
+                    i += 2
+                    continue
+                }
+                val ty = trazos[i + 1]
+                val x = ox + tx * celda + TrazoAMano.ondulacion(i * 0.7f + c, 91 + semilla, tiempoMano * 2f) * 1.2f * d
+                val y = y0 + ty * altoLetra + TrazoAMano.ondulacion(i * 0.7f + c + 5f, 131 + semilla, tiempoMano * 2f) * 1.2f * d
+                if (pluma) {
+                    val h = (semilla.toFloat() / 14f + (i * 0.02f) + tiempoMano * 0.9f)
+                    tonoDeIris(h)
+                    formas.setColor(colorDeIris[0], colorDeIris[1], colorDeIris[2], 0.28f * alfa)
+                    formas.rectLine(ax, ay, x, y, 7f * d)
+                    formas.setColor(colorDeIris[0], colorDeIris[1], colorDeIris[2], alfa)
+                    formas.rectLine(ax, ay, x, y, 3.2f * d)
+                    formas.circle(x, y, 1.6f * d, 5)
+                }
+                ax = x
+                ay = y
+                pluma = true
+                i += 2
+            }
+        }
+    }
+
+    private fun letraAMano(c: Char): FloatArray = when (c) {
+        'E' -> LETRA_E
+        'X' -> LETRA_X
+        'C' -> LETRA_C
+        'L' -> LETRA_L
+        'N' -> LETRA_N
+        'T' -> LETRA_T
+        'G' -> LETRA_G
+        'R' -> LETRA_R
+        else -> LETRA_A
     }
 
     private fun dibujarEtiquetasDeTeclas(hud: Float) {
@@ -1710,7 +1831,8 @@ class JuegoGdx(
         val tono = if (salud > 0.4f) 0f else if (salud > 0.2f) 0.5f else 1f
         formas.setColor(TINTA_R, TINTA_G, TINTA_B, 0.18f * hud)
         formas.rect(x0, y0, grueso, largo)
-        formas.setColor(0.2f + 0.8f * tono, 0.9f - 0.55f * tono, 0.4f - 0.2f * tono, 0.9f * hud)
+        val brillo = 0.55f * vidaBrillo
+        formas.setColor(0.2f + 0.8f * tono + (1f - 0.2f - 0.8f * tono) * brillo, 0.9f - 0.55f * tono + (1f - 0.9f + 0.55f * tono) * brillo, 0.4f - 0.2f * tono + (1f - 0.4f + 0.2f * tono) * brillo, 0.9f * hud)
         formas.rect(x0, y0, grueso, largo * salud)
         formas.setColor(TINTA_R, TINTA_G, TINTA_B, 0.7f * hud)
         formas.rectLine(x0, y0, x0 + grueso, y0, 1.2f * d)
@@ -1808,6 +1930,7 @@ class JuegoGdx(
         if (hud > 0f) {
             dibujarBarras(hud, d)
             dibujarBarraDeVida(hud)
+            dibujarExcelente(d)
         }
         formas.end()
 
@@ -2071,6 +2194,19 @@ class JuegoGdx(
         const val VIDA_ALTO = 0.29f
         val ETIQUETAS_DEL_PIANO = arrayOf("Graves", "Medios", "Agudos")
         const val GRADO_SEGUNDOS = 0.8f
+        const val VIDA_BRILLO_SEGUNDOS = 0.45f
+        const val MS_MAXIMOS_DE_EDAD_DEL_TOQUE = 200.0
+        const val TEXTO_EXCELENTE_A = "EXCELLENT"
+        const val TEXTO_EXCELENTE_B = "GREAT"
+        val LETRA_E = floatArrayOf(0.85f, 1f, 0.1f, 1f, 0.12f, 0.5f, 0.1f, 0f, 0.85f, 0f, -1f, -1f, 0.12f, 0.5f, 0.7f, 0.52f)
+        val LETRA_X = floatArrayOf(0.1f, 1f, 0.9f, 0f, -1f, -1f, 0.9f, 1f, 0.1f, 0f)
+        val LETRA_C = floatArrayOf(0.9f, 0.85f, 0.6f, 1f, 0.3f, 0.98f, 0.1f, 0.75f, 0.1f, 0.25f, 0.3f, 0f, 0.6f, 0.02f, 0.9f, 0.15f)
+        val LETRA_L = floatArrayOf(0.1f, 1f, 0.12f, 0f, 0.85f, 0.02f)
+        val LETRA_N = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.9f, 0f, 0.9f, 1f)
+        val LETRA_T = floatArrayOf(0.05f, 1f, 0.95f, 0.98f, -1f, -1f, 0.5f, 1f, 0.5f, 0f)
+        val LETRA_G = floatArrayOf(0.9f, 0.85f, 0.6f, 1f, 0.3f, 0.98f, 0.1f, 0.75f, 0.1f, 0.25f, 0.3f, 0f, 0.6f, 0.02f, 0.9f, 0.2f, 0.9f, 0.45f, 0.55f, 0.45f)
+        val LETRA_R = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.7f, 1f, 0.9f, 0.85f, 0.9f, 0.65f, 0.7f, 0.5f, 0.1f, 0.5f, -1f, -1f, 0.5f, 0.5f, 0.9f, 0f)
+        val LETRA_A = floatArrayOf(0.1f, 0f, 0.5f, 1f, 0.9f, 0f, -1f, -1f, 0.28f, 0.4f, 0.72f, 0.4f)
         const val REFLEJO_SEGUNDOS = 0.9f
         val TEXTOS_DE_REFLEJO = arrayOf("", "+10", "+20", "+30")
         const val PUNTOS_DEL_RASTRO = 28
@@ -2146,7 +2282,6 @@ class JuegoGdx(
         const val UMBRAL_DEL_GESTO = 0.1f
         const val CARRILES_DEL_PIANO_FIJOS = 3
         const val RADIO_DE_NOTA = 0.085f
-        const val DESTELLO_SEGUNDOS = 0.18f
         const val ANILLO_SEGUNDOS = 0.35f
         const val CARRETERA = RutaDeToques.ANCHO_DE_PISTA
         const val PASOS_DEL_TRAZO = 28

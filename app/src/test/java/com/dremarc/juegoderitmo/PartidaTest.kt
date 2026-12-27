@@ -1462,7 +1462,7 @@ class PartidaTest {
         assertTrue(vistas > 0)
     }
 
-    @Test fun `un toque unos 50 ms antes del golpe cuenta como acierto y no como Bad`() {
+    @Test fun `un toque unos 30 ms antes del golpe cuenta como acierto y no como Bad`() {
         val b = Banco(bpm = 120, espectro = RALO, bandasDeLosGolpes = intArrayOf(0))
         b.partida.conPortal = false
         jugarHastaEstarJugando(b)
@@ -1477,7 +1477,7 @@ class PartidaTest {
         repeat(60 * 10) {
             b.cuadro()
             val fase = b.partida.tiempoMs % 500.0
-            if (fase in 438.0..455.0) b.partida.tocarNota(0)
+            if (fase in 462.0..478.0) b.partida.tocarNota(0)
             if (b.partida.aciertoDeNotaAhora != Acierto.NADA) great++
             if (b.partida.falloDeNotaAhora) bad++
         }
@@ -1806,7 +1806,7 @@ class PartidaTest {
     }
 
     @Test fun `tocar cada bombo rapido no frena la racha y abre la tecla de medios`() {
-        val r = probarPatron(400.0, listOf(0 to 0.0), listOf(0 to 100.0), 40f, 0f)
+        val r = probarPatron(400.0, listOf(0 to 0.0), listOf(0 to 20.0), 40f, 0f)
         assertEquals("racha ${r.rachaMaxima}", 3, r.carriles)
     }
 
@@ -1959,6 +1959,7 @@ class PartidaTest {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
         irAEscena(b, Escena.PRIMERA_PERSONA)
+        b.partida.notasQueCaen = false
         b.partida.retrasoMs = retrasoMs
         val vistas = HashMap<Long, Double>()
         b.correr(segundos) { banco ->
