@@ -9,7 +9,7 @@ Un juego para Android que sigue la música que suena en tu teléfono.
 1. En el teléfono, abre [Releases](https://github.com/DDREMARC/Juego-de-ritmo/releases) y toca el archivo `.apk` de la versión más nueva.
 2. Abre el archivo descargado y acepta instalar apps de esa fuente.
 
-Si ya tenías otra versión, desinstálala primero: las versiones de prueba llevan una firma temporal que cambia cada vez. No pierdes nada, porque la app no guarda datos.
+Si ya tenías otra versión, desinstálala primero: las versiones de prueba llevan una firma temporal que cambia cada vez. Lo que la app guarda en el teléfono (un archivo con la memoria de canciones y tu calibración de sincronía) se borra al desinstalar, y no guarda audio ni títulos en claro.
 
 La pantalla de inicio tiene un botón **Buscar actualización**. Ya encuentra y descarga versiones nuevas, pero Android solo las instalará encima desde la primera versión con firma fija.
 

@@ -1,0 +1,169 @@
+package com.dremarc.juegoderitmo
+
+class NotasGuardadas(val tiempos: IntArray, val teclas: ByteArray, val cantidad: Int) {
+    fun tiempo(i: Int): Int = tiempos[i]
+    fun tecla(i: Int): Int = teclas[i].toInt()
+
+    fun primeroDesde(ms: Int): Int {
+        var lo = 0
+        var hi = cantidad
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (tiempos[mid] < ms) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    fun entre(desdeMs: Long, horizonteMs: Long, desfaseMs: Int, outTiempos: IntArray, outTeclas: ByteArray): Int {
+        val max = minOf(outTiempos.size, outTeclas.size)
+        val ini = (desdeMs - desfaseMs).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        val fin = (desdeMs + horizonteMs - desfaseMs).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        var i = primeroDesde(ini)
+        var n = 0
+        while (i < cantidad && n < max && tiempos[i] < fin) {
+            outTiempos[n] = tiempos[i] + desfaseMs
+            outTeclas[n] = teclas[i]
+            n++
+            i++
+        }
+        return n
+    }
+
+    fun codificar(): ByteArray {
+        val buf = ByteArray(cantidad * 5 + 1)
+        var p = 0
+        var prev = 0
+        for (i in 0 until cantidad) {
+            var v = ((tiempos[i] - prev).toLong() shl 2) or (teclas[i].toLong() and 3L)
+            prev = tiempos[i]
+            while (v >= 0x80L) {
+                buf[p++] = ((v and 0x7FL) or 0x80L).toByte()
+                v = v ushr 7
+            }
+            buf[p++] = v.toByte()
+        }
+        return buf.copyOf(p)
+    }
+
+    companion object {
+        val VACIAS = NotasGuardadas(IntArray(0), ByteArray(0), 0)
+
+        fun decodificar(datos: ByteArray, cantidad: Int): NotasGuardadas? {
+            if (cantidad < 0 || cantidad > datos.size) return null
+            val t = IntArray(cantidad)
+            val k = ByteArray(cantidad)
+            var p = 0
+            var prev = 0L
+            for (i in 0 until cantidad) {
+                var v = 0L
+                var shift = 0
+                while (true) {
+                    if (p >= datos.size || shift > 35) return null
+                    val b = datos[p++].toInt() and 0xFF
+                    v = v or ((b and 0x7F).toLong() shl shift)
+                    if (b < 0x80) break
+                    shift += 7
+                }
+                prev += v ushr 2
+                if (prev > Int.MAX_VALUE) return null
+                t[i] = prev.toInt()
+                k[i] = (v and 3L).toByte()
+            }
+            return NotasGuardadas(t, k, cantidad)
+        }
+    }
+}
+
+class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
+    private val tiempos = IntArray(maxNotas)
+    private val teclas = ByteArray(maxNotas)
+    private val ultimaPorTecla = LongArray(TECLAS)
+    private var mascara = ByteArray(0)
+    private var cubiertos = 0
+    private var duracion = 0L
+    private var buckets = 0
+    private var desordenado = false
+    var cantidad = 0
+        private set
+
+    val duracionMs: Long get() = duracion
+
+    fun iniciar(duracionMs: Long) {
+        duracion = duracionMs.coerceIn(0L, MAX_DURACION_MS)
+        buckets = ((duracion + BUCKET_MS - 1) / BUCKET_MS).toInt()
+        val bytes = (buckets + 7) / 8
+        if (mascara.size < bytes) mascara = ByteArray(bytes) else java.util.Arrays.fill(mascara, 0, mascara.size, 0)
+        cubiertos = 0
+        cantidad = 0
+        desordenado = false
+        java.util.Arrays.fill(ultimaPorTecla, Long.MIN_VALUE / 2)
+    }
+
+    fun alPosicion(posMs: Long) {
+        if (cantidad >= maxNotas) return
+        marcar(posMs)
+    }
+
+    private fun marcar(posMs: Long) {
+        if (buckets == 0 || posMs < 0L) return
+        val b = (posMs / BUCKET_MS).toInt()
+        if (b >= buckets) return
+        val bit = 1 shl (b and 7)
+        val cur = mascara[b shr 3].toInt()
+        if (cur and bit == 0) {
+            mascara[b shr 3] = (cur or bit).toByte()
+            cubiertos++
+        }
+    }
+
+    fun onHit(posMs: Long, tecla: Int) {
+        if (tecla < 0 || tecla >= TECLAS || posMs < 0L || posMs > MAX_DURACION_MS) return
+        if (cantidad >= maxNotas) return
+        val ult = ultimaPorTecla[tecla]
+        val d = posMs - ult
+        if (d < DEDUPE_MS && d > -DEDUPE_MS) return
+        if (cantidad > 0 && posMs < tiempos[cantidad - 1]) desordenado = true
+        ultimaPorTecla[tecla] = posMs
+        tiempos[cantidad] = posMs.toInt()
+        teclas[cantidad] = tecla.toByte()
+        cantidad++
+        marcar(posMs)
+    }
+
+    val cobertura: Float
+        get() = if (buckets == 0) 0f else cubiertos.toFloat() / buckets.toFloat()
+
+    fun mascaraCopia(): ByteArray = mascara.copyOf((buckets + 7) / 8)
+
+    fun aNotas(): NotasGuardadas {
+        ordenar()
+        return NotasGuardadas(tiempos.copyOf(cantidad), teclas.copyOf(cantidad), cantidad)
+    }
+
+    fun finish(): ByteArray = aNotas().codificar()
+
+    private fun ordenar() {
+        if (!desordenado) return
+        for (i in 1 until cantidad) {
+            val t = tiempos[i]
+            val k = teclas[i]
+            var j = i - 1
+            while (j >= 0 && tiempos[j] > t) {
+                tiempos[j + 1] = tiempos[j]
+                teclas[j + 1] = teclas[j]
+                j--
+            }
+            tiempos[j + 1] = t
+            teclas[j + 1] = k
+        }
+        desordenado = false
+    }
+
+    companion object {
+        const val TECLAS = 3
+        const val MAX_NOTAS = 3000
+        const val DEDUPE_MS = 60L
+        const val BUCKET_MS = 1000L
+        const val MAX_DURACION_MS = 30L * 60L * 1000L
+    }
+}

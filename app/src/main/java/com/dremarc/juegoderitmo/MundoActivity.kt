@@ -11,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
 import android.view.Display
 import android.view.KeyEvent
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -37,11 +40,14 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private var yaBusco = false
     private var ultimaOferta: Lanzamiento? = null
     private val musica by lazy { MusicaSonando(this) }
-    @Volatile private var fichaDeMusica: FichaDeMusica? = null
+    @Volatile private var lecturaDeMusica: LecturaDeMusica? = null
     @Volatile private var accesoCacheado = false
     private var lectorDeMusica: ScheduledExecutorService? = null
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     @Volatile private var rutaDeSalida = "cable"
+    private val almacenDeMemoria by lazy { MemoriaDeCanciones(AlmacenEnArchivo(File(filesDir, "memoria_de_canciones.bin"))) }
+    private val vibrador by lazy { getSystemService(Vibrator::class.java) }
+    @Volatile private var alPausarDelJuego: (() -> Unit)? = null
     @Volatile private var latenciaBaseMs = LATENCIA_DEL_CABLE_MS
     private val alCambiarLaSalida = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(agregados: Array<out AudioDeviceInfo>?) = detectarLaSalida()
@@ -133,6 +139,10 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     }
 
     override fun onPause() {
+        try {
+            alPausarDelJuego?.invoke()
+        } catch (e: RuntimeException) {
+        }
         super.onPause()
         lectorDeMusica?.shutdownNow()
         lectorDeMusica = null
@@ -185,9 +195,9 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             {
                 try {
                     accesoCacheado = musica.hayAcceso()
-                    fichaDeMusica = if (accesoCacheado) musica.leer() else null
+                    lecturaDeMusica = if (accesoCacheado) musica.leerLectura() else null
                 } catch (e: RuntimeException) {
-                    fichaDeMusica = null
+                    lecturaDeMusica = null
                 }
             },
             0L, 1000L, TimeUnit.MILLISECONDS,
@@ -195,15 +205,33 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     }
 
     override val musicaSonando: FichaDeMusica?
-        get() {
-            val ficha = fichaDeMusica ?: return null
-            if (!ficha.reproduciendo) return ficha
-            val posicion = ficha.posicionMs + musica.milisDesdeLaLectura()
-            return ficha.copy(posicionMs = if (ficha.duracionMs > 0L) posicion.coerceAtMost(ficha.duracionMs) else posicion)
-        }
+        get() = lecturaDeMusica?.fichaEn(SystemClock.elapsedRealtime())
 
     override val accesoALaMusica: Boolean
         get() = accesoCacheado
+
+    override val memoriaDeCanciones: MemoriaDeCanciones
+        get() = almacenDeMemoria
+
+    override fun registrarAlPausar(accion: () -> Unit) {
+        alPausarDelJuego = accion
+    }
+
+    override fun vibrar(ms: Int) {
+        val v = vibrador ?: return
+        try {
+            v.vibrate(VibrationEffect.createOneShot(ms.coerceIn(1, 200).toLong(), VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (e: RuntimeException) {
+        }
+    }
+
+    override fun fijarSincronia(ms: Int) {
+        val ruta = rutaDeSalida
+        val base = latenciaBaseMs
+        val total = ms.coerceIn(0, LATENCIA_MAXIMA_MS)
+        preferencias.edit().putInt(CLAVE_AJUSTE + ruta, (total - base).coerceIn(-base, LATENCIA_MAXIMA_MS - base)).apply()
+        calcularLaLatencia()
+    }
 
     override fun pedirAccesoALaMusica() {
         runOnUiThread {
@@ -305,7 +333,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         val ruta = rutaDeSalida
         val base = latenciaBaseMs
         val actual = preferencias.getInt(CLAVE_AJUSTE + ruta, 0)
-        val tope = minOf(AJUSTE_MAXIMO_MS, LATENCIA_MAXIMA_MS - base)
+        val tope = LATENCIA_MAXIMA_MS - base
         preferencias.edit().putInt(CLAVE_AJUSTE + ruta, (actual + deltaMs).coerceIn(-base, tope)).apply()
         calcularLaLatencia()
     }
@@ -357,7 +385,6 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         const val LATENCIA_DEL_CABLE_MS = 30
         const val LATENCIA_DEL_BLUETOOTH_MS = 180
         const val LATENCIA_MAXIMA_MS = 600
-        const val AJUSTE_MAXIMO_MS = 300
         const val CLAVE_AJUSTE = "ajuste_"
         const val CLAVE_DE_MODOS = "historial_de_modos"
     }

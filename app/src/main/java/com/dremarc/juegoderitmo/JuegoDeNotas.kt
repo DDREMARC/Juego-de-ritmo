@@ -25,17 +25,25 @@ class JuegoDeNotas {
         private set
     var aparicionDelAcierto = Double.NaN
         private set
+    var caidaDelAcierto = false
+        private set
+    var claveDelAcierto = Double.NaN
+        private set
 
     private val carriles = IntArray(CAPACIDAD)
     private val tiempos = DoubleArray(CAPACIDAD)
     private val estados = IntArray(CAPACIDAD)
     private val apariciones = DoubleArray(CAPACIDAD)
+    private val caidas = BooleanArray(CAPACIDAD)
+    private val claves = DoubleArray(CAPACIDAD)
 
     fun carril(i: Int) = carriles[i]
 
     fun tiempo(i: Int) = tiempos[i]
 
     fun estado(i: Int) = estados[i]
+
+    fun esCaida(i: Int) = caidas[i]
 
     fun reiniciar() {
         cantidad = 0
@@ -56,20 +64,61 @@ class JuegoDeNotas {
         tiempos[cantidad] = tMs
         estados[cantidad] = PENDIENTE
         apariciones[cantidad] = aparicionMs
+        caidas[cantidad] = false
+        claves[cantidad] = Double.NaN
         cantidad++
         return true
     }
 
+    fun agregarCaida(carril: Int, tMs: Double, clave: Double, separacionMs: Double = 100.0): Boolean {
+        if (!agregar(carril, tMs, separacionMs)) return false
+        caidas[cantidad - 1] = true
+        claves[cantidad - 1] = clave
+        return true
+    }
+
+    private fun buscarCaida(carril: Int, clave: Double): Int {
+        for (i in 0 until cantidad) {
+            if (caidas[i] && carriles[i] == carril && claves[i] == clave) return i
+        }
+        return -1
+    }
+
+    fun confirmarCaida(carril: Int, clave: Double, tMs: Double): Boolean {
+        val i = buscarCaida(carril, clave)
+        if (i < 0 || estados[i] != PENDIENTE) return false
+        tiempos[i] = tMs
+        return true
+    }
+
+    fun moverCaida(carril: Int, clave: Double, tMs: Double) {
+        val i = buscarCaida(carril, clave)
+        if (i >= 0 && estados[i] == PENDIENTE) tiempos[i] = tMs
+    }
+
+    fun quitarCaida(carril: Int, clave: Double): Boolean {
+        val i = buscarCaida(carril, clave)
+        if (i < 0 || estados[i] != PENDIENTE) return false
+        quitarEn(i)
+        return true
+    }
+
+    private fun quitarEn(i: Int) {
+        for (j in i until cantidad - 1) {
+            carriles[j] = carriles[j + 1]
+            tiempos[j] = tiempos[j + 1]
+            estados[j] = estados[j + 1]
+            apariciones[j] = apariciones[j + 1]
+            caidas[j] = caidas[j + 1]
+            claves[j] = claves[j + 1]
+        }
+        cantidad--
+    }
+
     fun quitarPendiente(carril: Int, desdeMs: Double): Boolean {
         for (i in 0 until cantidad) {
-            if (estados[i] != PENDIENTE || carriles[i] != carril || tiempos[i] < desdeMs) continue
-            for (j in i until cantidad - 1) {
-                carriles[j] = carriles[j + 1]
-                tiempos[j] = tiempos[j + 1]
-                estados[j] = estados[j + 1]
-                apariciones[j] = apariciones[j + 1]
-            }
-            cantidad--
+            if (estados[i] != PENDIENTE || caidas[i] || carriles[i] != carril || tiempos[i] < desdeMs) continue
+            quitarEn(i)
             return true
         }
         return false
@@ -95,6 +144,8 @@ class JuegoDeNotas {
         aciertoAhora = resultado
         carrilDelAcierto = carril
         aparicionDelAcierto = apariciones[mejor]
+        caidaDelAcierto = caidas[mejor]
+        claveDelAcierto = claves[mejor]
         return resultado
     }
 
@@ -120,6 +171,8 @@ class JuegoDeNotas {
                 tiempos[escritos] = tiempos[i]
                 estados[escritos] = estados[i]
                 apariciones[escritos] = apariciones[i]
+                caidas[escritos] = caidas[i]
+                claves[escritos] = claves[i]
             }
             escritos++
         }

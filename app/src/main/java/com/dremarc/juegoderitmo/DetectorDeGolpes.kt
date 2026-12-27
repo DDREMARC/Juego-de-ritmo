@@ -419,7 +419,7 @@ class DetectorDeGolpes(private val tasaHz: Int) {
 
         private const val HISTORIA_DE_BAJO = 32
         private const val HZ_DE_BAJO = 150.0
-        private const val PESO_DE_ACTUAL_DE_BAJO = 0.75
+        private const val PESO_DE_ACTUAL_DE_BAJO = 0.9
         private const val MS_DE_MINIMO_DE_BAJO = 150.0
         private const val MS_DE_ULTIMAS_DE_BAJO = 40.0
         private const val PISO_DE_ENERGIA_DE_BAJO = 2e-5

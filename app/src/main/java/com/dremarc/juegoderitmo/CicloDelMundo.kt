@@ -13,6 +13,15 @@ class CicloDelMundo(
 
     var jugando = false
 
+    var puente: PuenteConLaApp? = null
+        set(valor) {
+            field = valor
+            partida.puente = valor
+            valor?.registrarAlPausar { alPausar() }
+        }
+
+    val memoria = MemoriaDeLaCancion({ puente?.memoriaDeCanciones })
+
     var estado = Estado.OYENDO
         private set
     var totalGolpes = 0
@@ -31,6 +40,49 @@ class CicloDelMundo(
     init {
         partida.cancion = perfil
         partida.partesDeCancion = partes
+        partida.guardadas = memoria
+    }
+
+    private var ficha: FichaDeMusica? = null
+    private var accesoALaMusica = false
+    private var posicionAncla = 0L
+    private var horaAncla = 0.0
+    private var retrocesoVisto = false
+    private var segundosSinLeerLaFicha = SEGUNDOS_ENTRE_PREGUNTAS
+
+    fun alPausar() {
+        memoria.alPausar()
+    }
+
+    private fun posicionDeLaMusica(horaMs: Double): Long {
+        val f = ficha ?: return -1L
+        if (!f.reproduciendo) return posicionAncla
+        val pos = posicionAncla + (horaMs - horaAncla).toLong()
+        return if (f.duracionMs > 0L) pos.coerceAtMost(f.duracionMs) else pos
+    }
+
+    private fun leerLaFicha(segundos: Float, horaMs: Double) {
+        segundosSinLeerLaFicha += segundos
+        if (segundosSinLeerLaFicha < SEGUNDOS_ENTRE_PREGUNTAS) return
+        segundosSinLeerLaFicha = 0f
+        val p = puente
+        accesoALaMusica = p != null && p.accesoALaMusica
+        val f = if (accesoALaMusica) p?.musicaSonando else null
+        val previa = ficha
+        ficha = f
+        if (f == null) {
+            retrocesoVisto = false
+            return
+        }
+        val misma = previa != null && previa.reproduciendo && f.reproduciendo &&
+            previa.titulo == f.titulo && previa.artista == f.artista && previa.duracionMs == f.duracionMs
+        if (misma && f.posicionMs < posicionAncla + (horaMs - horaAncla).toLong() - MS_DE_RETROCESO_DUDOSO && !retrocesoVisto) {
+            retrocesoVisto = true
+            return
+        }
+        retrocesoVisto = false
+        posicionAncla = f.posicionMs
+        horaAncla = horaMs
     }
 
     private var tasaUsada = oido.tasaDeMuestreoHz
@@ -89,6 +141,10 @@ class CicloDelMundo(
         estado = silencio.revisar(muestras, segundos, suena, volumenActual)
 
         val activo = estado == Estado.OYENDO && suena && muestras != null
+        leerLaFicha(segundos, horaMs)
+        val posicionMusical = posicionDeLaMusica(horaMs)
+        partida.posicionDeLaCancionMs = if (activo && ficha?.reproduciendo == true) posicionMusical else -1L
+        memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs)
         if (activo) {
             perfil.avanzar(segundos, caracteristicas)
             partes.avanzar(segundos, caracteristicas)
@@ -111,10 +167,11 @@ class CicloDelMundo(
         if (jugando) {
             partida.avanzar(
                 segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
-                edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora,
+                edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora, capturaNueva,
             )
         } else {
             partida.animarVista(segundos)
+            partida.avanzarCalibracion(segundos, activo, golpeAhora, edad.toFloat(), golpeDeGravesAhora)
         }
 
         cuadros++
@@ -148,5 +205,6 @@ class CicloDelMundo(
 
     private companion object {
         const val SEGUNDOS_ENTRE_PREGUNTAS = 0.25f
+        const val MS_DE_RETROCESO_DUDOSO = 500L
     }
 }
