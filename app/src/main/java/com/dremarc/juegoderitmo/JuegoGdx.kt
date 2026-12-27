@@ -60,6 +60,7 @@ class JuegoGdx(
     private var nivelDeCalidad = 0
     private val etiquetasDeTeclas = Array(3) { TextoEnCache() }
     private val textoDelAviso = TextoEnCache()
+    private val pistas = PistasDeModo(puente)
     private val textoDeMemoriaEnCache = TextoEnCache()
     private val textoDeCalibracionTitulo = TextoEnCache()
     private val textoDeCalibracionAyuda = TextoEnCache()
@@ -1979,21 +1980,33 @@ class JuegoGdx(
         }
         if (hud > 0f) {
             val modo = partida.modo
+            val oyendo = ciclo.estado == Estado.OYENDO
+            val pistaDelModo: String? = when {
+                !oyendo || partida.giroProximo || partida.fase == FaseDePartida.CALMA -> null
+                modo.enOla && !modo.transitando && modo.segundosEnElModo < 6f -> if (partida.nave) ClavesDePista.NAVE else ClavesDePista.OLA
+                modo.enMonigote && !modo.transitando && modo.segundosEnElModo < 6f -> ClavesDePista.MONIGOTE
+                modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_INICIAL -> ClavesDePista.PIANO
+                else -> null
+            }
+            val verPista = pistas.mostrar(pistaDelModo)
             val aviso = when {
-                ciclo.estado != Estado.OYENDO -> mensaje(ciclo.estado)
+                !oyendo -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
-                partida.fase == FaseDePartida.CALMA -> TEXTO_BUSCANDO
-                modo.enOla && !modo.transitando && modo.segundosEnElModo < 6f -> if (partida.nave) TEXTO_NAVE else TEXTO_OLA
-                modo.enMonigote && !modo.transitando && modo.segundosEnElModo < 6f -> TEXTO_MONIGOTE
+                partida.fase == FaseDePartida.CALMA -> TEXTO_PREPARANDO
+                verPista && pistaDelModo == ClavesDePista.NAVE -> TEXTO_NAVE
+                verPista && pistaDelModo == ClavesDePista.OLA -> TEXTO_OLA
+                verPista && pistaDelModo == ClavesDePista.MONIGOTE -> TEXTO_MONIGOTE
                 modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_TECLA_NUEVA -> TEXTO_PIANO_NUEVA
-                modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_INICIAL ->
-                    if (partida.carrilesActivos < 3) TEXTO_PIANO_BLOQUEADA else TEXTO_PIANO
+                verPista && pistaDelModo == ClavesDePista.PIANO -> if (partida.carrilesActivos < 3) TEXTO_PIANO_BLOQUEADA else TEXTO_PIANO
                 else -> ""
             }
             val derechaDeLaVida = margenIzquierdo + ancho * VIDA_X + max(8f * d, ancho * VIDA_ANCHO)
             val xDelAviso = Disposicion.inicioDelAviso(margenIzquierdo, d, derechaDeLaVida)
             val anchoDelAviso = ruta.panelIzquierda - xDelAviso - 32f * d
-            if (aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, hud, xDelAviso, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoDelAviso, Align.center, true)
+            val derechaDelAviso = ruta.panelIzquierda - 32f * d
+            val xCentrado = Disposicion.inicioDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
+            val anchoCentrado = Disposicion.anchoDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
+            if (aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, hud, xCentrado, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoCentrado, Align.center, true)
             val xDeTextos = margenIzquierdo + 24f * d
             textoDePuntosEnCache.dibujar(lote, fuentePequena, textoDePuntos, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 38f * d, ancho, Align.left, false)
             if (!partida.modo.enOla && !partida.modo.enPrimeraPersona) {
@@ -2261,7 +2274,6 @@ class JuegoGdx(
         const val TINTA_R = 0.93f
         const val TINTA_G = 0.93f
         const val TINTA_B = 0.89f
-        const val TEXTO_BUSCANDO = "Buscando el ritmo…\nArrastra el dedo para moverte"
         const val TEXTO_NIVEL = "¡Nueva tecla!"
         const val TEXTO_MONIGOTE = "Monigote: toca para saltar y otra vez para el doble salto, mantén para planear y arrastra arriba o abajo para cambiar la gravedad"
         const val TEXTO_GIRO = "¡La gravedad se invierte!"

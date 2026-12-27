@@ -42,7 +42,9 @@ data class FichaDeMusica(
             }
         }
 
-        fun nombreDeLaApp(paquete: String): String {
+        fun nombreDeLaApp(paquete: String, etiqueta: ((String) -> String?)? = null): String {
+            val real = etiqueta?.invoke(paquete)?.trim()
+            if (!real.isNullOrEmpty()) return real
             APLICACIONES[paquete]?.let { return it }
             val ultimo = paquete.substringAfterLast('.').trim()
             if (ultimo.isEmpty()) return paquete
@@ -57,5 +59,16 @@ class LecturaDeMusica(val ficha: FichaDeMusica?, val leidoEn: Long) {
         if (!f.reproduciendo) return f
         val pos = f.posicionMs + (ahora - leidoEn).coerceAtLeast(0L)
         return f.copy(posicionMs = if (f.duracionMs > 0L) pos.coerceAtMost(f.duracionMs) else pos)
+    }
+}
+
+class NombresDeApps(private val etiqueta: (String) -> String?) {
+    private val guardados = HashMap<String, String>()
+
+    fun de(paquete: String): String {
+        guardados[paquete]?.let { return it }
+        val nombre = FichaDeMusica.nombreDeLaApp(paquete, etiqueta)
+        guardados[paquete] = nombre
+        return nombre
     }
 }

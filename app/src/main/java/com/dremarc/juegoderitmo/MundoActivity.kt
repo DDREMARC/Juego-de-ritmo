@@ -128,6 +128,12 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         preferencias.edit().putString(CLAVE_DE_MODOS, texto).apply()
     }
 
+    override fun pistaVista(clave: String): Boolean = preferencias.getBoolean(clave, false)
+
+    override fun marcarPistaVista(clave: String) {
+        preferencias.edit().putBoolean(clave, true).apply()
+    }
+
     override fun onResume() {
         detectarLaSalida()
         getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(alCambiarLaSalida, null)

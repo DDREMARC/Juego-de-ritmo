@@ -150,7 +150,7 @@ class CicloDelMundo(
             partes.avanzar(segundos, caracteristicas)
         }
         onda.avanzar(segundos, if (activo) muestras else null)
-        if (activo || jugando) {
+        if (activo) {
             mundo.avanzar(
                 segundos = segundos,
                 activo = activo,

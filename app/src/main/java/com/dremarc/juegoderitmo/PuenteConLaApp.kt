@@ -16,6 +16,10 @@ interface PuenteConLaApp {
 
     fun guardarHistorialDeModos(texto: String) {}
 
+    fun pistaVista(clave: String): Boolean = false
+
+    fun marcarPistaVista(clave: String) {}
+
     fun fijarSincronia(ms: Int) {}
 
     fun vibrar(ms: Int) {}

@@ -450,8 +450,11 @@ class Partida(
         }
     }
 
+    private val sinPeligroActivo: Boolean
+        get() = fase == FaseDePartida.CALMA || fase == FaseDePartida.JUGANDO
+
     fun saltar(): Boolean {
-        if (!juegoActivo || !modo.enMonigote || modo.transitando || fase != FaseDePartida.JUGANDO) return false
+        if (!modo.enMonigote || modo.transitando || !sinPeligroActivo) return false
         val salto = monigote.saltar()
         if (salto) saltoPendiente = true
         return salto
@@ -504,6 +507,7 @@ class Partida(
             return
         }
         if (!activo) {
+            moverSinPeligro(segundos)
             segundosInactiva += segundos
             if (segundosInactiva >= SEGUNDOS_INACTIVA_PARA_OLVIDAR && !caidasOlvidadas) olvidarLasCaidas()
             return
@@ -530,12 +534,10 @@ class Partida(
         vigilarLaCancion(segundos)
         alimentarCaidas(golpesDeBanda, segundos)
 
-        if (!(modo.enOla && !modo.transitando)) {
-            olaActiva = false
-            jugadorY += (objetivoY - jugadorY) * (1f - exp(-segundos / SEGUNDOS_DE_SEGUIMIENTO))
-        }
+        seguirAlDedo(segundos)
 
         if (fase == FaseDePartida.CALMA) {
+            moverLaOlaOElMonigoteSinPeligro(segundos)
             segundosEnCalma += segundos
             val ritmoListo = segundosEnCalma >= CALMA_MINIMA && predictor.confianza >= UMBRAL_DE_CONFIANZA
             if (ritmoListo || segundosEnCalma >= CALMA_MAXIMA) {
@@ -569,6 +571,32 @@ class Partida(
         if (fase == FaseDePartida.TERMINADA) return
         if (modo.pendiente && sinObstaculosSinResolver() && seguidor.fase == FaseDelSeguidor.AUSENTE) modo.comenzarCambio()
         limpiar()
+    }
+
+    private fun seguirAlDedo(segundos: Float) {
+        if (modo.enOla && !modo.transitando) return
+        olaActiva = false
+        jugadorY += (objetivoY - jugadorY) * (1f - exp(-segundos / SEGUNDOS_DE_SEGUIMIENTO))
+    }
+
+    private fun moverLaOlaOElMonigoteSinPeligro(segundos: Float) {
+        if (modo.transitando) return
+        if (modo.enMonigote) {
+            monigote.planeando = sostenido
+            monigote.avanzar(segundos)
+        } else if (modo.enOla) {
+            ola.avanzar(segundos, sostenido, velocidadDeLaOla)
+            jugadorY = ola.y
+            objetivoY = ola.y
+        }
+    }
+
+    private fun moverSinPeligro(segundos: Float) {
+        if (segundos <= 0f) return
+        modo.animar(segundos)
+        if (modo.enOla) olaActiva = false
+        seguirAlDedo(segundos)
+        moverLaOlaOElMonigoteSinPeligro(segundos)
     }
 
     private fun muestrearLaVoz(segundos: Float, espectro: FloatArray) {
@@ -851,9 +879,9 @@ class Partida(
             !monigote.cayendoAlOtroLado && tiempoMs - ultimoVuelcoMs >= MS_ENTRE_VUELCOS
 
     fun fijarGravedad(arriba: Boolean): Boolean {
-        if (!juegoActivo || !modo.enMonigote || modo.transitando || fase != FaseDePartida.JUGANDO) return false
+        if (!modo.enMonigote || modo.transitando || !sinPeligroActivo) return false
         if (monigote.invertido == arriba || monigote.cayendoAlOtroLado) return false
-        if (tiempoMs - ultimoVuelcoMs < MS_ENTRE_VUELCOS) return false
+        if (juegoActivo && tiempoMs - ultimoVuelcoMs < MS_ENTRE_VUELCOS) return false
         monigote.invertir()
         ultimoVuelcoMs = tiempoMs
         return true

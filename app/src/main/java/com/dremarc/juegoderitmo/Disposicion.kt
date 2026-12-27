@@ -1,6 +1,7 @@
 package com.dremarc.juegoderitmo
 
 import kotlin.math.max
+import kotlin.math.min
 
 object Disposicion {
     const val Y_TITULO = 0.93f
@@ -28,6 +29,16 @@ object Disposicion {
 
     fun inicioDelAviso(izquierdo: Float, d: Float, derechaDeLaVida: Float): Float =
         max(izquierdo + 32f * d, derechaDeLaVida + 14f * d)
+
+    fun anchoDelAvisoCentrado(centro: Float, izquierda: Float, derecha: Float, minimo: Float): Float {
+        val ancho = 2f * min(centro - izquierda, derecha - centro)
+        return if (ancho >= minimo) ancho else derecha - izquierda
+    }
+
+    fun inicioDelAvisoCentrado(centro: Float, izquierda: Float, derecha: Float, minimo: Float): Float {
+        val ancho = 2f * min(centro - izquierda, derecha - centro)
+        return if (ancho >= minimo) centro - ancho / 2f else izquierda
+    }
 
     fun yDeLaFilaDeAjustes(ryDeLaFila: Float, d: Float): Float = ryDeLaFila + SEPARACION_DE_LA_FILA_DP * d
 

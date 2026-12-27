@@ -21,6 +21,11 @@ internal class AlmacenEnMemoria : AlmacenDeBytes {
 }
 
 internal class PuenteFalso : PuenteConLaApp {
+    val pistasVistas = HashSet<String>()
+    override fun pistaVista(clave: String) = clave in pistasVistas
+    override fun marcarPistaVista(clave: String) {
+        pistasVistas.add(clave)
+    }
     override val tienePermiso = true
     override val permisoDenegado = false
     override val oidoDisponible = true

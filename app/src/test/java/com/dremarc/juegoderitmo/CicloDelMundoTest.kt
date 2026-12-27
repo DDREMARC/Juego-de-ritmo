@@ -21,12 +21,15 @@ private fun bombo(desdeMuestra: Int): IntArray = IntArray(1024) {
 }
 
 class CicloDelMundoTest {
-    @Test fun `sin musica el mundo no se mueve`() {
+    @Test fun `sin musica jugando el mundo sigue moviendose tranquilo sin puntuar ni hacer dano`() {
         val oido = OidoFalso()
         val ciclo = CicloDelMundo(oido, { false }, { 7 })
         ciclo.jugando = true
         repeat(300) { ciclo.avanzar(1f / 60f, it * 16.67) }
-        assertEquals(0f, ciclo.mundo.desplazamiento, 0f)
+        assertTrue(ciclo.mundo.desplazamiento > 0.5f)
+        assertEquals(0.0, ciclo.partida.tiempoMs, 0.0)
+        assertEquals(Partida.VERTICES_INICIALES, ciclo.partida.vertices)
+        assertEquals(FaseDePartida.CALMA, ciclo.partida.fase)
         assertEquals(0, ciclo.totalGolpes)
         assertEquals(Estado.NADA_SUENA, ciclo.estado)
     }
@@ -37,12 +40,13 @@ class CicloDelMundoTest {
         assertEquals(Estado.VOLUMEN_EN_CERO, ciclo.estado)
     }
 
-    @Test fun `cuando no hay lectura el mundo se queda quieto`() {
+    @Test fun `cuando no hay lectura el mundo sigue tranquilo y la partida no avanza`() {
         val oido = OidoFalso().apply { siguiente = null }
         val ciclo = CicloDelMundo(oido, { true }, { 7 })
         ciclo.jugando = true
         repeat(60) { ciclo.avanzar(1f / 60f, it * 16.67) }
-        assertEquals(0f, ciclo.mundo.desplazamiento, 0f)
+        assertTrue(ciclo.mundo.desplazamiento > 0.1f)
+        assertEquals(0.0, ciclo.partida.tiempoMs, 0.0)
     }
 
     @Test fun `en el menu el mundo se mueve tranquilo aunque no haya audio ni musica`() {
