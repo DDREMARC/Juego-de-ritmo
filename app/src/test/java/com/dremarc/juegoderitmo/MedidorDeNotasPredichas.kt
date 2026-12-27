@@ -6,6 +6,7 @@ class RegistroDeNota(val tecla: Int, val apareceMs: Double, val predichoMs: Doub
 
 class MedidaDeNotas(
     val nombre: String,
+    val cadenciaMs: Double,
     val duracionMs: Double,
     val bpmVerdad: Double,
     val bpmFinal: Double,
@@ -41,8 +42,10 @@ object MedidorDeNotasPredichas {
         "j_bombo_con_click" to 140.0, "k_bajo_denso" to 150.0,
     )
 
-    fun medir(cancion: CancionSintetica, detalle: ArrayList<RegistroDeNota>? = null): MedidaDeNotas {
-        val (horas, ls) = EvaluadorDeDeteccion.lecturas(cancion)
+    fun medir(cancion: CancionSintetica, detalle: ArrayList<RegistroDeNota>? = null, paso: Int = 1): MedidaDeNotas {
+        val (horasTodas, lsTodas) = EvaluadorDeDeteccion.lecturas(cancion)
+        val horas = DoubleArray((horasTodas.size + paso - 1) / paso) { horasTodas[it * paso] }
+        val ls = Array(horas.size) { lsTodas[it * paso] }
         val det = DetectorDeGolpes(CorpusSintetico.TASA)
         val lider = LiderDeBanda()
         val notas = NotasPredichas()
@@ -91,7 +94,7 @@ object MedidorDeNotasPredichas {
         bpms.sort()
         val bpmFinal = if (bpms.isEmpty()) 0.0 else bpms[bpms.size / 2]
         return MedidaDeNotas(
-            cancion.nombre, cancion.duracionMs, BPM_VERDAD[cancion.nombre.removeSuffix("_bajo")] ?: 0.0, bpmFinal,
+            cancion.nombre, EvaluadorDeDeteccion.CUADRO_MS * paso, cancion.duracionMs, BPM_VERDAD[cancion.nombre.removeSuffix("_bajo")] ?: 0.0, bpmFinal,
             cerradas.size, confirmadas, falladas, coinciden, verdadLider, cubiertas,
             sumaDur / horas.size, minDur, maxDur,
         )
@@ -99,11 +102,11 @@ object MedidorDeNotasPredichas {
 
     fun tabla(ms: List<MedidaDeNotas>): String {
         val sb = StringBuilder()
-        sb.append(String.format(Locale.US, "%-26s %6s %6s %7s %7s %6s %7s %7s %7s %6s %6s %6s\n",
-            "cancion", "bpmV", "bpmE", "errCrudo", "errOct%", "notas", "nota/mi", "precDet", "precRea", "recall", "falla", "durS"))
+        sb.append(String.format(Locale.US, "%-26s %5s %6s %6s %7s %7s %6s %7s %7s %7s %6s %6s %6s\n",
+            "cancion", "cad", "bpmV", "bpmE", "errCrudo", "errOct%", "notas", "nota/mi", "precDet", "precRea", "recall", "falla", "durS"))
         for (m in ms) {
-            sb.append(String.format(Locale.US, "%-26s %6.0f %6.1f %7.1f %7.1f %6d %7.1f %6.0f%% %6.0f%% %5.0f%% %6d %6.2f\n",
-                m.nombre, m.bpmVerdad, m.bpmFinal, m.errorCrudoDeBpm, m.errorDeBpm, m.emitidas, m.notasPorMinuto,
+            sb.append(String.format(Locale.US, "%-26s %5.1f %6.0f %6.1f %7.1f %7.1f %6d %7.1f %6.0f%% %6.0f%% %5.0f%% %6d %6.2f\n",
+                m.nombre, m.cadenciaMs, m.bpmVerdad, m.bpmFinal, m.errorCrudoDeBpm, m.errorDeBpm, m.emitidas, m.notasPorMinuto,
                 m.precisionDetectada * 100, m.precisionReal * 100, m.recall * 100, m.falladas, m.duracionMedia))
         }
         return sb.toString()

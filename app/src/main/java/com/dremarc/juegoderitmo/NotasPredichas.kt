@@ -69,6 +69,10 @@ class NotasPredichas {
     }
     private val ciclo = DoubleArray(TECLAS)
     private val ultimoObjetivo = DoubleArray(TECLAS) { Double.NEGATIVE_INFINITY }
+    private val fallosSeguidos = IntArray(TECLAS)
+    private val calidad = FloatArray(TECLAS)
+    private val exito = FloatArray(TECLAS) { EXITO_INICIAL }
+    private var cadenciaMs = CUADRO_NOMINAL_MS
 
     private var periodoMs = 0.0
     private var ultimoTempoMs = Double.NEGATIVE_INFINITY
@@ -85,6 +89,10 @@ class NotasPredichas {
         teclaCantidad.fill(0)
         ciclo.fill(0.0)
         ultimoObjetivo.fill(Double.NEGATIVE_INFINITY)
+        fallosSeguidos.fill(0)
+        calidad.fill(0f)
+        exito.fill(EXITO_INICIAL)
+        cadenciaMs = CUADRO_NOMINAL_MS
         periodoMs = 0.0
         bpm = 0.0
         confianzaDeTempo = 0f
@@ -103,6 +111,7 @@ class NotasPredichas {
         if (tMs < ultimaHora - 500.0) reiniciar()
         val dtS = if (ultimaHora == Double.NEGATIVE_INFINITY) 0.0 else (tMs - ultimaHora) / 1000.0
         ultimaHora = tMs
+        if (dtS > 0.005 && dtS < 0.1) cadenciaMs += (dtS * 1000.0 - cadenciaMs) * 0.1
 
         controlarSilencio(tMs, niveles)
 
@@ -142,6 +151,7 @@ class NotasPredichas {
             globalCantidad = 0
             teclaCantidad.fill(0)
             ciclo.fill(0.0)
+            fallosSeguidos.fill(0)
             periodoMs = 0.0
             bpm = 0.0
             confianzaDeTempo = 0f
@@ -286,27 +296,47 @@ class NotasPredichas {
         return mejor
     }
 
+    private fun tolerancia(): Double = max(TOLERANCIA_FINA_MS, CADENCIAS_DE_TOLERANCIA * cadenciaMs)
+
     private fun evaluarCerrojo(k: Int, ahora: Double) {
-        ciclo[k] = 0.0
-        if (confianzaDeTempo < CONFIANZA_MINIMA_PARA_CERROJO || periodoMs <= 0.0) return
-        if (teclaCantidad[k] < 6) return
+        if (confianzaDeTempo < CONFIANZA_MINIMA_PARA_CERROJO || periodoMs <= 0.0 || teclaCantidad[k] < 6) {
+            ciclo[k] = 0.0
+            calidad[k] = 0f
+            return
+        }
+        var mejorL = 0.0
+        var mejorQ = 0f
         for (m in MULTIPLOS) {
-            val l = probarCiclo(k, periodoMs * m, ahora)
-            if (l > 0.0) {
-                ciclo[k] = l
-                return
+            val nominal = periodoMs * m
+            val q = probarCiclo(k, nominal, ahora)
+            if (q > 0f && q > mejorQ + 0.05f) {
+                mejorQ = q
+                mejorL = ultimoLag
             }
+        }
+        if (mejorL > 0.0) {
+            ciclo[k] = mejorL
+            calidad[k] = mejorQ
+        } else if (fallosSeguidos[k] >= FALLOS_PARA_SOLTAR) {
+            ciclo[k] = 0.0
+            calidad[k] = 0f
+            fallosSeguidos[k] = 0
         }
     }
 
-    private fun probarCiclo(k: Int, nominal: Double, ahora: Double): Double {
-        if (nominal < CICLO_MINIMO_MS || nominal > CICLO_MAXIMO_MS) return 0.0
+    private var ultimoLag = 0.0
+
+    private fun probarCiclo(k: Int, nominal: Double, ahora: Double): Float {
+        if (nominal < CICLO_MINIMO_MS || nominal > CICLO_MAXIMO_MS) return 0f
         val a = teclaHoras[k]
         val n = teclaCantidad[k]
-        val tolBusca = min(100.0, 45.0 + 0.015 * nominal)
+        val tolFina = tolerancia()
+        val tolBusca = max(min(100.0, 45.0 + 0.015 * nominal), 2.0 * cadenciaMs + 10.0)
         var vistos = 0
         var halladas = 0
         var suma = 0.0
+        var sumaReciente = 0.0
+        var recientesHalladas = 0
         var i = n - 1
         while (i >= 0 && vistos < ONSETS_A_REVISAR) {
             val r = a[i]
@@ -316,19 +346,27 @@ class NotasPredichas {
             if (!d.isNaN()) {
                 halladas++
                 suma += r - d
-            } else if (vistos <= 3) return 0.0
+                if (recientesHalladas < PAREJAS_PARA_LAG) {
+                    recientesHalladas++
+                    sumaReciente += r - d
+                }
+            }
             i--
         }
-        if (vistos < ONSETS_MINIMOS || halladas < ceil(FRACCION_MINIMA * vistos)) return 0.0
-        val l = suma / halladas
+        if (vistos < ONSETS_MINIMOS || halladas < MINIMO_DE_PAREJAS || halladas < ceil(FRACCION_MINIMA * vistos)) return 0f
+        val l = if (recientesHalladas >= 2) sumaReciente / recientesHalladas else suma / halladas
         var ok = 0
+        var recientes = 0
         i = n - 1
         for (v in 0 until vistos) {
-            val d = buscar(k, a[i] - l, TOLERANCIA_FINA_MS)
-            if (!d.isNaN()) ok++ else if (v < 3) return 0.0
+            val d = buscar(k, a[i] - l, tolFina)
+            if (!d.isNaN()) {
+                ok++
+                if (v < RECIENTES) recientes++
+            }
             i--
         }
-        if (ok < ceil(FRACCION_MINIMA * vistos)) return 0.0
+        if (ok < MINIMO_DE_PAREJAS || ok < ceil(FRACCION_MINIMA * vistos) || recientes < MINIMO_RECIENTES) return 0f
         val ventana = max(l, VENTANA_ESPERADA_MS)
         var esperadas = 0
         var cumplidas = 0
@@ -337,10 +375,11 @@ class NotasPredichas {
             if (e > ahora - TOLERANCIA_DE_NOTA_MS) break
             if (e < ahora - ventana) continue
             esperadas++
-            if (!buscar(k, e, TOLERANCIA_FINA_MS).isNaN()) cumplidas++
+            if (!buscar(k, e, tolFina).isNaN()) cumplidas++
         }
-        if (esperadas < 3 || cumplidas < ceil(FRACCION_MINIMA * esperadas)) return 0.0
-        return l
+        if (esperadas < 3 || cumplidas < ceil(FRACCION_MINIMA * esperadas)) return 0f
+        ultimoLag = l
+        return ok.toFloat() / vistos
     }
 
     private fun resolverConGolpe(k: Int, t: Double) {
@@ -359,6 +398,8 @@ class NotasPredichas {
             elegida.realMs = t
             elegida.objetivoMs = t
             confirmadas++
+            fallosSeguidos[k] = 0
+            exito[k] += (1f - exito[k]) * RITMO_DE_EXITO
             alResolver?.invoke(elegida)
             elegida.viva = false
         }
@@ -370,7 +411,13 @@ class NotasPredichas {
             if (t > n.objetivoMs + TOLERANCIA_DE_NOTA_MS) {
                 n.estado = NotaPredicha.FALLIDA
                 falladas++
-                ciclo[n.tecla] = 0.0
+                fallosSeguidos[n.tecla]++
+                exito[n.tecla] -= exito[n.tecla] * RITMO_DE_EXITO
+                if (fallosSeguidos[n.tecla] >= FALLOS_PARA_SOLTAR || exito[n.tecla] < EXITO_MINIMO) {
+                    ciclo[n.tecla] = 0.0
+                    fallosSeguidos[n.tecla] = 0
+                    exito[n.tecla] = EXITO_INICIAL
+                }
                 alResolver?.invoke(n)
                 n.viva = false
             }
@@ -389,6 +436,7 @@ class NotasPredichas {
         val a = teclaHoras[k]
         val n = teclaCantidad[k]
         val anticipo = duracionDeCaidaS * 1000.0
+        val tol = tolerancia()
         val horizonte = ahora + anticipo
         var intentos = 0
         while (intentos < 6) {
@@ -397,7 +445,8 @@ class NotasPredichas {
             var mejor = Double.POSITIVE_INFINITY
             for (i in n - 1 downTo 0) {
                 val tj = a[i]
-                if (tj < ahora - l - TOLERANCIA_FINA_MS) break
+                if (tj < ahora - l - tol) break
+                if (calidad[k] < CALIDAD_SIN_VOTO && !respaldada(k, tj, l, tol)) continue
                 var c = tj + l
                 if (c < minimo) c = tj + ceil((minimo - tj) / l) * l
                 if (c < mejor) mejor = c
@@ -419,6 +468,14 @@ class NotasPredichas {
             emitidas++
             return
         }
+    }
+
+    private fun respaldada(k: Int, tj: Double, l: Double, tol: Double): Boolean {
+        var votos = 0
+        for (c in 1..CICLOS_DE_VOTO) {
+            if (!buscar(k, tj - c * l, tol).isNaN()) votos++
+        }
+        return votos >= VOTOS_MINIMOS
     }
 
     private fun libre(): NotaPredicha? {
@@ -474,10 +531,23 @@ class NotasPredichas {
         private val MULTIPLOS = doubleArrayOf(0.5, 1.0, 2.0, 4.0)
         private const val CICLO_MINIMO_MS = 150.0
         private const val CICLO_MAXIMO_MS = 3600.0
-        private const val ONSETS_A_REVISAR = 8
+        private const val ONSETS_A_REVISAR = 10
         private const val ONSETS_MINIMOS = 5
-        private const val FRACCION_MINIMA = 0.85
-        private const val TOLERANCIA_FINA_MS = 35.0
+        private const val MINIMO_DE_PAREJAS = 4
+        private const val RECIENTES = 4
+        private const val PAREJAS_PARA_LAG = 3
+        private const val MINIMO_RECIENTES = 2
+        private const val FRACCION_MINIMA = 0.6
+        private const val CALIDAD_SIN_VOTO = 0.9f
+        private const val CICLOS_DE_VOTO = 3
+        private const val VOTOS_MINIMOS = 2
+        private const val FALLOS_PARA_SOLTAR = 3
+        private const val EXITO_INICIAL = 0.8f
+        private const val EXITO_MINIMO = 0.55f
+        private const val RITMO_DE_EXITO = 0.2f
+        private const val CUADRO_NOMINAL_MS = 16.7
+        private const val CADENCIAS_DE_TOLERANCIA = 1.5
+        private const val TOLERANCIA_FINA_MS = 40.0
         private const val VENTANA_ESPERADA_MS = 1500.0
         private const val SEPARACION_MINIMA_MS = 140.0
         private const val ANTICIPO_MINIMO = 0.6

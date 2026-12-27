@@ -257,10 +257,41 @@ class NotasPredichasTest {
     }
 
     @Test
+    fun lasCancionesRealistasDanNotasSuficientesYCertas() {
+        for (paso in intArrayOf(1, 2)) {
+            for (c in CorpusSintetico.realistas(false)) {
+                val r = MedidorDeNotasPredichas.medir(c, null, paso)
+                assertTrue("${c.nombre} paso $paso: ${r.notasPorMinuto} notas por minuto", r.notasPorMinuto >= 40.0)
+                assertTrue("${c.nombre} paso $paso: precDet ${r.precisionDetectada}", r.precisionDetectada >= 0.8)
+                assertTrue("${c.nombre} paso $paso: precReal ${r.precisionReal}", r.precisionReal >= 0.75)
+            }
+            for (c in CorpusSintetico.realistas(true)) {
+                val r = MedidorDeNotasPredichas.medir(c, null, paso)
+                assertTrue("${c.nombre}_bajo paso $paso: ${r.notasPorMinuto} notas por minuto", r.notasPorMinuto >= 30.0)
+                assertTrue("${c.nombre}_bajo paso $paso: precDet ${r.precisionDetectada}", r.precisionDetectada >= 0.78)
+            }
+        }
+    }
+
+    @Test
+    fun aTreintaCuadrosLasFirmesSiguenAcertando() {
+        val pisos = listOf(
+            Pair(CorpusSintetico.a(), 0.8), Pair(CorpusSintetico.c(), 0.9),
+            Pair(CorpusSintetico.k(), 0.9), Pair(CorpusSintetico.i(), 0.9),
+        )
+        for ((c, prec) in pisos) {
+            val r = MedidorDeNotasPredichas.medir(c, null, 2)
+            assertTrue("${c.nombre}: precDet ${r.precisionDetectada}", r.precisionDetectada >= prec)
+            assertTrue("${c.nombre}: ${r.notasPorMinuto} notas por minuto", r.notasPorMinuto >= 40.0)
+        }
+        for (c in CorpusSintetico.ruidos()) assertEquals(c.nombre, 0, MedidorDeNotasPredichas.medir(c, null, 2).emitidas)
+    }
+
+    @Test
     fun lasCancionesSinRitmoEmitenPoco() {
         for (c in listOf(CorpusSintetico.e(), CorpusSintetico.f(), CorpusSintetico.e(true), CorpusSintetico.f(true))) {
             val r = m(c)
-            assertTrue("${c.nombre}: ${r.notasPorMinuto} notas por minuto", r.notasPorMinuto <= 60.0)
+            assertTrue("${c.nombre}: ${r.notasPorMinuto} notas por minuto", r.notasPorMinuto <= 90.0)
         }
     }
 

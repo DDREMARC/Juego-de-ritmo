@@ -1966,6 +1966,8 @@ class JuegoGdx(
                 CalibradorDeSincronia.Motivo.AMBIGUOUS -> TEXTO_CAL_AMBIGUA
                 CalibradorDeSincronia.Motivo.OUT_OF_RANGE -> TEXTO_CAL_FUERA
                 CalibradorDeSincronia.Motivo.CHANGED -> TEXTO_CAL_CAMBIO
+                CalibradorDeSincronia.Motivo.INCONSISTENT -> TEXTO_CAL_INCONSISTENTE
+                CalibradorDeSincronia.Motivo.OFF_BEAT -> TEXTO_CAL_FUERA_DE_TIEMPO
                 else -> TEXTO_CAL_SIN_PULSO
             }
             textoDeCalibracionMotivo.dibujar(lote, fuenteCuerpo, motivo, ROJO_R, ROJO_G, ROJO_B, 1f, 0f, alto * Disposicion.Y_CAL_PUNTOS + fuenteCuerpo.capHeight / 2f, ancho, Align.center, false)
@@ -2094,6 +2096,8 @@ class JuegoGdx(
         const val TEXTO_CAL_SIN_PULSO = "La canción no tiene un pulso claro"
         const val TEXTO_CAL_AMBIGUA = "El ritmo es muy rápido para medir; prueba con otra canción"
         const val TEXTO_CAL_FUERA = "El retraso medido sale de lo posible; repite al ritmo"
+        const val TEXTO_CAL_INCONSISTENTE = "Tus toques no dieron el mismo resultado; repite"
+        const val TEXTO_CAL_FUERA_DE_TIEMPO = "Toca al pulso de la canción, no más rápido ni más lento"
         const val TEXTO_CAL_CAMBIO = "Cambió la salida de audio; repite la calibración"
         const val TEXTO_MEMORIA_USANDO = "recuerda esta canción"
         const val TEXTO_MEMORIA_GRABANDO = "aprendiendo"

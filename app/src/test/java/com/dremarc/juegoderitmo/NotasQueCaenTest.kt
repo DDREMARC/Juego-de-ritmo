@@ -82,6 +82,7 @@ private class Escena2(
     var tocarFallidas = false
     var separacionDeToqueMs = 250.0
     var mejorFuente = 0
+    var bandaDeGolpes = 0
     var notasVistas = 0
     var vistoFallida = false
     var falloDeNota = 0
@@ -103,14 +104,14 @@ private class Escena2(
         golpes.fill(false)
         if (posicion >= siguiente) {
             if (golpesActivos && activo) {
-                golpes[0] = true
+                golpes[bandaDeGolpes] = true
                 golpe = true
             }
             siguiente += proximo()
         }
         mundo.avanzar(DT, activo, 40f, espectro[0], espectro[espectro.size - 1] - 0.04f, espectro, golpe, 0.7f)
         partida.posicionDeLaCancionMs = if (conMemoria) posicion.toLong() else -1L
-        partida.avanzar(DT, activo, if (golpe) 1f else 0f, golpe, espectro, 0f, golpe, golpes)
+        partida.avanzar(DT, activo, if (golpe) 1f else 0f, golpe, espectro, 0f, golpe && bandaDeGolpes == 0, golpes)
         if (conMemoria) {
             val ficha = FichaDeMusica(titulo, "Artista", "App", duracionMs, posicion.toLong(), true)
             memoria.avanzar(ficha, posicion.toLong(), true, true, 0f, golpes, true, hora)
@@ -431,7 +432,7 @@ class NotasQueCaenTest {
         assertTrue(e.partida.iniciarCalibracion())
         assertTrue(e.partida.calibrando)
         calibrar(e, 6)
-        assertEquals(CalibradorDeSincronia.Estado.DONE, e.partida.estadoDeCalibracion)
+        assertEquals("${e.partida.motivoDeCalibracion}", CalibradorDeSincronia.Estado.DONE, e.partida.estadoDeCalibracion)
         assertEquals(16, e.partida.toquesDeCalibracion)
         assertEquals(16, p.vibraciones)
         val esperado = 5.5 * 1000.0 / 60.0
@@ -561,7 +562,7 @@ class NotasQueCaenTest {
         repeat(120) { e.partida.avanzarCalibracion(DT, true, it % 30 == 0, 0f) }
         assertTrue(e.partida.iniciarCalibracion())
         calibrar(e, 6)
-        assertEquals(CalibradorDeSincronia.Estado.DONE, e.partida.estadoDeCalibracion)
+        assertEquals("${e.partida.motivoDeCalibracion}", CalibradorDeSincronia.Estado.DONE, e.partida.estadoDeCalibracion)
         return e to p
     }
 
@@ -595,5 +596,81 @@ class NotasQueCaenTest {
         e.partida.avanzarCalibracion(DT, true, false, 0f)
         assertFalse(e.partida.calibrando)
         assertTrue(e.partida.calibracionInvalidada)
+    }
+
+    private fun distanciaMinimaEntreTeclasDistintas(e: Escena2): Double {
+        var minimo = Double.MAX_VALUE
+        val n = e.partida.cantidadDeNotasCayendo
+        for (a in 0 until n) {
+            if (e.partida.estadoDeNotaCayendo(a) != NotaPredicha.PENDIENTE) continue
+            for (b in a + 1 until n) {
+                if (e.partida.estadoDeNotaCayendo(b) != NotaPredicha.PENDIENTE) continue
+                if (e.partida.teclaDeNotaCayendo(a) == e.partida.teclaDeNotaCayendo(b)) continue
+                val d = Math.abs(e.partida.objetivoDeNotaCayendoMs(a) - e.partida.objetivoDeNotaCayendoMs(b))
+                if (d < minimo) minimo = d
+            }
+        }
+        return minimo
+    }
+
+    private fun cambiarDeBanda(e: Escena2, banda: Int) {
+        e.bandaDeGolpes = banda
+        e.espectro[0] = if (banda == 0) 0.9f else 0.02f
+        e.espectro[e.espectro.size - 1] = if (banda == 2) 0.9f else 0.02f
+    }
+
+    @Test fun `un cambio de lider no retira las notas que ya caen y se pueden tocar`() {
+        val e = Escena2(espectro = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f })
+        e.hastaJugando()
+        e.correr(25f)
+        cambiarDeBanda(e, 2)
+        var cambio = false
+        var seguiaCayendo = false
+        var cuadros = 0
+        while (!cambio && cuadros < 60 * 6) {
+            e.cuadro()
+            cuadros++
+            if (e.partida.bandaLider == 2) cambio = true
+        }
+        assertTrue("cambio", cambio)
+        var antiguas = 0
+        for (i in 0 until e.partida.cantidadDeNotasCayendo) {
+            if (e.partida.teclaDeNotaCayendo(i) == 0 && e.partida.estadoDeNotaCayendo(i) == NotaPredicha.PENDIENTE) antiguas++
+        }
+        assertTrue("antiguas $antiguas", antiguas >= 1)
+        val aciertosAntes = e.partida.notas.aciertos
+        val retiradasAntes = e.partida.caidasRetiradas
+        var fallosEnLaAntigua = 0
+        repeat(30) {
+            e.cuadro()
+            if (e.partida.falloDeNotaAhora && e.partida.carrilDelFalloAhora == 0) fallosEnLaAntigua++
+            for (i in 0 until e.partida.cantidadDeNotasCayendo) {
+                if (e.partida.teclaDeNotaCayendo(i) == 0 && e.partida.progresoDeNotaCayendo(i) in 0.3f..0.95f) seguiaCayendo = true
+            }
+        }
+        assertTrue("seguiaCayendo", seguiaCayendo)
+        assertTrue("aciertos ${e.partida.notas.aciertos - aciertosAntes}", e.partida.notas.aciertos > aciertosAntes)
+        assertEquals(0, fallosEnLaAntigua)
+        assertEquals(retiradasAntes, e.partida.caidasRetiradas)
+    }
+
+    @Test fun `con cambios de lider nunca hay dos objetivos de teclas distintas a menos de 250 ms`() {
+        val e = Escena2(espectro = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { 0.5f })
+        e.hastaJugando()
+        e.correr(20f)
+        var minimo = Double.MAX_VALUE
+        var vistas = 0
+        for (ciclo in 0 until 24) {
+            cambiarDeBanda(e, if (ciclo % 2 == 0) 2 else 0)
+            e.reanudarDesfasado(100.0)
+            repeat(60 * 2) {
+                e.cuadro()
+                val d = distanciaMinimaEntreTeclasDistintas(e)
+                if (d < minimo) minimo = d
+                if (e.partida.cantidadDeNotasCayendo > 0) vistas++
+            }
+        }
+        assertTrue("vistas $vistas", vistas > 30)
+        assertTrue("minimo $minimo", minimo >= 250.0)
     }
 }

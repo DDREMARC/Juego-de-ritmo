@@ -44,9 +44,11 @@ class NotasPredichasMedicionTest {
     @Test
     fun medirYMostrar() {
         val r = ArrayList<MedidaDeNotas>()
-        for (c in CorpusSintetico.todas(false) + CorpusSintetico.graves(false)) r.add(MedidorDeNotasPredichas.medir(c))
-        for (c in CorpusSintetico.todas(true) + CorpusSintetico.graves(true)) r.add(MedidorDeNotasPredichas.medir(renombrar(c, "_bajo")))
-        for (c in CorpusSintetico.ruidos()) r.add(MedidorDeNotasPredichas.medir(c))
+        for (paso in intArrayOf(1, 2)) {
+            for (c in CorpusSintetico.todas(false) + CorpusSintetico.graves(false) + CorpusSintetico.realistas(false)) r.add(MedidorDeNotasPredichas.medir(c, null, paso))
+            for (c in CorpusSintetico.todas(true) + CorpusSintetico.graves(true) + CorpusSintetico.realistas(true)) r.add(MedidorDeNotasPredichas.medir(renombrar(c, "_bajo"), null, paso))
+            for (c in CorpusSintetico.ruidos()) r.add(MedidorDeNotasPredichas.medir(c, null, paso))
+        }
         println(MedidorDeNotasPredichas.tabla(r))
         val (media, p99) = costoDelPredictor()
         println(String.format(java.util.Locale.US, "costo de NotasPredichas por lectura: media %.2f us, p99 %.2f us", media, p99))

@@ -171,7 +171,7 @@ class CicloDelMundo(
             )
         } else {
             partida.animarVista(segundos)
-            partida.avanzarCalibracion(segundos, activo, golpeAhora, edad.toFloat())
+            partida.avanzarCalibracion(segundos, activo, golpeAhora, edad.toFloat(), golpeDeGravesAhora)
         }
 
         cuadros++

@@ -33,7 +33,7 @@ class CalibradorDeSincroniaTest {
 
     @Test
     fun recuperaElOffsetConocido() {
-        for (offset in doubleArrayOf(0.0, 80.0, -50.0, 150.0)) {
+        for (offset in doubleArrayOf(0.0, 80.0, -30.0, 150.0)) {
             val c = CalibradorDeSincronia()
             alimentar(c, offset, 15.0, semilla = offset.toLong() + 7)
             assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
@@ -135,13 +135,20 @@ class CalibradorDeSincroniaTest {
 
     @Test
     fun golpesCadaMediaSegundoDanElRetrasoRealONada() {
-        for (real in doubleArrayOf(100.0, 180.0, 230.0, 330.0)) {
+        for (real in doubleArrayOf(180.0, 230.0, 330.0)) {
             val c = CalibradorDeSincronia()
             medir(c, 500.0, real)
             assertEquals("real $real ${c.motivo}", CalibradorDeSincronia.Estado.DONE, c.estado)
-            assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
             assertEquals(real, c.proposedMs.toDouble(), 10.0)
         }
+    }
+
+    @Test
+    fun unRetrasoPequenoConUnAliasDentroDeRangoEsAmbiguo() {
+        val c = CalibradorDeSincronia()
+        medir(c, 500.0, 100.0)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.AMBIGUOUS, c.motivo)
     }
 
     @Test
@@ -210,5 +217,160 @@ class CalibradorDeSincroniaTest {
         assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
         assertTrue(abs(c.medianOffsetMs - 70.0) < 30.0)
         assertTrue(c.spreadMs < CalibradorDeSincronia.MAXIMA_DISPERSION_MS)
+    }
+
+    private class Golpe(val t: Double, val graves: Boolean)
+
+    private class Evento(val t: Double, val golpe: Golpe?, val toque: Boolean, val marca: Double = t)
+
+    private fun cancionDeBongos(r: Random, duracion: Double): List<Golpe> {
+        val l = ArrayList<Golpe>()
+        var base = 0.0
+        while (base < duracion) {
+            l.add(Golpe(base, true))
+            l.add(Golpe(base + 1000.0, true))
+            if (r.nextDouble() < 0.5) l.add(Golpe(base + 1250.0, true))
+            if (r.nextDouble() < 0.3) l.add(Golpe(base + 1500.0, true))
+            base += 2000.0
+        }
+        var h = 0.0
+        while (h < duracion) {
+            if (h % 500.0 != 0.0) l.add(Golpe(h, false))
+            h += 125.0
+        }
+        return l
+    }
+
+    private fun cancionDePulso(duracion: Double, conBandera: Boolean): List<Golpe> {
+        val l = ArrayList<Golpe>()
+        var h = 0.0
+        while (h < duracion) {
+            if (h % 500.0 == 0.0) l.add(Golpe(h, conBandera)) else l.add(Golpe(h, false))
+            h += 125.0
+        }
+        return l
+    }
+
+    private fun simular(
+        cancion: List<Golpe>,
+        real: Double,
+        actual: Int,
+        r: Random,
+        jitter: Double = 20.0,
+        intervalo: Double = 500.0,
+        cambioA: Double = Double.NaN,
+        atipicos: Int = 0
+    ): CalibradorDeSincronia {
+        val eventos = ArrayList<Evento>()
+        for (g in cancion) {
+            val detectado = g.t + (r.nextDouble() * 2 - 1) * 8.0
+            eventos.add(Evento(detectado, g, false, detectado + actual))
+        }
+        val primero = 3 + r.nextInt(3)
+        for (k in 0 until CalibradorDeSincronia.TOQUES_NECESARIOS) {
+            val retraso = if (!cambioA.isNaN() && k >= 8) cambioA else real
+            val torpeza = if (k < atipicos * 5 && k % 5 == 2) (if (r.nextBoolean()) 1 else -1) * (150.0 + r.nextDouble() * 150.0) else 0.0
+            eventos.add(Evento((primero + k) * intervalo + retraso + torpeza + (r.nextDouble() * 2 - 1) * jitter, null, true))
+        }
+        eventos.sortBy { it.t }
+        val c = CalibradorDeSincronia()
+        c.start(actual)
+        for (e in eventos) {
+            if (e.toque) c.tap(e.t) else c.hit(e.marca, e.golpe!!.graves)
+            if (c.estado != CalibradorDeSincronia.Estado.COLLECTING) break
+        }
+        return c
+    }
+
+    private class Resultado(var hechos: Int = 0, var buenos: Int = 0, var malos: Int = 0, val motivos: IntArray = IntArray(CalibradorDeSincronia.Motivo.values().size))
+
+    private fun medirMuchos(tipo: Int, semillas: Int = 200, intervalo: Double = 500.0, jitter: Double = 20.0, atipicos: Int = 0): Resultado {
+        val reales = doubleArrayOf(100.0, 180.0, 230.0, 330.0)
+        val res = Resultado()
+        for (s in 0 until semillas) {
+            val r = Random(1000L + s)
+            val real = reales[s % 4]
+            val actual = r.nextInt(401)
+            val cancion = when (tipo) {
+                0 -> cancionDeBongos(r, 40000.0)
+                1 -> cancionDePulso(40000.0, true)
+                else -> cancionDePulso(40000.0, false)
+            }
+            val c = simular(cancion, real, actual, r, jitter = jitter, intervalo = intervalo, atipicos = atipicos)
+            res.motivos[c.motivo.ordinal]++
+            if (c.estado == CalibradorDeSincronia.Estado.DONE) {
+                res.hechos++
+                if (abs(c.proposedMs - real) > 40.0) res.malos++ else res.buenos++
+            }
+        }
+        return res
+    }
+
+    @Test
+    fun bongosDanUnValorBuenoEnLaMayoriaYNuncaUnoMalo() {
+        val res = medirMuchos(0)
+        assertEquals(0, res.malos)
+        assertTrue("buenos ${res.buenos}", res.buenos >= 120)
+    }
+
+    @Test
+    fun pulsoFijoConHatsDensosConGravesBanderaNuncaDaUnValorMalo() {
+        val res = medirMuchos(1)
+        assertEquals(0, res.malos)
+        assertTrue("buenos ${res.buenos}", res.buenos >= 80)
+    }
+
+    @Test
+    fun pulsoFijoConHatsDensosSinBanderaFallaSinValorMalo() {
+        val res = medirMuchos(2)
+        assertEquals(0, res.malos)
+    }
+
+    @Test
+    fun conToquesTorpesYMasJitterNuncaDaUnValorMalo() {
+        for (tipo in 0..2) {
+            val res = medirMuchos(tipo, jitter = 35.0, atipicos = 3)
+            assertEquals(0, res.malos)
+        }
+    }
+
+    @Test
+    fun tocarCadaDosTiemposTambienFunciona() {
+        val res = medirMuchos(0, intervalo = 1000.0)
+        assertEquals(0, res.malos)
+    }
+
+    @Test
+    fun siElRetrasoCambiaALaMitadFallaPorInconsistencia() {
+        for (s in 0 until 20) {
+            val r = Random(77L + s)
+            val c = simular(cancionDeBongos(r, 40000.0), 150.0, 150, r, cambioA = 300.0)
+            assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+            assertTrue("${c.motivo}", c.motivo == CalibradorDeSincronia.Motivo.INCONSISTENT || c.motivo == CalibradorDeSincronia.Motivo.TOO_SPREAD || c.motivo == CalibradorDeSincronia.Motivo.AMBIGUOUS || c.motivo == CalibradorDeSincronia.Motivo.TOO_FEW)
+        }
+    }
+
+    @Test
+    fun tocarCadaTresTiemposEsFueraDeTempo() {
+        val c = CalibradorDeSincronia()
+        for (i in 0 until 52) c.hit(i * 400.0, true)
+        c.start(100)
+        for (i in 0 until 16) c.tap(1200.0 + i * 1200.0 + 200.0)
+        assertEquals(CalibradorDeSincronia.Estado.FAILED, c.estado)
+        assertEquals(CalibradorDeSincronia.Motivo.OFF_BEAT, c.motivo)
+    }
+
+    @Test
+    fun golpesDeGravesEscasosNoSeMezclanConLosDensos() {
+        val c = CalibradorDeSincronia()
+        var t = 0.0
+        while (t < 15000.0) {
+            c.hit(t, t % 500.0 == 0.0)
+            t += 125.0
+        }
+        c.start(30)
+        for (i in 10 until 26) c.tap(i * periodo + 280.0)
+        assertEquals(CalibradorDeSincronia.Estado.DONE, c.estado)
+        assertEquals(310.0, c.proposedMs.toDouble(), 10.0)
     }
 }

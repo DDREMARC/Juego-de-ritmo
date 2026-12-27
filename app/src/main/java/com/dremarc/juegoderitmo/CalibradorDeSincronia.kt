@@ -1,10 +1,11 @@
 package com.dremarc.juegoderitmo
 
 import kotlin.math.abs
+import kotlin.math.min
 
 class CalibradorDeSincronia {
     enum class Estado { IDLE, COLLECTING, DONE, FAILED }
-    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM, AMBIGUOUS, OUT_OF_RANGE, CHANGED }
+    enum class Motivo { NONE, TOO_FEW, TOO_SPREAD, NO_RHYTHM, AMBIGUOUS, OUT_OF_RANGE, CHANGED, INCONSISTENT, OFF_BEAT }
 
     var estado = Estado.IDLE
         private set
@@ -22,14 +23,55 @@ class CalibradorDeSincronia {
         private set
     var validTaps = 0
         private set
+    var periodoDeLaCancionMs = 0.0
+        private set
+
+    private class Anillo {
+        val datos = DoubleArray(CAPACIDAD_DE_GOLPES)
+        var cabeza = 0
+        var cuantos = 0
+
+        fun limpiar() {
+            cabeza = 0
+            cuantos = 0
+        }
+
+        fun agregar(t: Double) {
+            while (cuantos > 0 && datos[cabeza] < t - VENTANA_DE_GOLPES_MS) {
+                cabeza = (cabeza + 1) % CAPACIDAD_DE_GOLPES
+                cuantos--
+            }
+            if (cuantos == CAPACIDAD_DE_GOLPES) {
+                cabeza = (cabeza + 1) % CAPACIDAD_DE_GOLPES
+                cuantos--
+            }
+            datos[(cabeza + cuantos) % CAPACIDAD_DE_GOLPES] = t
+            cuantos++
+        }
+
+        operator fun get(i: Int): Double = datos[(cabeza + i) % CAPACIDAD_DE_GOLPES]
+    }
+
+    private class Analisis {
+        var mejor = 0.0
+        var puntaje = 0.0
+        var segundo = 0.0
+        var globalFuera = false
+        var puntajeGlobal = 0.0
+        var candidatoGlobal = 0.0
+    }
 
     private var actualMs = 0
-    private val golpes = DoubleArray(CAPACIDAD_DE_GOLPES)
-    private var cabeza = 0
-    private var cuantos = 0
+    private val todos = Anillo()
+    private val graves = Anillo()
+    private val referencia = DoubleArray(CAPACIDAD_DE_GOLPES)
+    private var cantidadDeReferencia = 0
+    private val auxiliar = DoubleArray(CAPACIDAD_DE_GOLPES)
+    private var periodoSugeridoMs = 0.0
     private val tiempos = DoubleArray(TOQUES_NECESARIOS)
     private val offsets = DoubleArray(TOQUES_NECESARIOS)
     private val orden = DoubleArray(TOQUES_NECESARIOS)
+    private val todosLosToques = IntArray(TOQUES_NECESARIOS) { it }
     private var ultimoToqueMs = -1.0e18
 
     fun start(retrasoActualMs: Int) {
@@ -46,8 +88,11 @@ class CalibradorDeSincronia {
         motivo = Motivo.NONE
         toques = 0
         validTaps = 0
-        cabeza = 0
-        cuantos = 0
+        todos.limpiar()
+        graves.limpiar()
+        cantidadDeReferencia = 0
+        periodoSugeridoMs = 0.0
+        periodoDeLaCancionMs = 0.0
         proposedMs = 0
         medianOffsetMs = 0.0
         trimmedMeanMs = 0.0
@@ -55,17 +100,13 @@ class CalibradorDeSincronia {
         ultimoToqueMs = -1.0e18
     }
 
-    fun hit(timeMs: Double) {
-        while (cuantos > 0 && golpes[cabeza] < timeMs - VENTANA_DE_GOLPES_MS) {
-            cabeza = (cabeza + 1) % CAPACIDAD_DE_GOLPES
-            cuantos--
-        }
-        if (cuantos == CAPACIDAD_DE_GOLPES) {
-            cabeza = (cabeza + 1) % CAPACIDAD_DE_GOLPES
-            cuantos--
-        }
-        golpes[(cabeza + cuantos) % CAPACIDAD_DE_GOLPES] = timeMs
-        cuantos++
+    fun fijarTempo(periodoMs: Double) {
+        periodoSugeridoMs = if (periodoMs in PERIODO_MINIMO_MS..PERIODO_MAXIMO_MS) periodoMs else 0.0
+    }
+
+    fun hit(timeMs: Double, esDeGraves: Boolean = false) {
+        todos.agregar(timeMs)
+        if (esDeGraves) graves.agregar(timeMs)
     }
 
     fun tap(timeMs: Double) {
@@ -77,47 +118,222 @@ class CalibradorDeSincronia {
         if (toques >= TOQUES_NECESARIOS) resolver()
     }
 
-    private fun puntaje(retraso: Double): Double {
+    private fun armarReferencia(): Motivo {
+        cantidadDeReferencia = 0
+        periodoDeLaCancionMs = 0.0
+        if (graves.cuantos >= MINIMO_DE_GOLPES) {
+            var ultimo = -1.0e18
+            for (i in 0 until graves.cuantos) {
+                val t = graves[i]
+                if (t - ultimo >= SEPARACION_DE_GRAVES_MS) {
+                    referencia[cantidadDeReferencia++] = t
+                    ultimo = t
+                }
+            }
+            if (cantidadDeReferencia >= MINIMO_DE_GOLPES) {
+                var p = estimarPeriodo(referencia, cantidadDeReferencia)
+                if (p <= 0.0) p = periodoSugeridoMs
+                periodoDeLaCancionMs = p
+                return if (p > 0.0) Motivo.NONE else Motivo.NO_RHYTHM
+            }
+            cantidadDeReferencia = 0
+        }
+        val n = todos.cuantos
+        if (n < MINIMO_DE_GOLPES) return Motivo.NO_RHYTHM
+        for (i in 0 until n) auxiliar[i] = todos[i]
+        var p = estimarPeriodo(auxiliar, n)
+        if (p <= 0.0) p = periodoSugeridoMs
+        if (p <= 0.0) return Motivo.NO_RHYTHM
+        periodoDeLaCancionMs = p
+        if (!armarCuadricula(auxiliar, n, p)) return Motivo.AMBIGUOUS
+        return if (cantidadDeReferencia >= MINIMO_DE_GOLPES) Motivo.NONE else Motivo.NO_RHYTHM
+    }
+
+    private fun estimarPeriodo(a: DoubleArray, n: Int): Double {
+        val bines = (2 * PERIODO_MAXIMO_MS / MS_POR_BIN).toInt() + 2
+        val hist = FloatArray(bines)
+        for (i in 0 until n) {
+            for (j in i + 1 until n) {
+                val dt = a[j] - a[i]
+                if (dt < PERIODO_MINIMO_MS * 0.9) continue
+                val b = (dt / MS_POR_BIN).toInt()
+                if (b >= bines) break
+                hist[b] += 1f
+            }
+        }
+        val desde = (PERIODO_MINIMO_MS / MS_POR_BIN).toInt()
+        val hasta = (PERIODO_MAXIMO_MS / MS_POR_BIN).toInt()
+        var mejor = -1
+        var mejorPuntaje = 0f
+        var suma = 0f
+        var cuenta = 0
+        for (b in desde..hasta) {
+            val p = suavizado(hist, b) + 0.5f * suavizado(hist, b * 2)
+            suma += p
+            cuenta++
+            if (p > mejorPuntaje) {
+                mejorPuntaje = p
+                mejor = b
+            }
+        }
+        if (mejor < 0 || cuenta == 0) return 0.0
+        for (k in 4 downTo 2) {
+            val sub = Math.round(mejor.toDouble() / k).toInt()
+            if (sub < desde) continue
+            val ps = suavizado(hist, sub) + 0.5f * suavizado(hist, sub * 2)
+            if (ps >= mejorPuntaje * FRACCION_DE_SUBMULTIPLO) {
+                mejor = sub
+                mejorPuntaje = ps
+                break
+            }
+        }
+        val media = suma / cuenta
+        if (mejorPuntaje < MINIMO_DE_VOTOS || mejorPuntaje < media * RAZON_MINIMA_DE_PERIODO) return 0.0
+        val centro = mejor * MS_POR_BIN + MS_POR_BIN / 2.0
+        var s = 0.0
+        var c = 0
+        for (i in 0 until n) {
+            for (j in i + 1 until n) {
+                val dt = a[j] - a[i]
+                if (dt > centro * 1.06) break
+                if (dt >= centro * 0.94) {
+                    s += dt
+                    c++
+                }
+            }
+        }
+        return if (c > 0) s / c else centro
+    }
+
+    private fun suavizado(h: FloatArray, b: Int): Float {
+        if (b < 3 || b >= h.size - 3) return 0f
+        return h[b - 3] + h[b + 3] + 2f * (h[b - 2] + h[b + 2]) + 3f * (h[b - 1] + h[b + 1]) + 4f * h[b]
+    }
+
+    private fun desvioDeFase(t: Double, fase: Double, p: Double): Double {
+        var d = (t - fase) % p
+        if (d < 0) d += p
+        if (d > p / 2) d -= p
+        return d
+    }
+
+    private fun armarCuadricula(a: DoubleArray, n: Int, p: Double): Boolean {
+        var mejorFase = a[0]
+        var mejorCuenta = -1
+        for (i in 0 until n) {
+            var cuenta = 0
+            for (j in 0 until n) if (abs(desvioDeFase(a[j], a[i], p)) <= TOLERANCIA_DE_CUADRICULA_MS) cuenta++
+            if (cuenta > mejorCuenta) {
+                mejorCuenta = cuenta
+                mejorFase = a[i]
+            }
+        }
+        var suma = 0.0
+        var cuantos = 0
+        for (j in 0 until n) {
+            val d = desvioDeFase(a[j], mejorFase, p)
+            if (abs(d) <= TOLERANCIA_DE_CUADRICULA_MS) {
+                suma += d
+                cuantos++
+            }
+        }
+        val fase = mejorFase + suma / cuantos
+        var rival = 0
+        for (i in 0 until n) {
+            if (abs(desvioDeFase(a[i], fase, p)) <= 2 * TOLERANCIA_DE_CUADRICULA_MS) continue
+            var cuenta = 0
+            for (j in 0 until n) if (abs(desvioDeFase(a[j], a[i], p)) <= TOLERANCIA_DE_CUADRICULA_MS) cuenta++
+            if (cuenta > rival) rival = cuenta
+        }
+        if (rival >= mejorCuenta * FRACCION_DE_FASE_RIVAL) return false
+        var celdaActual = Long.MIN_VALUE
+        var desvioActual = 0.0
+        for (j in 0 until n) {
+            val x = (a[j] - fase) / p
+            val celda = Math.round(x)
+            val desvio = (x - celda) * p
+            if (abs(desvio) > TOLERANCIA_DE_CUADRICULA_MS) continue
+            if (celda == celdaActual) {
+                if (abs(desvio) < abs(desvioActual)) {
+                    referencia[cantidadDeReferencia - 1] = a[j]
+                    desvioActual = desvio
+                }
+            } else {
+                referencia[cantidadDeReferencia++] = a[j]
+                celdaActual = celda
+                desvioActual = desvio
+            }
+        }
+        return true
+    }
+
+    private fun distanciaMinima(x: Double): Double {
+        var lo = 0
+        var hi = cantidadDeReferencia
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (referencia[mid] < x) lo = mid + 1 else hi = mid
+        }
+        var mejor = RADIO_DE_BUSQUEDA_MS
+        if (lo < cantidadDeReferencia) mejor = min(mejor, referencia[lo] - x)
+        if (lo > 0) mejor = min(mejor, x - referencia[lo - 1])
+        return mejor
+    }
+
+    private fun puntaje(retraso: Double, sel: IntArray, m: Int): Double {
         val desplazamiento = retraso - actualMs
         var suma = 0.0
-        for (i in 0 until TOQUES_NECESARIOS) {
-            var mejor = RADIO_DE_BUSQUEDA_MS
-            for (k in 0 until cuantos) {
-                val d = abs(tiempos[i] - golpes[(cabeza + k) % CAPACIDAD_DE_GOLPES] - desplazamiento)
-                if (d < mejor) mejor = d
-            }
-            suma += mejor
-        }
+        for (s in 0 until m) suma += distanciaMinima(tiempos[sel[s]] - desplazamiento)
         return suma
     }
 
-    private fun resolver() {
-        if (cuantos < MINIMO_DE_GOLPES) {
-            fallar(Motivo.NO_RHYTHM)
-            return
-        }
-        val pasos = ((MAXIMO_RETRASO_MS + 2 * MARGEN_DE_BUSQUEDA_MS) / PASO_DE_BUSQUEDA_MS).toInt() + 1
-        val candidatos = DoubleArray(pasos) { -MARGEN_DE_BUSQUEDA_MS + it * PASO_DE_BUSQUEDA_MS }
-        val puntajes = DoubleArray(pasos) { puntaje(candidatos[it]) }
-        var minimo = Double.MAX_VALUE
-        for (v in puntajes) if (v < minimo) minimo = v
-        val umbral = minimo * TOLERANCIA_DE_EMPATE + HOLGURA_POR_TOQUE_MS * TOQUES_NECESARIOS
-        var elegido = -1
+    private fun elegible(c: Double): Boolean = c >= 0.0 && c <= MAXIMO_RETRASO_MS
+
+    private fun analizar(sel: IntArray, m: Int, candidatos: DoubleArray, puntajes: DoubleArray, r: Analisis, centro: Double = Double.NaN) {
+        val pasos = candidatos.size
+        var mejorE = -1
+        var mejorG = 0
         for (c in 0 until pasos) {
-            if (!esMinimoLocal(puntajes, c) || puntajes[c] > umbral) continue
-            if (elegido < 0 || mejorQue(candidatos[c], candidatos[elegido])) elegido = c
+            puntajes[c] = puntaje(candidatos[c], sel, m)
+            if (puntajes[c] < puntajes[mejorG]) mejorG = c
+            val dentro = centro.isNaN() || abs(candidatos[c] - centro) <= RADIO_ALREDEDOR_DEL_CENTRO_MS
+            if (dentro && elegible(candidatos[c]) && (mejorE < 0 || puntajes[c] < puntajes[mejorE] ||
+                    (puntajes[c] == puntajes[mejorE] && abs(candidatos[c] - actualMs) < abs(candidatos[mejorE] - actualMs)))) mejorE = c
         }
-        val desplazamiento = candidatos[elegido] - actualMs
+        if (mejorE < 0) mejorE = 0
+        r.mejor = candidatos[mejorE]
+        r.puntaje = puntajes[mejorE]
+        var segundo = Double.MAX_VALUE
+        for (c in 0 until pasos) {
+            if (!elegible(candidatos[c]) || abs(candidatos[c] - r.mejor) <= SEPARACION_AMBIGUA_MINIMA_MS) continue
+            if (puntajes[c] < segundo) segundo = puntajes[c]
+        }
+        r.segundo = segundo
+        r.puntajeGlobal = puntajes[mejorG]
+        r.globalFuera = !elegible(candidatos[mejorG])
+        r.candidatoGlobal = candidatos[mejorG]
+    }
+
+    private fun asignar(sel: IntArray, m: Int, retraso: Double): Int {
+        val desplazamiento = retraso - actualMs
         var n = 0
-        for (i in 0 until TOQUES_NECESARIOS) {
-            var mejor = RADIO_DE_BUSQUEDA_MS
+        for (s in 0 until m) {
+            val t = tiempos[sel[s]]
+            var mejor = RADIO_DE_ASIGNACION_MS
             var hallado = Double.NaN
-            for (k in 0 until cuantos) {
-                val g = golpes[(cabeza + k) % CAPACIDAD_DE_GOLPES]
-                val d = abs(tiempos[i] - g - desplazamiento)
+            var lo = 0
+            var hi = cantidadDeReferencia
+            val x = t - desplazamiento
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (referencia[mid] < x) lo = mid + 1 else hi = mid
+            }
+            for (k in intArrayOf(lo - 1, lo)) {
+                if (k < 0 || k >= cantidadDeReferencia) continue
+                val d = abs(x - referencia[k])
                 if (d <= mejor) {
                     mejor = d
-                    hallado = tiempos[i] - g
+                    hallado = t - referencia[k]
                 }
             }
             if (!hallado.isNaN()) {
@@ -125,14 +341,101 @@ class CalibradorDeSincronia {
                 n++
             }
         }
+        return n
+    }
+
+    private fun ordenar(n: Int) {
+        for (i in 1 until n) {
+            val v = orden[i]
+            var j = i - 1
+            while (j >= 0 && orden[j] > v) {
+                orden[j + 1] = orden[j]
+                j--
+            }
+            orden[j + 1] = v
+        }
+    }
+
+    private fun medianaDeOrden(n: Int): Double =
+        if (n % 2 == 1) orden[n / 2] else (orden[n / 2 - 1] + orden[n / 2]) * 0.5
+
+    private fun medianaDeOffsets(n: Int): Double {
+        for (i in 0 until n) orden[i] = offsets[i]
+        ordenar(n)
+        return medianaDeOrden(n)
+    }
+
+    private fun medianaDeLaMitad(sel: IntArray, m: Int, candidatos: DoubleArray, puntajes: DoubleArray, a: Analisis, centro: Double): Double {
+        analizar(sel, m, candidatos, puntajes, a, centro)
+        val n = asignar(sel, m, a.mejor)
+        if (n < MINIMO_DE_TOQUES_POR_MITAD) return Double.NaN
+        return medianaDeOffsets(n)
+    }
+
+    private var intervaloDeToquesMs = 0.0
+
+    private fun esAlias(distancia: Double): Boolean {
+        val d = abs(distancia)
+        for (per in doubleArrayOf(intervaloDeToquesMs, periodoDeLaCancionMs)) {
+            if (per <= 0.0) continue
+            for (k in 1..ALIAS_MULTIPLOS) if (abs(d - k * per) <= SEPARACION_AMBIGUA_MINIMA_MS) return true
+        }
+        return false
+    }
+
+    private fun margenContraAlias(a: Analisis, candidatos: DoubleArray, puntajes: DoubleArray, m: Int): Boolean {
+        for (c in candidatos.indices) {
+            if (!elegible(candidatos[c]) || !esAlias(candidatos[c] - a.mejor)) continue
+            if (puntajes[c] - a.puntaje < MARGEN_CONTRA_ALIAS_POR_TOQUE_MS * m) return false
+        }
+        return true
+    }
+
+    private fun margenSuficiente(a: Analisis, m: Int, candidatos: DoubleArray, puntajes: DoubleArray): Boolean =
+        abs(a.mejor - actualMs) <= TOLERANCIA_SIN_CAMBIO_MS ||
+            (a.segundo - a.puntaje >= MARGEN_POR_TOQUE_MS * m && margenContraAlias(a, candidatos, puntajes, m))
+
+    private fun calcularIntervaloDeToques() {
+        val n = TOQUES_NECESARIOS - 1
+        for (i in 0 until n) orden[i] = tiempos[i + 1] - tiempos[i]
+        ordenar(n)
+        intervaloDeToquesMs = medianaDeOrden(n)
+    }
+
+    private fun toquesCoincidenConElTempo(): Boolean {
+        val p = periodoDeLaCancionMs
+        for (razon in RAZONES_DE_TEMPO) {
+            if (abs(intervaloDeToquesMs / (p * razon) - 1.0) <= TOLERANCIA_DE_TEMPO) return true
+        }
+        return false
+    }
+
+    private fun resolver() {
+        proposedMs = actualMs
+        val referenciaLista = armarReferencia()
+        if (referenciaLista != Motivo.NONE) {
+            fallar(referenciaLista)
+            return
+        }
+        calcularIntervaloDeToques()
+        val pasos = ((MAXIMO_RETRASO_MS + 2 * MARGEN_DE_BUSQUEDA_MS) / PASO_DE_BUSQUEDA_MS).toInt() + 1
+        val candidatos = DoubleArray(pasos) { -MARGEN_DE_BUSQUEDA_MS + it * PASO_DE_BUSQUEDA_MS }
+        val puntajes = DoubleArray(pasos)
+        val completo = Analisis()
+        analizar(todosLosToques, TOQUES_NECESARIOS, candidatos, puntajes, completo)
+        val margenCompleto = MARGEN_POR_TOQUE_MS * TOQUES_NECESARIOS
+        val desplazamiento = completo.mejor
+        if (completo.globalFuera && !esAlias(completo.candidatoGlobal - completo.mejor) && completo.puntaje - completo.puntajeGlobal >= margenCompleto) {
+            fallar(Motivo.OUT_OF_RANGE)
+            return
+        }
+        val n = asignar(todosLosToques, TOQUES_NECESARIOS, desplazamiento)
         validTaps = n
         if (n < MINIMO_DE_TOQUES_VALIDOS) {
             fallar(Motivo.TOO_FEW)
             return
         }
-        for (i in 0 until n) orden[i] = offsets[i]
-        ordenar(n)
-        val mediana = medianaDeOrden(n)
+        val mediana = medianaDeOffsets(n)
         for (i in 0 until n) orden[i] = abs(offsets[i] - mediana)
         ordenar(n)
         val mad = medianaDeOrden(n) * ESCALA_DE_MAD
@@ -152,18 +455,63 @@ class CalibradorDeSincronia {
         trimmedMeanMs = if (cuenta > 0) suma / cuenta else mediana
         spreadMs = mad
         val propuesto = actualMs + mediana
-        proposedMs = actualMs
         if (mad > MAXIMA_DISPERSION_MS) {
             fallar(Motivo.TOO_SPREAD)
             return
         }
-        for (c in 0 until pasos) {
-            if (!esMinimoLocal(puntajes, c) || puntajes[c] > umbral) continue
-            val separacion = abs(candidatos[c] - candidatos[elegido])
-            if (separacion >= SEPARACION_AMBIGUA_MINIMA_MS && separacion <= SEPARACION_AMBIGUA_MAXIMA_MS) {
-                fallar(Motivo.AMBIGUOUS)
+        if (!toquesCoincidenConElTempo()) {
+            fallar(Motivo.OFF_BEAT)
+            return
+        }
+        if (!margenSuficiente(completo, TOQUES_NECESARIOS, candidatos, puntajes)) {
+            fallar(Motivo.AMBIGUOUS)
+            return
+        }
+        val a = Analisis()
+        val seleccion = IntArray(TOQUES_NECESARIOS / 2)
+        val mitades = Array(2) { DoubleArray(2) }
+        var particionesConEvidencia = 0
+        val lejos = abs(propuesto - actualMs) > MAXIMA_DIFERENCIA_PLAUSIBLE_MS
+        val tolerancia = if (lejos) TOLERANCIA_ESTRECHA_ENTRE_MITADES_MS else TOLERANCIA_ENTRE_MITADES_MS
+        for (particion in 0 until 2) {
+            var completa = true
+            for (lado in 0 until 2) {
+                for (s in seleccion.indices) {
+                    seleccion[s] = if (particion == 0) lado * seleccion.size + s else 2 * s + lado
+                }
+                val mediaMitad = medianaDeLaMitad(seleccion, seleccion.size, candidatos, puntajes, a, completo.mejor)
+                if (mediaMitad.isNaN()) {
+                    completa = false
+                    continue
+                }
+                if (!margenSuficiente(a, seleccion.size, candidatos, puntajes)) {
+                    fallar(Motivo.AMBIGUOUS)
+                    return
+                }
+                mitades[particion][lado] = mediaMitad
+            }
+            if (!completa) {
+                if (particion == 0) {
+                    fallar(Motivo.TOO_FEW)
+                    return
+                }
+                continue
+            }
+            particionesConEvidencia++
+            if (abs(mitades[particion][0] - mitades[particion][1]) > tolerancia) {
+                fallar(Motivo.INCONSISTENT)
                 return
             }
+            for (lado in 0 until 2) {
+                if (abs(mitades[particion][lado] - mediana) > TOLERANCIA_ENTRE_MITADES_MS) {
+                    fallar(Motivo.INCONSISTENT)
+                    return
+                }
+            }
+        }
+        if (particionesConEvidencia < 1) {
+            fallar(Motivo.TOO_FEW)
+            return
         }
         if (propuesto < 0.0 || propuesto > MAXIMO_RETRASO_MS) {
             fallar(Motivo.OUT_OF_RANGE)
@@ -174,16 +522,6 @@ class CalibradorDeSincronia {
         estado = Estado.DONE
     }
 
-    private fun mejorQue(a: Double, b: Double): Boolean {
-        val aDentro = a >= 0.0 && a <= MAXIMO_RETRASO_MS
-        val bDentro = b >= 0.0 && b <= MAXIMO_RETRASO_MS
-        if (aDentro != bDentro) return aDentro
-        return abs(a - actualMs) < abs(b - actualMs)
-    }
-
-    private fun esMinimoLocal(puntajes: DoubleArray, c: Int): Boolean =
-        (c == 0 || puntajes[c] <= puntajes[c - 1]) && (c == puntajes.size - 1 || puntajes[c] <= puntajes[c + 1])
-
     fun invalidar() {
         if (estado == Estado.COLLECTING || estado == Estado.DONE) fallar(Motivo.CHANGED)
     }
@@ -193,26 +531,14 @@ class CalibradorDeSincronia {
         estado = Estado.FAILED
     }
 
-    private fun ordenar(n: Int) {
-        for (i in 1 until n) {
-            val v = orden[i]
-            var j = i - 1
-            while (j >= 0 && orden[j] > v) {
-                orden[j + 1] = orden[j]
-                j--
-            }
-            orden[j + 1] = v
-        }
-    }
-
-    private fun medianaDeOrden(n: Int): Double =
-        if (n % 2 == 1) orden[n / 2] else (orden[n / 2 - 1] + orden[n / 2]) * 0.5
-
     companion object {
         const val TOQUES_NECESARIOS = 16
-        const val MINIMO_DE_TOQUES_VALIDOS = 10
+        const val MINIMO_DE_TOQUES_VALIDOS = 8
+        const val MINIMO_DE_TOQUES_POR_MITAD = 4
         const val TOQUES_DESCARTADOS = 3
-        const val RADIO_DE_BUSQUEDA_MS = 350.0
+        const val RADIO_DE_BUSQUEDA_MS = 150.0
+        const val RADIO_DE_ASIGNACION_MS = 120.0
+        const val RADIO_ALREDEDOR_DEL_CENTRO_MS = 200.0
         const val MAXIMA_DISPERSION_MS = 60.0
         const val MAXIMO_RETRASO_MS = 600
         const val VENTANA_DE_GOLPES_MS = 20000.0
@@ -221,10 +547,25 @@ class CalibradorDeSincronia {
         const val SEPARACION_MINIMA_DE_TOQUES_MS = 80.0
         const val MARGEN_DE_BUSQUEDA_MS = 300.0
         const val PASO_DE_BUSQUEDA_MS = 5.0
-        const val TOLERANCIA_DE_EMPATE = 1.2
-        const val HOLGURA_POR_TOQUE_MS = 3.0
         const val SEPARACION_AMBIGUA_MINIMA_MS = 40.0
-        const val SEPARACION_AMBIGUA_MAXIMA_MS = 450.0
+        const val MARGEN_POR_TOQUE_MS = 12.0
+        const val MARGEN_CONTRA_ALIAS_POR_TOQUE_MS = 40.0
+        const val ALIAS_MULTIPLOS = 3
+        const val TOLERANCIA_SIN_CAMBIO_MS = 40.0
+        const val TOLERANCIA_ENTRE_MITADES_MS = 35.0
+        const val TOLERANCIA_ESTRECHA_ENTRE_MITADES_MS = 20.0
+        const val MAXIMA_DIFERENCIA_PLAUSIBLE_MS = 350.0
+        const val TOLERANCIA_DE_TEMPO = 0.08
+        const val SEPARACION_DE_GRAVES_MS = 200.0
+        const val TOLERANCIA_DE_CUADRICULA_MS = 35.0
+        const val PERIODO_MINIMO_MS = 280.0
+        const val PERIODO_MAXIMO_MS = 1600.0
+        private const val FRACCION_DE_SUBMULTIPLO = 0.6f
+        private const val FRACCION_DE_FASE_RIVAL = 0.8
+        private const val MS_POR_BIN = 10.0
+        private const val MINIMO_DE_VOTOS = 4f
+        private const val RAZON_MINIMA_DE_PERIODO = 2.5f
+        private val RAZONES_DE_TEMPO = doubleArrayOf(0.5, 1.0, 2.0)
         private const val ESCALA_DE_MAD = 1.4826
     }
 }

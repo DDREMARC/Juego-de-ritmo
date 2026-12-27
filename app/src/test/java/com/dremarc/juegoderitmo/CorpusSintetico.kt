@@ -485,6 +485,77 @@ object CorpusSintetico {
         return finaliza(l, "k_bajo_denso", silenciosa)
     }
 
+    fun realistas(silenciosa: Boolean): List<CancionSintetica> =
+        listOf(l(silenciosa), m(silenciosa), n(silenciosa), o(silenciosa), p(silenciosa))
+
+    fun l(silenciosa: Boolean = false) = realista("l_pop_jitter", 501, 100.0, 22.0, 0.10, 0.0, 0.0, false, silenciosa)
+
+    fun m(silenciosa: Boolean = false) = realista("m_swing", 502, 95.0, 20.0, 0.15, 0.62, 0.0, false, silenciosa)
+
+    fun n(silenciosa: Boolean = false) = realista("n_dropout25", 503, 120.0, 25.0, 0.25, 0.0, 0.0, true, silenciosa)
+
+    fun o(silenciosa: Boolean = false) = realista("o_deriva3", 504, 110.0, 20.0, 0.10, 0.0, 0.03, false, silenciosa)
+
+    fun p(silenciosa: Boolean = false) = realista("p_rock_relleno", 505, 130.0, 20.0, 0.20, 0.0, 0.0, true, silenciosa)
+
+    private fun realista(
+        nombre: String, semilla: Long, bpm: Double, jitterMs: Double, perdida: Double, swing: Double,
+        deriva: Double, relleno: Boolean, silenciosa: Boolean,
+    ): CancionSintetica {
+        val l = Lienzo(SEGUNDOS, semilla)
+        val raices = doubleArrayOf(82.41, 82.41, 110.0, 98.0)
+        val patronBombo = doubleArrayOf(0.0, 2.0, 2.5, 3.5)
+        var tNominal = 0.0
+        var paso = 0
+        val tPaso = ArrayList<Double>()
+        while (tNominal < SEGUNDOS * 1000.0) {
+            val fase = 1.0 + deriva * sin(2 * PI * tNominal / 17000.0)
+            val beat = 60000.0 / (bpm * fase)
+            val retraso = if (paso % 2 == 1) (swing - 0.5) * beat else 0.0
+            tPaso.add(tNominal + retraso)
+            tNominal += beat / 2
+            paso++
+        }
+        for (i in tPaso.indices) {
+            val t0 = tPaso[i]
+            val posicion = (i % 8) / 2.0
+            val barra = i / 8
+            fun j() = max(l.azar.sig() * jitterMs, -t0)
+            fun suena() = l.azar.uni() >= perdida
+            var bombo = patronBombo.any { it == posicion }
+            if (posicion == 2.5 && barra % 2 == 0) bombo = false
+            if (bombo && suena()) {
+                val t = t0 + j()
+                l.bombo(t, 120.0, 55.0, 0.028, 0.13, 1.0, 0.4)
+                l.golpe(t, 0)
+                val r = raices[barra % 4]
+                l.tono(t + 20.0, 180.0, r, 0.6, 2, 2.0, 4.0, 0.15, 0.0)
+            }
+            if ((posicion == 1.0 || posicion == 3.0) && suena()) {
+                val t = t0 + j()
+                l.ruido(t, 0.11, 0.55, 1500.0, 9000.0, 0.7)
+                l.tono(t, 180.0, 200.0, 0.45, 2, 1.0, 1.0, 0.07, 0.0)
+                l.golpe(t, 0)
+                l.golpe(t, 1)
+                l.golpe(t, 2)
+            }
+            if (i % 2 == 0 || swing > 0.0 || relleno) {
+                if (suena()) {
+                    val t = t0 + j()
+                    l.ruido(t, 0.03, 0.22, 7000.0, 0.0)
+                    l.golpe(t, 2)
+                }
+            }
+            if (relleno && barra % 8 == 7 && i % 8 >= 4) {
+                val t = t0 + j() * 0.5
+                l.ruido(t, 0.08, 0.5, 1200.0, 6000.0, 0.9)
+                l.tono(t, 140.0, 190.0 + 15.0 * (i % 4), 0.4, 1, 1.0, 1.0, 0.05, 0.0)
+                l.golpe(t, 1)
+            }
+        }
+        return finaliza(l, nombre, silenciosa)
+    }
+
     fun ruidoBlanco(): CancionSintetica {
         val az = AzarDeCorpus(77)
         val a = DoubleArray(TASA * SEGUNDOS)

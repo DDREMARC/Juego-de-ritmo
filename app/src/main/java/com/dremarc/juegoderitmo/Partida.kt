@@ -414,7 +414,7 @@ class Partida(
         }
         confirmadoAhora.fill(false)
         cantidadDeDestellos = 0
-        if (avanzarCalibracion(segundos, activo, golpe, edadDelAudioMs)) return
+        if (avanzarCalibracion(segundos, activo, golpe, edadDelAudioMs, golpeDeGraves)) return
         if (fase == FaseDePartida.TERMINADA) {
             segundosDesdeElFinal += segundos
             return
@@ -1083,11 +1083,24 @@ class Partida(
         if (modo.pendiente) modo.comenzarCambio()
     }
 
+    private fun hayCaidaPendienteEnElCarril(carril: Int): Boolean {
+        if (!notasQueCaen) return false
+        for (i in 0 until CAPACIDAD_DE_CAIDAS) {
+            if (!cViva[i] || cTecla[i] != carril || cEstado[i] != NotaPredicha.PENDIENTE) continue
+            if (abs(cObjetivo[i] - relojDeCaida) <= MS_DE_VENTANA_DE_CAIDA_PENDIENTE || relojDeCaida == Double.NEGATIVE_INFINITY) return true
+        }
+        return false
+    }
+
     private fun pedirNota(carril: Int) {
         val llegada = tiempoMs + retrasoMs + MS_DE_REACCION - edadActual
         val escala = factorDeSeparacionDeNotas()
         val cerca = tiempoMs - ultimaNotaMs < MS_ENTRE_NOTAS_DEL_PIANO * escala
         if (tiempoMs - ultimaNotaPorCarrilMs[carril] < MS_ENTRE_NOTAS_DE_UNA_TECLA * escala) {
+            ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
+            return
+        }
+        if (hayCaidaPendienteEnElCarril(carril)) {
             ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
             return
         }
@@ -1331,6 +1344,9 @@ class Partida(
     private val confirmadoAhora = BooleanArray(3)
     private var segundosInactiva = 0f
     private var caidasOlvidadas = false
+    private val oTecla = IntArray(CAPACIDAD_DE_OMITIDAS)
+    private val oClave = DoubleArray(CAPACIDAD_DE_OMITIDAS)
+    private val oHasta = DoubleArray(CAPACIDAD_DE_OMITIDAS) { Double.NEGATIVE_INFINITY }
     private val objetivoRetiradoPorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
     private val cViva = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val cTecla = IntArray(CAPACIDAD_DE_CAIDAS)
@@ -1372,6 +1388,8 @@ class Partida(
 
     fun teclaDeNotaCayendo(i: Int): Int = cTecla[visibles[i]]
 
+    fun objetivoDeNotaCayendoMs(i: Int): Double = cObjetivo[visibles[i]]
+
     fun estadoDeNotaCayendo(i: Int): Int = cEstado[visibles[i]]
 
     fun progresoDeNotaCayendo(i: Int): Float {
@@ -1399,6 +1417,7 @@ class Partida(
     fun iniciarCalibracion(): Boolean {
         if (!audioActivo) return false
         calibrador.reiniciar()
+        if (caidas.bpm > 0.0 && caidas.confianzaDeTempo >= CONFIANZA_DE_TEMPO_PARA_CALIBRAR) calibrador.fijarTempo(60000.0 / caidas.bpm)
         calibrador.start(retrasoMs.toInt())
         retrasoAlCalibrar = retrasoMs
         rutaAlCalibrar = puente?.etiquetaDeSincronia ?: ""
@@ -1437,12 +1456,12 @@ class Partida(
         return true
     }
 
-    fun avanzarCalibracion(segundos: Float, activo: Boolean, golpe: Boolean, edadDelAudioMs: Float): Boolean {
+    fun avanzarCalibracion(segundos: Float, activo: Boolean, golpe: Boolean, edadDelAudioMs: Float, golpeDeGraves: Boolean = false): Boolean {
         relojDeCalibracionMs += segundos * 1000.0
         segundosDelCuadroDeCalibracion = segundos
         audioActivo = activo
         vigilarCambiosDeCalibracion()
-        if (activo && golpe) calibrador.hit(relojDeCalibracionMs - edadDelAudioMs.coerceIn(0f, 80f) + retrasoMs)
+        if (activo && golpe) calibrador.hit(relojDeCalibracionMs - edadDelAudioMs.coerceIn(0f, 80f) + retrasoMs, golpeDeGraves)
         if (calibrador.estado != CalibradorDeSincronia.Estado.COLLECTING) return false
         if (activo) {
             segundosSinAudioCalibrando = 0f
@@ -1460,7 +1479,43 @@ class Partida(
         return -1
     }
 
+    private fun hayCaidaDeOtraTecla(tecla: Int, objetivo: Double, margenMs: Double): Boolean {
+        for (i in 0 until CAPACIDAD_DE_CAIDAS) {
+            if (!cViva[i] || cTecla[i] == tecla) continue
+            val estado = cEstado[i]
+            if (estado != NotaPredicha.PENDIENTE && estado != NotaPredicha.CONFIRMADA) continue
+            if (abs(cObjetivo[i] - objetivo) < margenMs) return true
+        }
+        return false
+    }
+
+    private fun estaOmitida(tecla: Int, clave: Double): Boolean {
+        for (k in 0 until CAPACIDAD_DE_OMITIDAS) {
+            if (oHasta[k] > tiempoMs && oTecla[k] == tecla && oClave[k] == clave) return true
+        }
+        return false
+    }
+
+    private fun omitir(tecla: Int, clave: Double, objetivo: Double) {
+        var libre = 0
+        for (k in 0 until CAPACIDAD_DE_OMITIDAS) {
+            if (oHasta[k] <= tiempoMs) {
+                libre = k
+                break
+            }
+            if (oHasta[k] < oHasta[libre]) libre = k
+        }
+        oTecla[libre] = tecla
+        oClave[libre] = clave
+        oHasta[libre] = objetivo + MS_DE_MEMORIA_DE_OMITIDAS
+    }
+
     private fun crearCaida(tecla: Int, clave: Double, aparece: Double, objetivo: Double, guardada: Boolean): Int {
+        if (estaOmitida(tecla, clave)) return -1
+        if (hayCaidaDeOtraTecla(tecla, objetivo, MS_MINIMOS_ENTRE_TECLAS_DISTINTAS)) {
+            omitir(tecla, clave, objetivo)
+            return -1
+        }
         if (objetivo - ultimaCaidaMs < MS_MINIMOS_ENTRE_CAIDAS && objetivo >= ultimaCaidaMs) return -1
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
             if (cViva[i] && cTecla[i] == tecla && abs(cObjetivo[i] - objetivo) < MS_MINIMOS_ENTRE_CAIDAS) return -1
@@ -1483,8 +1538,12 @@ class Partida(
         return libre
     }
 
+    var caidasRetiradas = 0
+        private set
+
     private fun quitarCaida(i: Int) {
         if (cEstado[i] == NotaPredicha.PENDIENTE) {
+            caidasRetiradas++
             notas.quitarCaida(cTecla[i], cClave[i])
             recordarRetirada(cTecla[i], cObjetivo[i])
         }
@@ -1506,6 +1565,7 @@ class Partida(
     }
 
     private fun limpiarCaidas() {
+        oHasta.fill(Double.NEGATIVE_INFINITY)
         objetivoRetiradoPorCarrilMs.fill(Double.NEGATIVE_INFINITY)
         cViva.fill(false)
         cantidadDeNotasCayendo = 0
@@ -1580,7 +1640,7 @@ class Partida(
         if (lead >= 0 && tiempoMs >= silencioHastaPorCarrilMs[lead]) {
             if (usarGuardadas && fuente != null) sincronizarGuardadas(lead, fuente, golpes) else sincronizarPredichas(lead)
         }
-        retirarCaidas()
+        retirarCaidas(lead)
         var v = 0
         var d = 0
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
@@ -1655,12 +1715,14 @@ class Partida(
         confirmadoAhora[lead] = true
     }
 
-    private fun retirarCaidas() {
+    private fun retirarCaidas(lead: Int) {
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
             if (!cViva[i]) continue
             when (cEstado[i]) {
                 NotaPredicha.PENDIENTE -> {
-                    if (!cVisto[i] || (cGuardada[i] && tiempoMs > cObjetivo[i] + NotasPredichas.TOLERANCIA_DE_NOTA_MS)) quitarCaida(i)
+                    val vencida = tiempoMs > cObjetivo[i] + NotasPredichas.TOLERANCIA_DE_NOTA_MS + (if (cGuardada[i]) 0.0 else MS_DE_ESPERA_DE_PREDICHA_VENCIDA)
+                    val perdida = !cVisto[i] && cTecla[i] == lead
+                    if (vencida || perdida) quitarCaida(i)
                 }
                 NotaPredicha.CONFIRMADA -> if (tiempoMs > cObjetivo[i] + MS_DE_PERMANENCIA_CONFIRMADA) cViva[i] = false
                 NotaPredicha.FALLIDA -> if (tiempoMs > cFin[i] + MS_DE_DESVANECER) cViva[i] = false
@@ -1683,6 +1745,11 @@ class Partida(
         const val TOCADA = 3
         private const val CAPACIDAD_DE_CAIDAS = 16
         private const val CAPACIDAD_DE_DESTELLOS = 8
+        private const val CAPACIDAD_DE_OMITIDAS = 8
+        private const val MS_MINIMOS_ENTRE_TECLAS_DISTINTAS = 250.0
+        private const val MS_DE_MEMORIA_DE_OMITIDAS = 600.0
+        private const val MS_DE_ESPERA_DE_PREDICHA_VENCIDA = 200.0
+        private const val MS_DE_VENTANA_DE_CAIDA_PENDIENTE = 400.0
         private const val CAPACIDAD_DE_BUFFER = 48
         private const val SEGUNDOS_DE_EDAD_SUAVE = 0.3f
         private const val MS_DE_TEMBLOR_DEL_RELOJ = 40.0
@@ -1695,6 +1762,7 @@ class Partida(
         private const val MS_DE_PERMANENCIA_CONFIRMADA = 250.0
         private const val MS_DE_PERMANENCIA_TOCADA = 1000.0
         private const val MS_DE_VIBRACION_POR_TOQUE = 18
+        private const val CONFIANZA_DE_TEMPO_PARA_CALIBRAR = 0.5f
         private const val SEGUNDOS_SIN_AUDIO_PARA_CANCELAR = 5f
         private const val SEGUNDOS_INACTIVA_PARA_OLVIDAR = 1f
         const val VERTICES_INICIALES = 5
