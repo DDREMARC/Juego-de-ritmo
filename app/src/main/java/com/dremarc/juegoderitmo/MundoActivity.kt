@@ -45,7 +45,13 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private var lectorDeMusica: ScheduledExecutorService? = null
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     @Volatile private var rutaDeSalida = "cable"
-    private val almacenDeMemoria by lazy { MemoriaDeCanciones(AlmacenEnArchivo(File(filesDir, "memoria_de_canciones.bin"))) }
+    private val almacenDeMemoria by lazy {
+        MemoriaDeCanciones(
+            AlmacenEnArchivo(File(filesDir, "memoria_de_canciones.bin")),
+            { System.currentTimeMillis() },
+            { CaducidadDeCanciones.dias(preferencias.getInt(CaducidadDeCanciones.CLAVE, 0)) },
+        )
+    }
     private val vibrador by lazy { getSystemService(Vibrator::class.java) }
     @Volatile private var alPausarDelJuego: (() -> Unit)? = null
     @Volatile private var latenciaBaseMs = LATENCIA_DEL_CABLE_MS
@@ -218,6 +224,13 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     override val memoriaDeCanciones: MemoriaDeCanciones
         get() = almacenDeMemoria
+
+    override val caducidadDeCanciones: Int
+        get() = CaducidadDeCanciones.valido(preferencias.getInt(CaducidadDeCanciones.CLAVE, 0))
+
+    override fun fijarCaducidadDeCanciones(indice: Int) {
+        preferencias.edit().putInt(CaducidadDeCanciones.CLAVE, CaducidadDeCanciones.valido(indice)).apply()
+    }
 
     override fun registrarAlPausar(accion: () -> Unit) {
         alPausarDelJuego = accion

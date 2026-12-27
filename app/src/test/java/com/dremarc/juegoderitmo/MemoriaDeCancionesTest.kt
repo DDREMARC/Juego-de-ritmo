@@ -88,7 +88,7 @@ class MemoriaDeCancionesTest {
         val mem = MemoriaDeCanciones(almacen)
         for (i in 0 until 200) {
             val r = grabar(240000L, 14.0, semilla = i.toLong())
-            mem.put(i.toLong() * 7919L + 1, 240000L, r)
+            mem.put(i.toLong() * 7919L + 1, 240000L, r, "Titulo $i", "Artista")
         }
         assertTrue(mem.save())
         val tam = almacen.datos!!.size
@@ -98,26 +98,13 @@ class MemoriaDeCancionesTest {
     }
 
     @Test
-    fun lruExpulsaLaMasAntigua() {
-        val mem = MemoriaDeCanciones(AlmacenFalso(), 3)
-        for (i in 1..3) mem.put(i.toLong(), 100000L, grabar(100000L, 4.0, semilla = i.toLong()))
-        assertNotNull(mem.get(1L, 100000L))
-        mem.put(4L, 100000L, grabar(100000L, 4.0, semilla = 9L))
-        assertEquals(3, mem.tamano)
-        assertNull(mem.get(2L, 100000L))
-        assertNotNull(mem.get(1L, 100000L))
-        assertNotNull(mem.get(3L, 100000L))
-        assertNotNull(mem.get(4L, 100000L))
-    }
-
-    @Test
     fun guardaYRecargaYToleraDuracion() {
         val almacen = AlmacenFalso()
         val mem = MemoriaDeCanciones(almacen)
         val k = MemoriaDeCanciones.clave("Song  Name!", "The Artist")
         assertEquals(k, MemoriaDeCanciones.clave("song name", "the artist"))
         val r = grabar(180000L, 6.0)
-        mem.put(k, 180000L, r)
+        mem.put(k, 180000L, r, "Song Name", "The Artist")
         mem.save()
         val otra = MemoriaDeCanciones(almacen)
         val n = otra.get(k, 181500L)!!
@@ -130,7 +117,7 @@ class MemoriaDeCancionesTest {
     fun noEscribeSiNoHayCambios() {
         val almacen = AlmacenFalso()
         val mem = MemoriaDeCanciones(almacen)
-        mem.put(1L, 100000L, grabar(100000L, 4.0))
+        mem.put(1L, 100000L, grabar(100000L, 4.0), "t")
         mem.save()
         mem.save()
         assertEquals(1, almacen.escrituras)
@@ -140,7 +127,7 @@ class MemoriaDeCancionesTest {
     fun archivoCorruptoOTruncadoSeIgnora() {
         val almacen = AlmacenFalso()
         val mem = MemoriaDeCanciones(almacen)
-        mem.put(1L, 100000L, grabar(100000L, 4.0))
+        mem.put(1L, 100000L, grabar(100000L, 4.0), "t")
         mem.save()
         val bueno = almacen.datos!!
         val casos = ArrayList<ByteArray>()
@@ -157,7 +144,7 @@ class MemoriaDeCancionesTest {
             val m = MemoriaDeCanciones(a)
             assertEquals(0, m.tamano)
             assertNull(m.get(1L, 100000L))
-            assertTrue(m.put(2L, 100000L, grabar(100000L, 4.0)))
+            assertTrue(m.put(2L, 100000L, grabar(100000L, 4.0), "t"))
             assertTrue(m.save())
         }
     }
@@ -168,7 +155,7 @@ class MemoriaDeCancionesTest {
         dir.mkdirs()
         val f = File(dir, "canciones.bin")
         val mem = MemoriaDeCanciones(AlmacenEnArchivo(f))
-        mem.put(1L, 100000L, grabar(100000L, 4.0))
+        mem.put(1L, 100000L, grabar(100000L, 4.0), "t")
         assertTrue(mem.save())
         assertTrue(f.isFile)
         assertFalse(File(dir, "canciones.bin.tmp").exists())
@@ -200,16 +187,16 @@ class MemoriaDeCancionesTest {
             return r
         }
         val a = grabarReal(50000, dur)
-        mem.put(1L, dur, a)
+        mem.put(1L, dur, a, "t")
         val covA = mem.cobertura(1L, dur)
         assertTrue(covA in 0.45f..0.55f)
         val b = grabarReal(0, 50000)
-        assertTrue(mem.put(1L, dur, b))
+        assertTrue(mem.put(1L, dur, b, "t"))
         val total = mem.get(1L, dur)!!
         assertEquals(reales.size, total.cantidad)
         assertTrue(mem.cobertura(1L, dur) > 0.95f)
         val peor = grabarReal(80000, dur)
-        assertFalse(mem.put(1L, dur, peor))
+        assertFalse(mem.put(1L, dur, peor, "t"))
         assertEquals(reales.size, mem.get(1L, dur)!!.cantidad)
     }
 
@@ -315,12 +302,12 @@ class MemoriaDeCancionesTest {
         val mem = MemoriaDeCanciones(AlmacenFalso())
         val dur = 100000L
         val a = grabar(dur, 4.0, 0, 50000, 1L)
-        mem.put(1L, dur, a)
+        mem.put(1L, dur, a, "t")
         val menos = grabar(dur, 4.0, 0, 30000, 2L)
-        assertFalse(mem.put(1L, dur, menos.aNotas(), menos.mascaraCopia(), false))
+        assertFalse(mem.put(1L, dur, menos.aNotas(), menos.mascaraCopia(), false, "t"))
         assertEquals(a.cantidad, mem.get(1L, dur)!!.cantidad)
         val mas = grabar(dur, 4.0, 0, 90000, 3L)
-        assertTrue(mem.put(1L, dur, mas.aNotas(), mas.mascaraCopia(), false))
+        assertTrue(mem.put(1L, dur, mas.aNotas(), mas.mascaraCopia(), false, "t"))
         assertEquals(mas.cantidad, mem.get(1L, dur)!!.cantidad)
         assertTrue(mem.cobertura(1L, dur) > 0.85f)
     }
@@ -339,7 +326,7 @@ class MemoriaDeCancionesTest {
     fun cancionConocidaSeGuardaSiempreAlTerminar() {
         val almacen = AlmacenFalso()
         val mem = MemoriaDeCanciones(almacen)
-        mem.put(1L, 100000L, grabar(100000L, 4.0))
+        mem.put(1L, 100000L, grabar(100000L, 4.0), "t")
         mem.save()
         val antes = almacen.escrituras
         mem.get(1L, 100000L)

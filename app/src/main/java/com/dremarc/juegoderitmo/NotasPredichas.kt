@@ -87,6 +87,12 @@ class NotasPredichas {
 
     fun nota(i: Int): NotaPredicha = visibles[i]!!
 
+    fun sembrarTempo(bpmGuardado: Double) {
+        if (periodoMs > 0.0 || bpmGuardado <= 0.0) return
+        periodoMs = 60000.0 / bpmGuardado
+        bpm = bpmGuardado
+    }
+
     fun reiniciar() {
         for (n in pool) n.viva = false
         globalInicio = 0

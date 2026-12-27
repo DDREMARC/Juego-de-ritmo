@@ -290,6 +290,20 @@ class Partida(
         objetivoY = objetivo.coerceIn(MARGEN_Y, 1f - MARGEN_Y)
     }
 
+    val relojDeLaCancionMs: Double get() = relojDeLaCancion
+
+    fun sembrarRitmo(periodoMs: Double, faseDeCancionMs: Double): Boolean {
+        val q = relojDeLaCancion
+        if (q.isNaN()) return false
+        if (predictor.periodoMs <= 0.0 && periodoMs > 0.0) {
+            var f = (faseDeCancionMs - q) % periodoMs
+            if (f < 0.0) f += periodoMs
+            predictor.sembrar(periodoMs, f, CONFIANZA_DE_RITMO_GUARDADO)
+            caidas.sembrarTempo(60000.0 / periodoMs)
+        }
+        return true
+    }
+
     fun reiniciar() {
         fase = FaseDePartida.CALMA
         vertices = VERTICES_INICIALES
@@ -1968,6 +1982,7 @@ class Partida(
         const val MAXIMO_DE_VERTICES = 8
         const val VERTICES_PARA_PERDER = 2
         const val UMBRAL_DE_CONFIANZA = 0.35f
+        const val CONFIANZA_DE_RITMO_GUARDADO = 0.4f
         const val R_JUGADOR = 0.045f
         const val MARGEN_Y = 0.08f
         const val MS_SOLIDO = 450f
