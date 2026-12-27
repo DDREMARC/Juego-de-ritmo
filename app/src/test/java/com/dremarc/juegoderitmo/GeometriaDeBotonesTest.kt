@@ -46,4 +46,28 @@ class GeometriaDeBotonesTest {
         assertTrue(GeometriaDeBotones.seTocan(100f, 80f, 100f, 20f, 170f, 80f, 100f, 20f))
         assertFalse(GeometriaDeBotones.seTocan(100f, 80f, 100f, 20f, 300f, 80f, 100f, 20f))
     }
+
+    @Test fun `repartir en fila deja los botones centrados y separados`() {
+        val rx = floatArrayOf(0f, 104f, 54f, 108f)
+        val x = FloatArray(4)
+        GeometriaDeBotones.repartirEnFila(320f, 24f, rx, x, 1, 3)
+        val izquierda = x[1] - rx[1]
+        val derecha = x[3] + rx[3]
+        assertEquals(320f, (izquierda + derecha) / 2f, 0.001f)
+        assertTrue(izquierda >= 0f && derecha <= 640f)
+        assertEquals(24f, (x[2] - rx[2]) - (x[1] + rx[1]), 0.001f)
+        assertEquals(24f, (x[3] - rx[3]) - (x[2] + rx[2]), 0.001f)
+        assertFalse(GeometriaDeBotones.seTocan(x[1], rx[1], 100f, 20f, x[2], rx[2], 100f, 20f))
+        assertFalse(GeometriaDeBotones.seTocan(x[2], rx[2], 100f, 20f, x[3], rx[3], 100f, 20f))
+        assertEquals(0f, x[0], 0f)
+    }
+
+    @Test fun `un solo boton en fila queda en el centro`() {
+        val rx = floatArrayOf(90f)
+        val x = FloatArray(1)
+        GeometriaDeBotones.repartirEnFila(400f, 24f, rx, x, 0, 1)
+        assertEquals(400f, x[0], 0.001f)
+        GeometriaDeBotones.repartirEnFila(400f, 24f, rx, x, 0, 0)
+        assertEquals(400f, x[0], 0.001f)
+    }
 }

@@ -12,8 +12,15 @@ interface PuenteConLaApp {
     val musicaSonando: FichaDeMusica? get() = null
     val accesoALaMusica: Boolean get() = false
     val historialDeModos: String get() = ""
+    val memoriaDeCanciones: MemoriaDeCanciones? get() = null
 
     fun guardarHistorialDeModos(texto: String) {}
+
+    fun fijarSincronia(ms: Int) {}
+
+    fun vibrar(ms: Int) {}
+
+    fun registrarAlPausar(accion: () -> Unit) {}
 
     fun pedirAccesoALaMusica() {}
     fun pedirPermiso()
