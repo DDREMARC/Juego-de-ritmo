@@ -228,6 +228,8 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     val cobertura: Float
         get() = if (buckets == 0) 0f else cubiertos.toFloat() / buckets.toFloat()
 
+    fun porcentaje(): Int = if (buckets <= 0) -1 else FusionDeNotas.porcentajeDe(cubiertos, buckets)
+
     fun mascaraCopia(): ByteArray = mascara.copyOf((buckets + 7) / 8)
 
     fun aNotas(): NotasGuardadas {

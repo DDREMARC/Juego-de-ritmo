@@ -167,7 +167,7 @@ class MemoriaDeLaCancion(
         @Synchronized get() = confirmadas
 
     val porcentajeCapturado: Int
-        @Synchronized get() = if (guardadas != null) porcentajeGuardado else if (cancionActiva) FusionDeNotas.porcentaje(registro.mascaraCopia(), duracionMs.toInt()) else -1
+        @Synchronized get() = if (guardadas != null) porcentajeGuardado else if (cancionActiva) registro.porcentaje() else -1
 
     val grabando: Boolean
         @Synchronized get() = cancionActiva

@@ -209,6 +209,7 @@ class JuegoGdx(
     private var textoDeLaPosicion = ""
     private var textoDeLaCancion = ""
     private val lineaDeCaptura = LineaDeCaptura()
+    private val textoDeCalmaEnCache = TextoDeCalmaEnCache()
     private val ritmoDeLaLinea = RitmoDeMuestreo(0.25f)
     private val textoDeCapturaDelHud = TextoEnCache()
     private val textoDeCapturaDelMenu = TextoEnCache()
@@ -2355,7 +2356,7 @@ class JuegoGdx(
             val aviso = when {
                 !oyendo -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
-                partida.fase == FaseDePartida.CALMA -> textoDeCalma(modo.escena, ciclo.memoria.porcentajeCapturado, ciclo.memoria.activa)
+                partida.fase == FaseDePartida.CALMA -> textoDeCalmaEnCache.de(modo.escena, ciclo.memoria.porcentajeCapturado, ciclo.memoria.activa)
                 verPista && pistaDelModo == ClavesDePista.NAVE -> TEXTO_NAVE
                 verPista && pistaDelModo == ClavesDePista.OLA -> TEXTO_OLA
                 verPista && pistaDelModo == ClavesDePista.MONIGOTE -> TEXTO_MONIGOTE

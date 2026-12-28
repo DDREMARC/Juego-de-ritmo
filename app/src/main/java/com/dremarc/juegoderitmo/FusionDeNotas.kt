@@ -45,10 +45,13 @@ object FusionDeNotas {
     fun porcentaje(m: ByteArray, duracionMs: Int): Int {
         val buckets = (duracionMs + 999) / 1000
         if (m.isEmpty() || buckets <= 0) return -1
-        val c = contarBits(m, buckets)
-        if (c == 0) return 0
-        if (c == buckets) return 100
-        return (c * 100L / buckets).toInt().coerceIn(1, 99)
+        return porcentajeDe(contarBits(m, buckets), buckets)
+    }
+
+    fun porcentajeDe(cubiertos: Int, buckets: Int): Int {
+        if (cubiertos == 0) return 0
+        if (cubiertos == buckets) return 100
+        return (cubiertos * 100L / buckets).toInt().coerceIn(1, 99)
     }
 
     const val MAX_NUDGE_MS = MARGEN_MS
