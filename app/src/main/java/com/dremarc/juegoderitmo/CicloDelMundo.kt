@@ -127,7 +127,7 @@ class CicloDelMundo(
             if (guardado != null && guardado !== ritmoAplicado && partida.sembrarRitmo(guardado.periodoMs, guardado.faseMs)) {
                 ritmoAplicado = guardado
             }
-            if (activo) {
+            if (activo && ficha?.esMusica != false) {
                 val predictor = partida.predictor
                 memoria.muestrearRitmo(predictor.periodoMs, predictor.faseMs, predictor.confianza, partida.relojDeLaCancionMs, horaMs)
             }

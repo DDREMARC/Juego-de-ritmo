@@ -45,10 +45,125 @@ object FusionDeNotas {
     fun porcentaje(m: ByteArray, duracionMs: Int): Int {
         val buckets = (duracionMs + 999) / 1000
         if (m.isEmpty() || buckets <= 0) return -1
-        val c = contarBits(m, buckets)
-        if (c == 0) return 0
-        if (c == buckets) return 100
-        return (c * 100L / buckets).toInt().coerceIn(1, 99)
+        return porcentajeDe(contarBits(m, buckets), buckets)
+    }
+
+    fun porcentajeDe(cubiertos: Int, buckets: Int): Int {
+        if (cubiertos == 0) return 0
+        if (cubiertos == buckets) return 100
+        return (cubiertos * 100L / buckets).toInt().coerceIn(1, 99)
+    }
+
+    const val MAX_NUDGE_MS = 15
+    const val VOTOS_PARA_ESTABLE = 4
+
+    fun reforzar(
+        gT: IntArray,
+        gK: ByteArray,
+        gV: ByteArray,
+        gN: Int,
+        cT: IntArray,
+        cK: ByteArray,
+        cD: IntArray,
+        cN: Int,
+    ): Int {
+        val tocada = BooleanArray(gN)
+        var reforzadas = 0
+        for (c in 0 until cN) {
+            var j = primeroDesde(gT, gN, cT[c] - MARGEN_MS)
+            var mejor = -1
+            var mejorD = Int.MAX_VALUE
+            while (j < gN && gT[j] <= cT[c] + MARGEN_MS) {
+                if (!tocada[j] && gK[j] == cK[c]) {
+                    val d = Math.abs(gT[j] - cT[c])
+                    if (d < mejorD) {
+                        mejorD = d
+                        mejor = j
+                    }
+                }
+                j++
+            }
+            if (mejor < 0) continue
+            tocada[mejor] = true
+            val p = maxOf(gV[mejor].toInt(), 1)
+            if (p < VOTOS_PARA_ESTABLE) {
+                val paso = Math.round(cD[c].coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
+                val minimo = if (mejor > 0) gT[mejor - 1] else 0
+                val maximo = if (mejor + 1 < gN) gT[mejor + 1] else Int.MAX_VALUE
+                gT[mejor] = (gT[mejor] + paso).coerceIn(minimo, maximo)
+            }
+            gV[mejor] = minOf(MAX_VOTOS, p + 1).toByte()
+            reforzadas++
+        }
+        return reforzadas
+    }
+
+    fun reforzarOidas(
+        gT: IntArray,
+        gK: ByteArray,
+        gV: ByteArray,
+        gD: ByteArray?,
+        gN: Int,
+        cT: IntArray,
+        cK: ByteArray,
+        cN: Int,
+        duracionMs: Int,
+        maxNotas: Int,
+        outT: IntArray,
+        outK: ByteArray,
+        outV: ByteArray,
+        outD: ByteArray,
+        cuenta: IntArray,
+    ): Int {
+        val marca = BooleanArray(gN + cN + 1)
+        for (i in 0 until gN) {
+            outT[i] = gT[i]
+            outK[i] = gK[i]
+            outV[i] = maxOf(gV[i].toInt(), 1).toByte()
+            outD[i] = if (gD != null && i < gD.size) gD[i] else 0
+        }
+        var n = gN
+        var reforzadas = 0
+        var anadidas = 0
+        for (c in 0 until cN) {
+            val t = cT[c]
+            val k = cK[c].toInt()
+            if (t < 0 || t > duracionMs || k < 0 || k > 2) continue
+            val j = cercana(outT, outK, n, t, cK[c])
+            if (j >= 0) {
+                if (marca[j]) continue
+                marca[j] = true
+                val p = outV[j].toInt()
+                if (p < VOTOS_PARA_ESTABLE) {
+                    val paso = Math.round((t - outT[j]).coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
+                    val minimo = if (j > 0) outT[j - 1] else 0
+                    val maximo = if (j + 1 < n) outT[j + 1] else Int.MAX_VALUE
+                    outT[j] = (outT[j] + paso).coerceIn(minimo, maximo)
+                }
+                outV[j] = minOf(MAX_VOTOS, p + 1).toByte()
+                reforzadas++
+            } else if (n < maxNotas) {
+                val p = primeroDesde(outT, n, t + 1)
+                val resto = n - p
+                if (resto > 0) {
+                    System.arraycopy(outT, p, outT, p + 1, resto)
+                    System.arraycopy(outK, p, outK, p + 1, resto)
+                    System.arraycopy(outV, p, outV, p + 1, resto)
+                    System.arraycopy(outD, p, outD, p + 1, resto)
+                    System.arraycopy(marca, p, marca, p + 1, resto)
+                }
+                outT[p] = t
+                outK[p] = cK[c]
+                outV[p] = 1
+                outD[p] = 0
+                marca[p] = true
+                n++
+                anadidas++
+            }
+        }
+        cuenta[0] = reforzadas
+        cuenta[1] = anadidas
+        return n
     }
 
     fun empacarVotos(votos: ByteArray, cantidad: Int): ByteArray {

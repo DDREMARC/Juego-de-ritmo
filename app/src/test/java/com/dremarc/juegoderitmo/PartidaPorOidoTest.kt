@@ -161,17 +161,6 @@ class PartidaPorOidoTest {
     }
 
     @Test
-    fun alReiniciarSeBorranLasCaidasRetiradas() {
-        val almacen = AlmacenDePrueba()
-        correr(true, almacen, 0.0, 2.0, 1, false, 70, grabar = true)
-        correr(true, almacen, 0.0, 2.0, 1, false, 30)
-        val p = ultimaPartida!!
-        assertTrue("retiradas ${p.caidasRetiradas}", p.caidasRetiradas > 0)
-        p.reiniciar()
-        assertEquals(0, p.caidasRetiradas)
-    }
-
-    @Test
     fun unGolpeDeGravesSinGolpeGlobalLlegaAlCalibrador() {
         val p = Partida(MundoLateral())
         for (i in 0 until 120) p.avanzarCalibracion(dt, true, false, 0f, i % 30 == 0)

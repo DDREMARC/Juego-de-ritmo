@@ -62,4 +62,6 @@ object TextosDeCaptura {
 
 object JuegoALaVista {
     @Volatile var activo = false
+
+    fun calcular(oidoDisponible: Boolean, enPrimerPlano: Boolean): Boolean = oidoDisponible && enPrimerPlano
 }

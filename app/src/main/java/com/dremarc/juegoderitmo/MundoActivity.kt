@@ -70,7 +70,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     @Volatile override var oidoDisponible = false
         private set(valor) {
             field = valor
-            JuegoALaVista.activo = valor && enPrimerPlano
+            JuegoALaVista.activo = JuegoALaVista.calcular(valor, enPrimerPlano)
         }
 
     @Volatile private var enPrimerPlano = false
@@ -155,6 +155,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         oidoDisponible = tienePermiso && oido.abrir()
         if (tienePermiso) permisoDenegado = false
         super.onResume()
+        ajustarElTimbre()
         arrancarElLectorDeMusica()
         if (modoCapturador) arrancarLaCaptura()
         if (!yaBusco) buscarActualizacion(enSilencio = true)
@@ -168,14 +169,23 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         super.onPause()
         lectorDeMusica?.shutdownNow()
         lectorDeMusica = null
+        musica.cerrar()
         getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(alCambiarLaSalida)
         oido.cerrar()
         enPrimerPlano = false
         oidoDisponible = false
+        ajustarElTimbre()
         cancelarTrabajo()
     }
 
+    override fun onStop() {
+        ajustarElTimbre()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        enPrimerPlano = false
+        ajustarElTimbre()
         alcance.cancel()
         super.onDestroy()
     }
@@ -295,6 +305,56 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
                 else -> encenderLaCaptura()
             }
         }
+    }
+
+    override val silencioJugando: Boolean
+        get() = preferencias.getBoolean(TextosDeSilencio.CLAVE, false)
+
+    override fun fijarSilencioJugando(encendido: Boolean) {
+        runOnUiThread {
+            preferencias.edit().putBoolean(TextosDeSilencio.CLAVE, encendido).apply()
+            avisoDeCaptura = ""
+            ajustarElTimbre()
+        }
+    }
+
+    private fun ajustarElTimbre() {
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        val previo = preferencias.getInt(TextosDeSilencio.CLAVE_PREVIO, TimbreDeJuego.SIN_MODO)
+        val puesto = preferencias.getInt(TextosDeSilencio.CLAVE_PUESTO, TimbreDeJuego.SIN_MODO)
+        val accion = TimbreDeJuego.decidir(silencioJugando, enPrimerPlano, previo, puesto, audio.ringerMode)
+        when (accion) {
+            TimbreDeJuego.Accion.NADA -> {}
+            TimbreDeJuego.Accion.SOLTAR -> olvidarElTimbre()
+            TimbreDeJuego.Accion.RESTAURAR -> {
+                try {
+                    audio.ringerMode = previo
+                    olvidarElTimbre()
+                } catch (e: SecurityException) {
+                }
+            }
+            TimbreDeJuego.Accion.PONER -> {
+                val antes = audio.ringerMode
+                preferencias.edit()
+                    .putInt(TextosDeSilencio.CLAVE_PREVIO, antes)
+                    .putInt(TextosDeSilencio.CLAVE_PUESTO, TimbreDeJuego.VIBRAR)
+                    .commit()
+                try {
+                    audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                } catch (e: SecurityException) {
+                    olvidarElTimbre()
+                    preferencias.edit().putBoolean(TextosDeSilencio.CLAVE, false).apply()
+                    avisoDeCaptura = TextosDeSilencio.NO_SE_PUDO
+                }
+            }
+        }
+    }
+
+    private fun olvidarElTimbre() {
+        preferencias.edit()
+            .remove(TextosDeSilencio.CLAVE_PREVIO)
+            .remove(TextosDeSilencio.CLAVE_PUESTO)
+            .commit()
     }
 
     override fun registrarAlPausar(accion: () -> Unit) {

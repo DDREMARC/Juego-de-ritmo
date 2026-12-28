@@ -40,6 +40,14 @@ class JuegoGdx(
     private var zoomDelCuadro = 1f
     private var segundosDelResultadoDeCalibracion = 0f
     private var segundosDelAvisoDeAudio = 0f
+    private var segundosDelAvisoDeSilencio = 0f
+    private var indiceDelBotonDeSilencio = -1
+    private var altoDelAvisoDeSilencio = 0f
+    private var anchoDelAvisoDeSilencio = -1f
+    private var altoDeLaNotaDeSilencio = 0f
+    private var anchoDeLaNotaDeSilencio = -1f
+    private val textoDelAvisoDeSilencio = TextoEnCache()
+    private val textoDeLaNotaDeSilencio = TextoEnCache()
     private val textoDelAvisoDeAudio = TextoEnCache()
     private val barras = BarrasDeEcualizador(CANTIDAD_DE_BARRAS)
     private val nivelesDeBarras = FloatArray(3)
@@ -125,6 +133,7 @@ class JuegoGdx(
     private var saludAnterior = 1f
     private var vidaBrillo = 0f
     private val teclaPulsada = BooleanArray(RutaDeToques.CARRILES)
+    private val cercaniaDeNota = FloatArray(RutaDeToques.CARRILES)
     private val gestoInicioY = FloatArray(MAXIMO_DE_DEDOS)
     private val tintesDelPiano = arrayOf(
         floatArrayOf(VERDE_R, VERDE_G, VERDE_B),
@@ -199,6 +208,13 @@ class JuegoGdx(
     private var tituloDeLaFicha = ""
     private var textoDeLaPosicion = ""
     private var textoDeLaCancion = ""
+    private val lineaDeCaptura = LineaDeCaptura()
+    private val textoDeCalmaEnCache = TextoDeCalmaEnCache()
+    private val ritmoDeLaLinea = RitmoDeMuestreo(0.25f)
+    private val textoDeCapturaDelHud = TextoEnCache()
+    private val textoDeCapturaDelMenu = TextoEnCache()
+    private val textoDeCapturaDeLaLista = TextoEnCache()
+    private var anchoDelTituloDeLaLista = 0f
     private var segundosParaTextoDePuntos = 0f
     private var textoFinal = ""
     private var textoDeTiempo = ""
@@ -361,6 +377,7 @@ class JuegoGdx(
             segundosDelResultadoDeCalibracion += segundos
         }
         segundosDelAvisoDeAudio = max(0f, segundosDelAvisoDeAudio - segundos)
+        segundosDelAvisoDeSilencio = max(0f, segundosDelAvisoDeSilencio - segundos)
         construirBotones()
         atenderToques()
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
@@ -774,6 +791,11 @@ class JuegoGdx(
                 B_SINCRO_MAS -> puente.ajustarSincronia(10)
                 B_MUSICA -> puente.pedirAccesoALaMusica()
                 B_CAPTURADOR -> puente.fijarModoCapturador(!puente.modoCapturador)
+                B_SILENCIO -> {
+                    val nuevo = !puente.silencioJugando
+                    puente.fijarSilencioJugando(nuevo)
+                    segundosDelAvisoDeSilencio = if (nuevo) SEGUNDOS_DEL_AVISO_DE_SILENCIO else 0f
+                }
                 B_CALIBRAR -> if (!partida.iniciarCalibracion()) segundosDelAvisoDeAudio = SEGUNDOS_DEL_AVISO_DE_AUDIO
             }
             return
@@ -894,6 +916,7 @@ class JuegoGdx(
                     botonX[musica] = ancho - margenDerecho - 24f * d - botonRx[musica]
                 }
                 if (puente.tienePermiso && puente.oidoDisponible) agregarBotonDeCaptura(subida)
+                agregarBotonDeSilencio(subida)
                 if (anchoDelTitulo <= 0f) {
                     medida.setText(fuenteTitulo, TEXTO_DEL_TITULO)
                     anchoDelTitulo = medida.width
@@ -916,6 +939,37 @@ class JuegoGdx(
                 agregarBoton(B_MENU, "Menú", centro + ancho * 0.16f, alto * 0.26f + subida, false)
             }
             Pantalla.JUEGO -> {}
+        }
+    }
+
+    private fun agregarBotonDeSilencio(subida: Float) {
+        indiceDelBotonDeSilencio = -1
+        if (cantidadDeBotones >= MAXIMO_DE_BOTONES || cantidadDeBotones == 0) return
+        val d = Gdx.graphics.density
+        val izquierda = Disposicion.izquierdaDeLaColumnaDeSilencio(margenIzquierdo, d)
+        val derecha = Disposicion.derechaDeLaColumnaDeSilencio(ancho, botonRx[0], d)
+        val columna = Disposicion.anchoDeLaColumnaDeCaptura(izquierda, derecha)
+        val limite = Disposicion.anchoDelTextoDeCaptura(columna, d)
+        val texto = TextosDeSilencio.boton(puente.silencioJugando)
+        medida.setText(fuentePequena, texto, fuentePequena.color, limite, Align.center, true)
+        val anchoDelTexto = min(limite, medida.width)
+        val altoDelTexto = medida.height
+        val i = cantidadDeBotones++
+        botonId[i] = B_SILENCIO
+        botonTexto[i] = texto
+        botonX[i] = (izquierda + derecha) / 2f
+        botonY[i] = Disposicion.yDelBotonDeCaptura(alto) + subida
+        botonRx[i] = Disposicion.rxDelBotonDeCaptura(anchoDelTexto, d)
+        botonRy[i] = Disposicion.ryDelBotonDeCaptura(altoDelTexto, d)
+        botonGrande[i] = false
+        botonOcupado[i] = false
+        botonAnchoDeTexto[i] = limite
+        botonAltoDeTexto[i] = altoDelTexto
+        indiceDelBotonDeSilencio = i
+        if (anchoDeLaNotaDeSilencio != limite) {
+            medida.setText(fuentePequena, TextosDeSilencio.NOTA, fuentePequena.color, limite, Align.center, true)
+            altoDeLaNotaDeSilencio = medida.height
+            anchoDeLaNotaDeSilencio = limite
         }
     }
 
@@ -1036,6 +1090,10 @@ class JuegoGdx(
     }
 
     private fun actualizarTextos() {
+        if (ritmoDeLaLinea.toca(Gdx.graphics.deltaTime)) {
+            val m = ciclo.memoria
+            lineaDeCaptura.actualizarDesde(JuegoALaVista.activo, m.tituloDeLaCancion, m.porcentajeCapturado, MarcadorDeCaptura.COMPARTIDO, TimeUtils.nanoTime() / 1_000_000.0)
+        }
         segundosParaTextoDePuntos -= Gdx.graphics.deltaTime
         if (partida.puntos != puntosMostrados && (segundosParaTextoDePuntos <= 0f || partida.fase == FaseDePartida.TERMINADA)) {
             puntosMostrados = partida.puntos
@@ -1228,6 +1286,10 @@ class JuegoGdx(
                 alfa *= (1f - desvanece) * 0.7f
             }
             if (alfa <= 0.01f) continue
+            if (estado != NotaPredicha.FALLIDA) {
+                val llegada = ((p - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                if (llegada > cercaniaDeNota[k]) cercaniaDeNota[k] = llegada
+            }
             val largo = partida.largoDeNotaCayendo(i)
             if (largo > 0f && estado != NotaPredicha.FALLIDA) {
                 val pf = max(0f, p - largo)
@@ -1238,7 +1300,7 @@ class JuegoGdx(
                 formas.setColor(r, g, b, 0.5f * alfa)
                 formas.rectLine(x, y, xf, yf, max(2f * d, rx * 0.5f))
             }
-            formas.setColor(r, g, b, 0.22f * alfa)
+            formas.setColor(r, g, b, 0.3f * alfa)
             formas.triangle(x - rx, y, x, y + ry, x + rx, y)
             formas.triangle(x - rx, y, x + rx, y, x, y - ry)
             formas.setColor(r, g, b, alfa)
@@ -1774,11 +1836,32 @@ class JuegoGdx(
             val foco = if (k == lider) 1f else 0.4f
             val abajoPulsada = if (teclaPulsada[k]) 1f else 0f
             val luz = abajoPulsada
-            formas.setColor(t[0], t[1], t[2], (0.04f + 0.14f * foco + 0.10f * luz) * a)
+            val cerca = cercaniaDeNota[k]
+            cercaniaDeNota[k] = 0f
+            val claroR = t[0] + (1f - t[0]) * 0.6f
+            val claroG = t[1] + (1f - t[1]) * 0.6f
+            val claroB = t[2] + (1f - t[2]) * 0.6f
+            val mitad = rx * 1.3f
+            formas.setColor(claroR, claroG, claroB, (0.14f + 0.30f * cerca + 0.40f * luz) * a)
+            formas.rectLine(cx - mitad, cy, cx + mitad, cy, (1.4f + 1.4f * cerca) * d)
+            formas.rectLine(cx - mitad, cy - 5f * d, cx - mitad, cy + 5f * d, 1.4f * d)
+            formas.rectLine(cx + mitad, cy - 5f * d, cx + mitad, cy + 5f * d, 1.4f * d)
+            if (k == lider) {
+                formas.setColor(t[0], t[1], t[2], 0.16f * a)
+                romboRecto(cx, cy, rx * 1.12f, ry * 1.12f, 4.5f * d)
+            }
+            formas.setColor(t[0], t[1], t[2], (0.04f + 0.14f * foco + 0.26f * luz) * a)
             formas.triangle(cx - rx, cy, cx, cy + ry, cx + rx, cy)
             formas.triangle(cx - rx, cy, cx + rx, cy, cx, cy - ry)
-            formas.setColor(t[0], t[1], t[2], 0.8f * foco * a)
-            romboAMano(cx, cy, rx, ry, 70 + k, (1.6f + 1.2f * foco) * d)
+            formas.setColor(t[0], t[1], t[2], min(1f, 0.8f * foco + 0.25f * luz) * a)
+            romboAMano(cx, cy, rx, ry, 70 + k, (1.6f + 1.2f * foco + 1.2f * luz) * d)
+            if (luz > 0f) {
+                formas.setColor(claroR, claroG, claroB, 0.30f * a)
+                formas.triangle(cx - rx * 0.62f, cy, cx, cy + ry * 0.62f, cx + rx * 0.62f, cy)
+                formas.triangle(cx - rx * 0.62f, cy, cx + rx * 0.62f, cy, cx, cy - ry * 0.62f)
+                formas.setColor(claroR, claroG, claroB, 0.9f * a)
+                romboRecto(cx, cy, rx * 0.62f, ry * 0.62f, 1.8f * d)
+            }
             val anillo = anilloDelCarril[k]
             if (anillo > 0f) {
                 val p = 1f - anillo
@@ -1892,7 +1975,8 @@ class JuegoGdx(
         'L' -> LETRA_L
         'N' -> LETRA_N
         'T' -> LETRA_T
-        'G' -> LETRA_G
+        'P' -> LETRA_P
+        'F' -> LETRA_F
         'R' -> LETRA_R
         else -> LETRA_A
     }
@@ -1936,6 +2020,13 @@ class JuegoGdx(
                 ay = by
             }
         }
+    }
+
+    private fun romboRecto(cx: Float, cy: Float, rx: Float, ry: Float, grosor: Float) {
+        formas.rectLine(cx - rx, cy, cx, cy + ry, grosor)
+        formas.rectLine(cx, cy + ry, cx + rx, cy, grosor)
+        formas.rectLine(cx + rx, cy, cx, cy - ry, grosor)
+        formas.rectLine(cx, cy - ry, cx - rx, cy, grosor)
     }
 
     private fun romboPunteado(cx: Float, cy: Float, rx: Float, ry: Float, d: Float) {
@@ -2192,6 +2283,11 @@ class JuegoGdx(
             fuenteTitulo.draw(lote, TEXTO_DEL_TITULO, 0f, alto * Disposicion.Y_TITULO + subida, ancho, Align.center, false)
             fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f * v)
             fuentePequena.draw(lote, textoDeVersion, 0f, alto * Disposicion.Y_VERSION + subida, ancho, Align.center, false)
+            val textoVivo = lineaDeCaptura.texto
+            if (textoVivo.isNotEmpty()) {
+                val xVivo = margenIzquierdo + 24f * d
+                textoDeCapturaDelMenu.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.85f * v, xVivo, alto * Disposicion.Y_VERSION + subida - 24f * d, ancho - margenIzquierdo - margenDerecho - 48f * d, Align.center, false, "…")
+            }
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
             val aviso = puente.avisoDeActualizacion.ifEmpty { TextosDeCaptura.aviso(puente.modoCapturador, puente.accesoALaMusica, puente.avisoDeCaptura) }
             val sugerencia = if (puente.oidoDisponible && ciclo.estado != Estado.OYENDO) mensaje(ciclo.estado) else ""
@@ -2199,13 +2295,30 @@ class JuegoGdx(
                 fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.85f * v)
                 fuentePequena.draw(lote, puente.etiquetaDeSincronia, sincroX, sincroY + fuentePequena.capHeight / 2f, ancho, Align.left, false)
             }
-            if (segundosDelAvisoDeAudio > 0f) {
+            val avisoDeSilencio = segundosDelAvisoDeSilencio > 0f && puente.silencioJugando && puente.avisoDeCaptura.isEmpty()
+            if (indiceDelBotonDeSilencio in 0 until cantidadDeBotones && botonId[indiceDelBotonDeSilencio] == B_SILENCIO) {
+                val k = indiceDelBotonDeSilencio
+                textoDeLaNotaDeSilencio.dibujar(
+                    lote, fuentePequena, TextosDeSilencio.NOTA, TINTA_R, TINTA_G, TINTA_B, 0.7f * v,
+                    botonX[k] - botonAnchoDeTexto[k] / 2f, botonY[k] - botonRy[k] - 6f * d, botonAnchoDeTexto[k], Align.center, true,
+                )
+            }
+            if (avisoDeSilencio) {
+                val limite = ancho * 0.9f
+                if (anchoDelAvisoDeSilencio != limite) {
+                    medida.setText(fuentePequena, TextosDeSilencio.AVISO, fuentePequena.color, limite, Align.center, true)
+                    altoDelAvisoDeSilencio = medida.height
+                    anchoDelAvisoDeSilencio = limite
+                }
+                val yBase = yDelAvisoDelMenu + subida + altoDelAvisoDeSilencio - fuentePequena.capHeight
+                textoDelAvisoDeSilencio.dibujar(lote, fuentePequena, TextosDeSilencio.AVISO, VERDE_R, VERDE_G, VERDE_B, v, ancho * 0.05f, yBase, limite, Align.center, true)
+            } else if (segundosDelAvisoDeAudio > 0f) {
                 textoDelAvisoDeAudio.dibujar(lote, fuenteCuerpo, TEXTO_PON_MUSICA, TINTA_R, TINTA_G, TINTA_B, v, 0f, yDelEstadoDelMenu + subida, ancho, Align.center, false)
             } else {
                 fuenteCuerpo.draw(lote, textoDeEstado, 0f, yDelEstadoDelMenu + subida, ancho, Align.center, false)
             }
-            if (aviso.isNotEmpty()) fuentePequena.draw(lote, aviso, 0f, yDelAvisoDelMenu + subida, ancho, Align.center, false)
-            if (sugerencia.isNotEmpty() && textoDeEstado.isEmpty() && segundosDelAvisoDeAudio <= 0f) {
+            if (aviso.isNotEmpty() && !avisoDeSilencio) fuentePequena.draw(lote, aviso, 0f, yDelAvisoDelMenu + subida, ancho, Align.center, false)
+            if (sugerencia.isNotEmpty() && textoDeEstado.isEmpty() && segundosDelAvisoDeAudio <= 0f && !avisoDeSilencio) {
                 fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.8f * v)
                 fuentePequena.draw(lote, sugerencia, 0f, yDelEstadoDelMenu + subida, ancho, Align.center, false)
             }
@@ -2243,7 +2356,7 @@ class JuegoGdx(
             val aviso = when {
                 !oyendo -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
-                partida.fase == FaseDePartida.CALMA -> textoPreparando(modo.escena)
+                partida.fase == FaseDePartida.CALMA -> textoDeCalmaEnCache.de(modo.escena, ciclo.memoria.porcentajeCapturado, ciclo.memoria.activa)
                 verPista && pistaDelModo == ClavesDePista.NAVE -> TEXTO_NAVE
                 verPista && pistaDelModo == ClavesDePista.OLA -> TEXTO_OLA
                 verPista && pistaDelModo == ClavesDePista.MONIGOTE -> TEXTO_MONIGOTE
@@ -2278,6 +2391,10 @@ class JuegoGdx(
         }
         if (hud > 0f && ficha != null) {
             val yFila = 14f * d + fuentePequena.capHeight / 2f
+            val textoVivo = lineaDeCaptura.texto
+            if (textoVivo.isNotEmpty()) {
+                textoDeCapturaDelHud.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, ancho * 0.5f, yFila + 22f * d, ancho * 0.5f - margenDerecho - 24f * d, Align.right, false, "…")
+            }
             textoDeLaPosicionEnCache.dibujar(lote, fuentePequena, textoDeLaPosicion, TINTA_R, TINTA_G, TINTA_B, 0.85f * hud, margenIzquierdo + 24f * d, yFila, ancho, Align.left, false)
             textoDeLaCancionEnCache.dibujar(lote, fuentePequena, textoDeLaCancion, TINTA_R, TINTA_G, TINTA_B, 0.85f * hud, ancho * 0.5f, yFila, ancho * 0.5f - margenDerecho - 24f * d, Align.right, false, "…")
         }
@@ -2325,6 +2442,18 @@ class JuegoGdx(
         val yAyuda = Disposicion.yDeLaAyudaDeLaLista(yTitulo, fuenteCuerpo.capHeight, d)
         val anchoDelEncabezado = max(120f * d, ruta.panelIzquierda - x0 - 16f * d)
         textoDelTituloDeLaLista.dibujar(lote, fuenteCuerpo, TEXTO_TITULO_DE_LA_LISTA, TINTA_R, TINTA_G, TINTA_B, v, x0, yTitulo, anchoDelEncabezado, Align.left, false, "…")
+        val textoVivo = lineaDeCaptura.texto
+        if (textoVivo.isNotEmpty()) {
+            if (anchoDelTituloDeLaLista == 0f) {
+                medida.setText(fuenteCuerpo, TEXTO_TITULO_DE_LA_LISTA)
+                anchoDelTituloDeLaLista = medida.width
+            }
+            val xVivo = x0 + anchoDelTituloDeLaLista + 24f * d
+            val anchoVivo = x0 + anchoDelEncabezado - xVivo
+            if (anchoVivo > 80f * d) {
+                textoDeCapturaDeLaLista.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.9f * v, xVivo, yTitulo - (fuenteCuerpo.capHeight - fuentePequena.capHeight) / 2f, anchoVivo, Align.right, false, "…")
+            }
+        }
         val aviso = selectorDeCaducidad?.aviso ?: ""
         if (aviso.isNotEmpty()) {
             textoDeLaAyudaDeLaLista.dibujar(lote, fuentePequena, aviso, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, yAyuda, anchoDelEncabezado, Align.left, false, "…")
@@ -2521,7 +2650,7 @@ class JuegoGdx(
         const val B_MUSICA = 12
         const val B_SINCRO_MENOS = 10
         const val B_SINCRO_MAS = 11
-        const val TEXTO_PERFECTO = "Great"
+        const val TEXTO_PERFECTO = "Perfecto"
         const val TEXTO_BIEN = "Great"
         const val TEXTO_FALLO = "Bad"
         const val TEXTO_VIDA = "Vida"
@@ -2534,14 +2663,15 @@ class JuegoGdx(
         const val VIDA_BRILLO_SEGUNDOS = 0.45f
         const val MS_MAXIMOS_DE_EDAD_DEL_TOQUE = 200.0
         const val TEXTO_EXCELENTE_A = "EXCELLENT"
-        const val TEXTO_EXCELENTE_B = "GREAT"
+        const val TEXTO_EXCELENTE_B = "PERFECT"
         val LETRA_E = floatArrayOf(0.85f, 1f, 0.1f, 1f, 0.12f, 0.5f, 0.1f, 0f, 0.85f, 0f, -1f, -1f, 0.12f, 0.5f, 0.7f, 0.52f)
         val LETRA_X = floatArrayOf(0.1f, 1f, 0.9f, 0f, -1f, -1f, 0.9f, 1f, 0.1f, 0f)
         val LETRA_C = floatArrayOf(0.9f, 0.85f, 0.6f, 1f, 0.3f, 0.98f, 0.1f, 0.75f, 0.1f, 0.25f, 0.3f, 0f, 0.6f, 0.02f, 0.9f, 0.15f)
         val LETRA_L = floatArrayOf(0.1f, 1f, 0.12f, 0f, 0.85f, 0.02f)
         val LETRA_N = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.9f, 0f, 0.9f, 1f)
         val LETRA_T = floatArrayOf(0.05f, 1f, 0.95f, 0.98f, -1f, -1f, 0.5f, 1f, 0.5f, 0f)
-        val LETRA_G = floatArrayOf(0.9f, 0.85f, 0.6f, 1f, 0.3f, 0.98f, 0.1f, 0.75f, 0.1f, 0.25f, 0.3f, 0f, 0.6f, 0.02f, 0.9f, 0.2f, 0.9f, 0.45f, 0.55f, 0.45f)
+        val LETRA_P = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.7f, 1f, 0.9f, 0.85f, 0.9f, 0.65f, 0.7f, 0.5f, 0.1f, 0.5f)
+        val LETRA_F = floatArrayOf(0.9f, 1f, 0.1f, 1f, 0.1f, 0f, -1f, -1f, 0.1f, 0.5f, 0.7f, 0.52f)
         val LETRA_R = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.7f, 1f, 0.9f, 0.85f, 0.9f, 0.65f, 0.7f, 0.5f, 0.1f, 0.5f, -1f, -1f, 0.5f, 0.5f, 0.9f, 0f)
         val LETRA_A = floatArrayOf(0.1f, 0f, 0.5f, 1f, 0.9f, 0f, -1f, -1f, 0.28f, 0.4f, 0.72f, 0.4f)
         const val REFLEJO_SEGUNDOS = 0.9f
@@ -2553,7 +2683,7 @@ class JuegoGdx(
         const val SEGUIDOR_R = 1f
         const val SEGUIDOR_G = 0.35f
         const val SEGUIDOR_B = 0.72f
-        const val MAXIMO_DE_BOTONES = 9
+        const val MAXIMO_DE_BOTONES = 10
         const val B_CALIBRAR = 13
         const val B_CAL_CANCELAR = 14
         const val B_CAL_APLICAR = 15
@@ -2563,6 +2693,7 @@ class JuegoGdx(
         const val TEXTO_CALIBRAR = "Calibrar sincronía"
         const val TEXTO_PON_MUSICA = "Pon música para calibrar"
         const val SEGUNDOS_DEL_AVISO_DE_AUDIO = 2.5f
+        const val SEGUNDOS_DEL_AVISO_DE_SILENCIO = 9f
         const val SEGUNDOS_SIN_BOTONES_TRAS_MEDIR = 0.7f
         const val TEXTO_CAL_TOCA = "Toca 16 veces al ritmo"
         const val TEXTO_CAL_SIGUE = "Un poco más; sigue el pulso"
@@ -2597,6 +2728,7 @@ class JuegoGdx(
         const val B_CADUCIDAD = 21
         const val B_ORDEN = 22
         const val B_CAPTURADOR = 23
+        const val B_SILENCIO = 24
         const val TEXTO_DEL_TITULO = "Juego de ritmo"
         const val TEXTO_CANCIONES = "Canciones"
         const val TEXTO_ATRAS = "Atrás"

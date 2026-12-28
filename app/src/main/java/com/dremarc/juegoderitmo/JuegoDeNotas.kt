@@ -29,7 +29,7 @@ class JuegoDeNotas {
         private set
     var claveDelAcierto = Double.NaN
         private set
-    var ultimoToqueNeutro = false
+    var desvioDelAcierto = 0.0
         private set
 
     private val carriles = IntArray(CAPACIDAD)
@@ -75,10 +75,11 @@ class JuegoDeNotas {
         return true
     }
 
-    fun agregarCaida(carril: Int, tMs: Double, clave: Double, separacionMs: Double = 100.0): Boolean {
+    fun agregarCaida(carril: Int, tMs: Double, clave: Double, separacionMs: Double = 100.0, deMemoria: Boolean = false): Boolean {
         if (!agregar(carril, tMs, separacionMs)) return false
         caidas[cantidad - 1] = true
         claves[cantidad - 1] = clave
+        if (deMemoria) delLider[cantidad - 1] = false
         return true
     }
 
@@ -130,8 +131,7 @@ class JuegoDeNotas {
         return false
     }
 
-    fun tocar(carril: Int, tMs: Double, ventanaDeCaidaMs: Double = VENTANA_BIEN_MS): Acierto {
-        ultimoToqueNeutro = false
+    fun tocar(carril: Int, tMs: Double, ventanaDeCaidaMs: Double = VENTANA_PERFECTO_MS): Acierto {
         var mejor = -1
         var mejorDistancia = Double.MAX_VALUE
         for (i in 0 until cantidad) {
@@ -143,22 +143,18 @@ class JuegoDeNotas {
             }
         }
         if (mejor < 0) return Acierto.NADA
-        if (caidas[mejor] && mejorDistancia > ventanaDeCaidaMs) {
-            estados[mejor] = NEUTRA
-            ultimoToqueNeutro = true
-            claveDelAcierto = claves[mejor]
-            return Acierto.NADA
-        }
         estados[mejor] = ACERTADA
         aciertos++
         racha++
         if (racha > mejorRacha) mejorRacha = racha
-        val resultado = if (mejorDistancia <= VENTANA_PERFECTO_MS) Acierto.PERFECTO else Acierto.BIEN
+        val limitePerfecto = if (caidas[mejor]) ventanaDeCaidaMs else VENTANA_PERFECTO_MS
+        val resultado = if (mejorDistancia <= limitePerfecto) Acierto.PERFECTO else Acierto.BIEN
         aciertoAhora = resultado
         carrilDelAcierto = carril
         aparicionDelAcierto = apariciones[mejor]
         caidaDelAcierto = caidas[mejor]
         claveDelAcierto = claves[mejor]
+        desvioDelAcierto = tMs - tiempos[mejor]
         return resultado
     }
 
@@ -220,7 +216,7 @@ class JuegoDeNotas {
         const val NEUTRA = 3
         const val VENTANA_PERFECTO_MS = 100.0
         const val VENTANA_BIEN_MS = 230.0
-        private const val CAPACIDAD = 24
+        private const val CAPACIDAD = 48
         private const val MS_DE_GRACIA = 20.0
         private const val MS_EN_PANTALLA_DESPUES = 500.0
     }

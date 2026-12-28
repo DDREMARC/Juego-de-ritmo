@@ -7,6 +7,12 @@ interface FuenteDeNotasGuardadas {
     val desfaseMs: Int
     fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int
 
+    fun confirmarPerfecto(tiempoGuardadoMs: Int, tecla: Int, desvioMs: Int) {
+    }
+
+    fun confirmarDeOido(tecla: Int) {
+    }
+
     fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray, duraciones: ByteArray): Int {
         val n = entre(desdeMs, horizonteMs, tiempos, teclas)
         java.util.Arrays.fill(duraciones, 0, minOf(n, duraciones.size), 0)
@@ -119,9 +125,55 @@ class MemoriaDeLaCancion(
     private var sinFichaDesdeMs = Double.NaN
     private var alineadaEstaEscucha = false
     private var caidaTrasAlinear = false
+    private var porcentajeGuardado = -1
+    private val confirmadasT = IntArray(MAX_CONFIRMADAS)
+    private val confirmadasK = ByteArray(MAX_CONFIRMADAS)
+    private val confirmadasD = IntArray(MAX_CONFIRMADAS)
+    private var confirmadas = 0
+    private val oidasT = IntArray(MAX_CONFIRMADAS)
+    private val oidasK = ByteArray(MAX_CONFIRMADAS)
+    private var oidas = 0
+    private val golpeHoraMs = DoubleArray(RegistroDeNotas.TECLAS) { Double.NaN }
+    private val golpePosMs = LongArray(RegistroDeNotas.TECLAS)
+    private val golpeUsado = BooleanArray(RegistroDeNotas.TECLAS)
+    private var ultimaHoraMs = Double.NaN
+    private var oyendoAhora = false
+    private var sinMusica = false
+
+    @Synchronized
+    override fun confirmarPerfecto(tiempoGuardadoMs: Int, tecla: Int, desvioMs: Int) {
+        if (!cancionActiva || guardadas == null || sinMusica || confirmadas >= MAX_CONFIRMADAS || tecla !in 0 until RegistroDeNotas.TECLAS) return
+        confirmadasT[confirmadas] = tiempoGuardadoMs
+        confirmadasK[confirmadas] = tecla.toByte()
+        confirmadasD[confirmadas] = desvioMs
+        confirmadas++
+    }
+
+    @Synchronized
+    override fun confirmarDeOido(tecla: Int) {
+        if (!cancionActiva || guardadas == null || !oyendoAhora || oidas >= MAX_CONFIRMADAS || tecla !in 0 until RegistroDeNotas.TECLAS) return
+        val hora = golpeHoraMs[tecla]
+        if (hora.isNaN() || golpeUsado[tecla] || ultimaHoraMs - hora > MS_VENTANA_DE_OIDO || golpePosMs[tecla] < 0L) return
+        golpeUsado[tecla] = true
+        oidasT[oidas] = golpePosMs[tecla].toInt()
+        oidasK[oidas] = tecla.toByte()
+        oidas++
+    }
+
+    val confirmadasDeOido: Int
+        @Synchronized get() = oidas
+
+    val confirmadasPerfectas: Int
+        @Synchronized get() = confirmadas
+
+    val porcentajeCapturado: Int
+        @Synchronized get() = if (guardadas != null) porcentajeGuardado else if (cancionActiva) registro.porcentaje() else -1
 
     val grabando: Boolean
         @Synchronized get() = cancionActiva
+
+    val tituloDeLaCancion: String
+        @Synchronized get() = if (cancionActiva) tituloActual else ""
 
     val cancionConocida: Boolean
         get() = guardadas != null
@@ -218,20 +270,28 @@ class MemoriaDeLaCancion(
             empezar(k, ficha.duracionMs, ficha.titulo, ficha.artista)
         }
         ultimaPosicionMs = posicionMs
+        ultimaHoraMs = horaMs
+        sinMusica = !ficha.esMusica
+        oyendoAhora = ficha.reproduciendo && activo && !sinMusica
         recogerCarga()
         if (!ficha.reproduciendo || !activo) return
-        registro.alPosicion(posicionMs)
+        if (!sinMusica) registro.alPosicion(posicionMs)
         val g = guardadas
         if (g != null) alineador.alPosicion(posicionMs)
         val pos = posicionMs - edadMs.toLong()
         if (golpesNuevos) {
             for (t in 0 until RegistroDeNotas.TECLAS) {
                 if (!golpes[t]) continue
-                registro.onHit(pos, t)
+                if (!sinMusica) {
+                    registro.onHit(pos, t)
+                    golpeHoraMs[t] = horaMs - edadMs
+                    golpePosMs[t] = pos
+                    golpeUsado[t] = false
+                }
                 if (g != null) alineador.onHit(pos, t, g)
             }
         }
-        if (niveles != null && niveles.size >= RegistroDeNotas.TECLAS) {
+        if (!sinMusica && niveles != null && niveles.size >= RegistroDeNotas.TECLAS) {
             for (t in 0 until RegistroDeNotas.TECLAS) registro.alNivel(pos, t, niveles[t] >= UMBRAL_DE_NIVEL_SOSTENIDO)
         }
         if (g != null) refrescarHisteresis()
@@ -239,7 +299,7 @@ class MemoriaDeLaCancion(
 
     @Synchronized
     fun muestrearRitmo(periodoMs: Double, faseMs: Double, confianza: Float, relojDeCancionMs: Double, horaMs: Double) {
-        if (!cancionActiva) return
+        if (!cancionActiva || sinMusica) return
         captura.muestrear(periodoMs, faseMs, confianza, relojDeCancionMs, horaMs)
     }
 
@@ -262,6 +322,12 @@ class MemoriaDeLaCancion(
         alineadaEstaEscucha = false
         caidaTrasAlinear = false
         guardadas = null
+        porcentajeGuardado = -1
+        confirmadas = 0
+        oidas = 0
+        java.util.Arrays.fill(golpeHoraMs, Double.NaN)
+        java.util.Arrays.fill(golpeUsado, false)
+        oyendoAhora = false
         carga = null
         val gen = ++generacion
         ejecutar(
@@ -282,6 +348,7 @@ class MemoriaDeLaCancion(
         carga = null
         if (c.notas != null && c.notas.cantidad > 0) {
             guardadas = c.notas
+            porcentajeGuardado = c.notas.porcentajeCapturado
             alineador.reiniciar()
             alineadaEstaEscucha = false
             caidaTrasAlinear = false
@@ -300,7 +367,36 @@ class MemoriaDeLaCancion(
         ritmoGuardado = null
         generacion++
         alineador.reiniciar()
-        val conNotas = registro.cantidad >= MINIMO_DE_NOTAS && registro.cobertura >= COBERTURA_MINIMA
+        val nConfirmadas = confirmadas
+        val nOidas = if (alineada) oidas else 0
+        val soloPerfecto = (nConfirmadas > 0 || nOidas > 0) && porcentajeGuardado >= 100
+        val conNotas = !soloPerfecto && registro.cantidad >= MINIMO_DE_NOTAS && registro.cobertura >= COBERTURA_MINIMA
+        val refuerzoT = if (nConfirmadas > 0) confirmadasT.copyOf(nConfirmadas) else null
+        val refuerzoK = if (nConfirmadas > 0) confirmadasK.copyOf(nConfirmadas) else null
+        val refuerzoD = if (nConfirmadas > 0) confirmadasD.copyOf(nConfirmadas) else null
+        var oidaT: IntArray? = null
+        var oidaK: ByteArray? = null
+        if (nOidas > 0 && alineada) {
+            val t = IntArray(nOidas)
+            val k = ByteArray(nOidas)
+            var m = 0
+            for (i in 0 until nOidas) {
+                val v = oidasT[i] - desfase
+                if (v < 0) continue
+                t[m] = v
+                k[m] = oidasK[i]
+                m++
+            }
+            if (m > 0) {
+                oidaT = t.copyOf(m)
+                oidaK = k.copyOf(m)
+            }
+        }
+        confirmadas = 0
+        oidas = 0
+        oyendoAhora = false
+        java.util.Arrays.fill(golpeHoraMs, Double.NaN)
+        porcentajeGuardado = -1
         val notas = if (!conNotas) null else if (alineada) desplazar(registro.aNotas(), desfase) else registro.aNotas()
         val mascara = if (!conNotas) null else if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
         val ritmo = captura.aRitmo()
@@ -315,6 +411,8 @@ class MemoriaDeLaCancion(
                     val m = proveedor()
                     if (m != null) {
                         if (notas != null && mascara != null) m.put(k, dur, notas, mascara, alineada, titulo, artista, confianzaDeAlineacion)
+                        if (refuerzoT != null && refuerzoK != null && refuerzoD != null) m.reforzar(k, dur, refuerzoT, refuerzoK, refuerzoD, refuerzoT.size)
+                        if (oidaT != null && oidaK != null) m.reforzarOidas(k, dur, oidaT, oidaK, oidaT.size)
                         if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo, if (alineada) desfase else 0)
                         m.save()
                     }
@@ -363,10 +461,12 @@ class MemoriaDeLaCancion(
         const val USANDO = 3
         const val UMBRAL_DE_CONFIANZA = 0.4f
         const val UMBRAL_DE_NIVEL_SOSTENIDO = 0.5f
+        const val MAX_CONFIRMADAS = 2048
         const val MINIMO_DE_NOTAS = 20
         const val COBERTURA_MINIMA = 0.3f
         private const val MS_SIN_FICHA_PARA_CERRAR = 3000.0
         private const val MS_DE_SALTO_ATRAS = 10000L
+        const val MS_VENTANA_DE_OIDO = 700.0
         private const val MS_DE_INICIO = 10000L
 
         private val HILO by lazy {

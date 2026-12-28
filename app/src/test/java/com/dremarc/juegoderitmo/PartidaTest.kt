@@ -2093,7 +2093,6 @@ class PartidaTest {
         val pendientes = (0 until b.partida.notas.cantidad).count { b.partida.notas.estado(it) == JuegoDeNotas.PENDIENTE }
         for (k in 0 until 3) assertEquals(Acierto.NADA, b.partida.tocarNota(k))
         assertEquals(pendientes, (0 until b.partida.notas.cantidad).count { b.partida.notas.estado(it) == JuegoDeNotas.PENDIENTE })
-        assertFalse(b.partida.notas.ultimoToqueNeutro)
         assertEquals(aciertos, b.partida.notas.aciertos)
         assertEquals(puntos, b.partida.puntos)
         assertEquals(salud, b.partida.salud, 0f)

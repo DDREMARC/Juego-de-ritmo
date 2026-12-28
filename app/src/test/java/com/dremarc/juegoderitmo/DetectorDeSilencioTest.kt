@@ -50,4 +50,17 @@ class DetectorDeSilencioTest {
         durante(3f, detector, true) { ceros }
         assertEquals(Estado.OYENDO, detector.revisar(IntArray(1024) { 9 }, 1f / 60f, true, 7))
     }
+
+    @Test fun `al volver de una pausa no avisa de inmediato`() {
+        val d = DetectorDeSilencio()
+        assertEquals(Estado.NADA_SUENA, durante(10f, d, false) { ceros })
+        assertEquals(Estado.OYENDO, durante(1f, d, true) { ceros })
+        assertEquals(Estado.NO_ME_DEJAN, durante(3f, d, true) { ceros })
+    }
+
+    @Test fun `el sonido nuevo tras la pausa mantiene el aviso apagado`() {
+        val d = DetectorDeSilencio()
+        durante(10f, d, false) { ceros }
+        assertEquals(Estado.OYENDO, durante(5f, d, true) { i -> IntArray(1024) { (it + i) % 7 } })
+    }
 }

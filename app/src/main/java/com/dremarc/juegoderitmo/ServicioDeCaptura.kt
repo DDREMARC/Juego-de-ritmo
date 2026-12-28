@@ -226,6 +226,7 @@ class ServicioDeCaptura : Service() {
         oido?.cerrar()
         captura = null
         oido = null
+        musica?.cerrar()
         musica = null
         manejador = null
         hilo = null

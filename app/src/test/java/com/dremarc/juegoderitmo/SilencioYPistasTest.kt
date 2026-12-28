@@ -208,4 +208,12 @@ class SilencioYPistasTest {
         assertEquals(400f, Disposicion.inicioDelAvisoCentrado(centro, 400f, 540f, 120f), 0.001f)
         assertEquals(140f, Disposicion.anchoDelAvisoCentrado(centro, 400f, 540f, 120f), 0.001f)
     }
+
+    @Test fun `mientras aprende una cancion la calma muestra el porcentaje`() {
+        assertEquals("Aprendiendo una canci\u00f3n 37%\nToca para saltar", textoDeCalma(Escena.MONIGOTE, 37, false))
+        assertEquals("Aprendiendo una canci\u00f3n 0%", textoDeCalma(Escena.PRIMERA_PERSONA, 0, false))
+        assertEquals("Preparando el ritmo", textoDeCalma(Escena.PRIMERA_PERSONA, -1, false))
+        assertEquals("Preparando el ritmo", textoDeCalma(Escena.PRIMERA_PERSONA, 100, false))
+        assertEquals("Preparando el ritmo\nToca para saltar", textoDeCalma(Escena.MONIGOTE, 40, true))
+    }
 }

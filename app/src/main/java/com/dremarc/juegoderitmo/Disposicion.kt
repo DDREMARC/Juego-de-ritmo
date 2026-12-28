@@ -99,6 +99,12 @@ object Disposicion {
     fun derechaDeLaColumnaDeCaptura(ancho: Float, margenDerecho: Float, d: Float): Float =
         ancho - margenDerecho - MARGEN_DERECHO_DE_CAPTURA_DP * d
 
+    fun izquierdaDeLaColumnaDeSilencio(margenIzquierdo: Float, d: Float): Float =
+        margenIzquierdo + MARGEN_DERECHO_DE_CAPTURA_DP * d
+
+    fun derechaDeLaColumnaDeSilencio(ancho: Float, rxDelPrincipal: Float, d: Float): Float =
+        ancho / 2f - rxDelPrincipal - HUECO_DE_LA_COLUMNA_DE_CAPTURA_DP * d
+
     fun anchoDeLaColumnaDeCaptura(izquierda: Float, derecha: Float): Float = max(0f, derecha - izquierda)
 
     fun anchoDelTextoDeCaptura(anchoDeLaColumna: Float, d: Float): Float =

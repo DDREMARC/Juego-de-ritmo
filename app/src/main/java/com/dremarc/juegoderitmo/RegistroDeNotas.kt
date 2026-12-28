@@ -8,6 +8,7 @@ class NotasGuardadas(
     val votosMinimos: Int = 0,
     val duraciones: ByteArray? = null,
     val escuchas: Int = 0,
+    val porcentajeCapturado: Int = -1,
 ) {
     fun tiempo(i: Int): Int = tiempos[i]
     fun tecla(i: Int): Int = teclas[i].toInt()
@@ -226,6 +227,8 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
 
     val cobertura: Float
         get() = if (buckets == 0) 0f else cubiertos.toFloat() / buckets.toFloat()
+
+    fun porcentaje(): Int = if (buckets <= 0) -1 else FusionDeNotas.porcentajeDe(cubiertos, buckets)
 
     fun mascaraCopia(): ByteArray = mascara.copyOf((buckets + 7) / 8)
 

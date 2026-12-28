@@ -12,6 +12,30 @@ fun textoPreparando(escena: Escena) = when (escena) {
     Escena.PRIMERA_PERSONA -> TEXTO_PREPARANDO
 }
 
+fun textoDeCalma(escena: Escena, porcentaje: Int, conocida: Boolean): String {
+    if (conocida || porcentaje < 0 || porcentaje >= EstadoDeCaptura.COMPLETA) return textoPreparando(escena)
+    val ayuda = textoPreparando(escena).substringAfter('\n', "")
+    val titulo = EstadoDeCaptura.texto(porcentaje)
+    return if (ayuda.isEmpty()) titulo else titulo + "\n" + ayuda
+}
+
+class TextoDeCalmaEnCache {
+    private var escena: Escena? = null
+    private var porcentaje = Int.MIN_VALUE
+    private var conocida = false
+    private var texto = ""
+
+    fun de(escena: Escena, porcentaje: Int, conocida: Boolean): String {
+        if (escena != this.escena || porcentaje != this.porcentaje || conocida != this.conocida) {
+            this.escena = escena
+            this.porcentaje = porcentaje
+            this.conocida = conocida
+            texto = textoDeCalma(escena, porcentaje, conocida)
+        }
+        return texto
+    }
+}
+
 fun mensaje(estado: Estado) = when (estado) {
     Estado.OYENDO -> ""
     Estado.NADA_SUENA -> "Pon algo que suene: una canción, un video o un audio."
