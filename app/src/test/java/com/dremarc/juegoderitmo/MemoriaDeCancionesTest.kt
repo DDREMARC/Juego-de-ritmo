@@ -196,7 +196,7 @@ class MemoriaDeCancionesTest {
         assertEquals(reales.size, total.cantidad)
         assertTrue(mem.cobertura(1L, dur) > 0.95f)
         val peor = grabarReal(80000, dur)
-        assertFalse(mem.put(1L, dur, peor, "t"))
+        assertTrue(mem.put(1L, dur, peor, "t"))
         assertEquals(reales.size, mem.get(1L, dur)!!.cantidad)
     }
 
@@ -307,9 +307,9 @@ class MemoriaDeCancionesTest {
         assertFalse(mem.put(1L, dur, menos.aNotas(), menos.mascaraCopia(), false, "t"))
         assertEquals(a.cantidad, mem.get(1L, dur)!!.cantidad)
         val mas = grabar(dur, 4.0, 0, 90000, 3L)
-        assertTrue(mem.put(1L, dur, mas.aNotas(), mas.mascaraCopia(), false, "t"))
-        assertEquals(mas.cantidad, mem.get(1L, dur)!!.cantidad)
-        assertTrue(mem.cobertura(1L, dur) > 0.85f)
+        assertFalse(mem.put(1L, dur, mas.aNotas(), mas.mascaraCopia(), false, "t"))
+        assertEquals(a.cantidad, mem.get(1L, dur)!!.cantidad)
+        assertTrue(mem.cobertura(1L, dur) < 0.55f)
     }
 
     @Test

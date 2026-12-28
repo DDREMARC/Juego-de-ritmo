@@ -210,6 +210,8 @@ class JuegoGdx(
     private val titulosDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
     private val artistasDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
     private val fechasDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
+    private val estadosDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
+    private val ordenDeLaLista = OrdenDeLaLista()
     private var selectorDeCaducidad: SelectorDeCaducidad? = null
     private var desplazamientoDeLaLista = 0f
     private var dedoDeLaLista = -1
@@ -729,6 +731,10 @@ class JuegoGdx(
             when (botonId[i]) {
                 B_LISTA_ATRAS -> cerrarLaLista()
                 B_CADUCIDAD -> selectorDeCaducidad?.tocar(ciclo.canciones.instantanea, System.currentTimeMillis())
+                B_ORDEN -> {
+                    ordenDeLaLista.alternar()
+                    desplazamientoDeLaLista = 0f
+                }
             }
             return true
         }
@@ -914,6 +920,7 @@ class JuegoGdx(
         val y = Disposicion.yDeLosBotonesDeLaLista(ry, d)
         agregarBoton(B_LISTA_ATRAS, TEXTO_ATRAS, centro, y, false)
         agregarBoton(B_CADUCIDAD, selectorDeCaducidad?.textoDelBoton ?: TEXTO_CADUCIDAD_INICIAL, centro, y, false)
+        agregarBoton(B_ORDEN, ordenDeLaLista.textoDelBoton, centro, y, false)
         GeometriaDeBotones.repartirEnFila(centro, 24f * d, botonRx, botonX, 0, cantidadDeBotones)
         val yTitulo = Disposicion.yDelTituloDeLaLista(alto, margenSuperior, d)
         val yAyuda = Disposicion.yDeLaAyudaDeLaLista(yTitulo, fuenteCuerpo.capHeight, d)
@@ -2292,7 +2299,8 @@ class JuegoGdx(
             return
         }
         val fila = Disposicion.FILA_DE_LA_LISTA_DP * d
-        val anchoDeFecha = 110f * d
+        val anchoDeFecha = 150f * d
+        val porNombre = ordenDeLaLista.porNombre
         val xFecha = ancho - margenDerecho - 24f * d - anchoDeFecha
         val anchoDeTexto = xFecha - x0 - 12f * d
         lote.flush()
@@ -2303,15 +2311,17 @@ class JuegoGdx(
         while (i < snap.cantidad && yFila > abajoDeLaLista) {
             val yTexto = yFila - 6f * d
             val c = i and (FILAS_EN_CACHE - 1)
-            if (snap.sinNombre(i)) {
+            val r = snap.indiceDeFila(i, porNombre)
+            if (snap.sinNombre(r)) {
                 titulosDeLaLista[c].dibujar(lote, fuenteCuerpo, TEXTO_SIN_NOMBRE, TINTA_R, TINTA_G, TINTA_B, 0.45f * v, x0, yTexto, anchoDeTexto, Align.left, false, "…")
             } else {
-                titulosDeLaLista[c].dibujar(lote, fuenteCuerpo, snap.titulos[i], TINTA_R, TINTA_G, TINTA_B, v, x0, yTexto, anchoDeTexto, Align.left, false, "…")
-                if (snap.artistas[i].isNotEmpty()) {
-                    artistasDeLaLista[c].dibujar(lote, fuentePequena, snap.artistas[i], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeTexto, Align.left, false, "…")
+                titulosDeLaLista[c].dibujar(lote, fuenteCuerpo, snap.titulos[r], TINTA_R, TINTA_G, TINTA_B, v, x0, yTexto, anchoDeTexto, Align.left, false, "…")
+                if (snap.artistas[r].isNotEmpty()) {
+                    artistasDeLaLista[c].dibujar(lote, fuentePequena, snap.artistas[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeTexto, Align.left, false, "…")
                 }
             }
-            fechasDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeFecha[i], VERDE_R, VERDE_G, VERDE_B, 0.8f * v, xFecha, yTexto, anchoDeFecha, Align.right, false)
+            fechasDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeFecha[r], VERDE_R, VERDE_G, VERDE_B, 0.8f * v, xFecha, yTexto, anchoDeFecha, Align.right, false)
+            estadosDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeEstado[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, xFecha, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeFecha, Align.right, false)
             i++
             yFila -= fila
         }
@@ -2541,6 +2551,7 @@ class JuegoGdx(
         const val B_CANCIONES = 19
         const val B_LISTA_ATRAS = 20
         const val B_CADUCIDAD = 21
+        const val B_ORDEN = 22
         const val TEXTO_DEL_TITULO = "Juego de ritmo"
         const val TEXTO_CANCIONES = "Canciones"
         const val TEXTO_ATRAS = "Atrás"

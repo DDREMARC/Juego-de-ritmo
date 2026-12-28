@@ -1,6 +1,12 @@
 package com.dremarc.juegoderitmo
 
-class NotasGuardadas(val tiempos: IntArray, val teclas: ByteArray, val cantidad: Int) {
+class NotasGuardadas(
+    val tiempos: IntArray,
+    val teclas: ByteArray,
+    val cantidad: Int,
+    val votos: ByteArray? = null,
+    val votosMinimos: Int = 0,
+) {
     fun tiempo(i: Int): Int = tiempos[i]
     fun tecla(i: Int): Int = teclas[i].toInt()
 
@@ -20,7 +26,13 @@ class NotasGuardadas(val tiempos: IntArray, val teclas: ByteArray, val cantidad:
         val fin = (desdeMs + horizonteMs - desfaseMs).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         var i = primeroDesde(ini)
         var n = 0
+        val v = votos
+        val minimo = if (v == null) 0 else votosMinimos
         while (i < cantidad && n < max && tiempos[i] < fin) {
+            if (minimo > 0 && v != null && v[i] < minimo) {
+                i++
+                continue
+            }
             outTiempos[n] = tiempos[i] + desfaseMs
             outTeclas[n] = teclas[i]
             n++
