@@ -1550,7 +1550,12 @@ class Partida(
     private var relojDeCaida = Double.NEGATIVE_INFINITY
     private var desfaseDeCaida = 0.0
     private var edadSuave = -1f
-    private var relojDeLaCancion = Double.NaN
+    private val reloj = RelojDeLaCancion()
+    private var relojDeLaCancion: Double
+        get() = reloj.valor
+        set(v) {
+            reloj.valor = v
+        }
     private var ultimaCaidaMs = Double.NEGATIVE_INFINITY
     private var capturaNuevaAhora = true
     private var relojDeCalibracionMs = 0.0
@@ -1814,17 +1819,7 @@ class Partida(
         var t = tiempoMs + desfaseDeCaida
         if (t < relojDeCaida && relojDeCaida - t < MS_DE_TEMBLOR_DEL_RELOJ) t = relojDeCaida
         relojDeCaida = t
-        val pos = posicionDeLaCancionMs
-        if (pos < 0L) {
-            relojDeLaCancion = Double.NaN
-        } else {
-            val q = pos - tiempoMs
-            relojDeLaCancion = if (relojDeLaCancion.isNaN() || abs(q - relojDeLaCancion) > MS_DE_SALTO_DEL_RELOJ) {
-                q
-            } else {
-                relojDeLaCancion + (q - relojDeLaCancion) * FACTOR_DEL_RELOJ_DE_CANCION
-            }
-        }
+        reloj.avanzar(posicionDeLaCancionMs, tiempoMs)
         for (b in 0 until 3) nivelesDeCaida[b] = alturaDeBanda(b)
         caidas.avanzar(t, golpes, nivelesDeCaida, lider.banda, capturaNuevaAhora)
     }
@@ -1992,8 +1987,6 @@ class Partida(
         private const val CAPACIDAD_DE_BUFFER = 48
         private const val SEGUNDOS_DE_EDAD_SUAVE = 0.3f
         private const val MS_DE_TEMBLOR_DEL_RELOJ = 40.0
-        private const val MS_DE_SALTO_DEL_RELOJ = 250.0
-        private const val FACTOR_DEL_RELOJ_DE_CANCION = 0.03
         private const val MS_DE_VENTANA_PASADA = 300.0
         private const val MS_DE_GRACIA_DE_GUARDADA = 110.0
         private const val MS_MINIMOS_ENTRE_CAIDAS = 300.0
