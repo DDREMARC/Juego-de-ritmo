@@ -92,6 +92,41 @@ object FusionDeNotas {
         outV: ByteArray,
         outMascara: ByteArray,
     ): Int {
+        if (MotorNativo.fusionActiva) {
+            try {
+                val r = MotorNativo.nFusionar(
+                    gT, gK, gV, gN, nT, nK, nN, mascaraG, mascaraN,
+                    duracionMs, confianza, maxNotas, outT, outK, outV, outMascara,
+                )
+                if (r != MotorNativo.ERROR_NATIVO) return r
+            } catch (e: Throwable) {
+                MotorNativo.descartar()
+            }
+        }
+        return fusionarReferencia(
+            gT, gK, gV, gN, nT, nK, nN, mascaraG, mascaraN,
+            duracionMs, confianza, maxNotas, outT, outK, outV, outMascara,
+        )
+    }
+
+    fun fusionarReferencia(
+        gT: IntArray,
+        gK: ByteArray,
+        gV: ByteArray,
+        gN: Int,
+        nT: IntArray,
+        nK: ByteArray,
+        nN: Int,
+        mascaraG: ByteArray,
+        mascaraN: ByteArray,
+        duracionMs: Int,
+        confianza: Float,
+        maxNotas: Int,
+        outT: IntArray,
+        outK: ByteArray,
+        outV: ByteArray,
+        outMascara: ByteArray,
+    ): Int {
         if (confianza < CONFIANZA_MINIMA) return RECHAZO_CONFIANZA
         val buckets = (duracionMs + 999) / 1000
         val ventanas = (buckets + BUCKETS_POR_VENTANA - 1) / BUCKETS_POR_VENTANA
@@ -176,9 +211,13 @@ object FusionDeNotas {
 
         var a = 0
         var j = 0
+        var jListo = false
         var n = 0
         while (n < maxNotas && n < outT.size) {
-            while (j < nN && !aceptaNueva(j, usada, nT, nK, mascaraG, mascaraN, buckets, malaVentana, gT, gK, gN, oida)) j++
+            if (!jListo) {
+                while (j < nN && !aceptaNueva(j, usada, nT, nK, mascaraG, mascaraN, buckets, malaVentana, gT, gK, gN, oida)) j++
+                jListo = true
+            }
             val hayA = a < m
             val hayN = j < nN
             if (!hayA && !hayN) break
@@ -188,6 +227,7 @@ object FusionDeNotas {
             } else {
                 outT[n] = nT[j]; outK[n] = nK[j]; outV[n] = 1
                 j++
+                jListo = false
             }
             n++
         }
@@ -231,6 +271,28 @@ object FusionDeNotas {
     }
 
     fun refinarRitmo(
+        periodoG: Double,
+        faseG: Double,
+        confianzaG: Int,
+        escuchas: Int,
+        periodoN: Double,
+        faseN: Double,
+        confianzaN: Int,
+        desfaseMs: Int,
+        salida: DoubleArray,
+    ): Int {
+        if (MotorNativo.ritmoActivo) {
+            try {
+                val r = MotorNativo.nRefinarRitmo(periodoG, faseG, confianzaG, escuchas, periodoN, faseN, confianzaN, desfaseMs, salida)
+                if (r != MotorNativo.ERROR_NATIVO) return r
+            } catch (e: Throwable) {
+                MotorNativo.descartar()
+            }
+        }
+        return refinarRitmoReferencia(periodoG, faseG, confianzaG, escuchas, periodoN, faseN, confianzaN, desfaseMs, salida)
+    }
+
+    fun refinarRitmoReferencia(
         periodoG: Double,
         faseG: Double,
         confianzaG: Int,

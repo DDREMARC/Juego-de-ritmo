@@ -14,6 +14,20 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            rust/memoria/target/
+          key: rust-${{ runner.os }}-${{ hashFiles('rust/memoria/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+      - name: Preparar Rust para Android
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
       - run: sh ./gradlew --no-daemon --console=plain testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:

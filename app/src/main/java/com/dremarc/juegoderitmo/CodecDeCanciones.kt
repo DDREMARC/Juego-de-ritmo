@@ -34,6 +34,17 @@ object CodecDeCanciones {
     val VACIO = ByteArray(0)
 
     fun decodificar(datos: ByteArray): CancionesPlano? {
+        if (MotorNativo.codecActivo) {
+            try {
+                return MotorNativo.decodificar(datos)
+            } catch (e: Throwable) {
+                if (e !is MotorNativo.ErrorNativo) MotorNativo.descartar()
+            }
+        }
+        return decodificarReferencia(datos)
+    }
+
+    fun decodificarReferencia(datos: ByteArray): CancionesPlano? {
         if (datos.size < 5) return null
         val cuerpo = datos.size - 4
         val crc = CRC32()
@@ -142,6 +153,17 @@ object CodecDeCanciones {
     }
 
     fun codificar(c: CancionesPlano): ByteArray {
+        if (MotorNativo.codecActivo) {
+            try {
+                return MotorNativo.codificar(c)
+            } catch (e: Throwable) {
+                if (e !is MotorNativo.ErrorNativo) MotorNativo.descartar()
+            }
+        }
+        return codificarReferencia(c)
+    }
+
+    fun codificarReferencia(c: CancionesPlano): ByteArray {
         val bos = ByteArrayOutputStream()
         val out = DataOutputStream(bos)
         out.writeByte(VERSION)

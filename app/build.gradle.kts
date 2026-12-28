@@ -45,6 +45,7 @@ android {
     }
 
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("gdx-nativos"))
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("rust-jniLibs"))
 }
 
 val gdxVersion = "1.12.1"
@@ -66,6 +67,71 @@ tasks.named("preBuild") { dependsOn(copiarNativos) }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
     dependsOn(copiarNativos)
+}
+
+val dirRust = rootProject.layout.projectDirectory.dir("rust/memoria")
+val salidaRust = layout.buildDirectory.dir("rust-jniLibs")
+
+val compilarRust = tasks.register("compilarRust") {
+    val sinRust = System.getenv("JUEGO_SIN_RUST") == "1"
+    val destino = salidaRust.get().asFile
+    val fuente = dirRust.asFile
+    inputs.dir(fuente.resolve("src"))
+    inputs.file(fuente.resolve("Cargo.toml"))
+    inputs.file(fuente.resolve("Cargo.lock"))
+    inputs.property("sinRust", sinRust)
+    outputs.dir(destino)
+    outputs.upToDateWhen { false }
+    doLast {
+        fun comando(vararg args: String): Boolean = try {
+            val p = ProcessBuilder(*args).redirectErrorStream(true).start()
+            p.inputStream.readBytes()
+            p.waitFor() == 0
+        } catch (e: Exception) {
+            false
+        }
+        destino.deleteRecursively()
+        if (sinRust) {
+            logger.warn("Rust omitido: JUEGO_SIN_RUST=1. El juego usara el codigo Kotlin.")
+            return@doLast
+        }
+        if (!fuente.resolve("Cargo.toml").isFile) {
+            logger.warn("Rust omitido: no existe rust/memoria. El juego usara el codigo Kotlin.")
+            return@doLast
+        }
+        if (!comando("cargo", "--version")) {
+            logger.warn("Rust omitido: no hay cargo. El juego usara el codigo Kotlin.")
+            return@doLast
+        }
+        if (!comando("cargo", "ndk", "--version")) {
+            logger.warn("Rust omitido: no hay cargo-ndk (cargo install cargo-ndk --locked). El juego usara el codigo Kotlin.")
+            return@doLast
+        }
+        val hayNdk = listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK").any { nombre ->
+            System.getenv(nombre)?.let { java.io.File(it).isDirectory } == true
+        } || listOf("ANDROID_HOME", "ANDROID_SDK_ROOT").any { nombre ->
+            System.getenv(nombre)?.let { java.io.File(it, "ndk").list()?.isNotEmpty() } == true
+        }
+        if (!hayNdk) {
+            logger.warn("Rust omitido: no hay Android NDK. El juego usara el codigo Kotlin.")
+            return@doLast
+        }
+        val proceso = ProcessBuilder(
+            "cargo", "ndk", "-t", "arm64-v8a", "-t", "armeabi-v7a", "--platform", "29",
+            "-o", destino.absolutePath, "build", "--release", "--locked",
+        ).directory(fuente).redirectErrorStream(true).start()
+        val salida = proceso.inputStream.bufferedReader().readText()
+        if (proceso.waitFor() != 0) {
+            throw GradleException("Fallo cargo ndk build en rust/memoria:\n$salida")
+        }
+        logger.lifecycle("Rust compilado en $destino")
+    }
+}
+
+tasks.named("preBuild") { dependsOn(compilarRust) }
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(compilarRust)
 }
 
 kotlin {
