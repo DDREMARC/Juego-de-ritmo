@@ -54,6 +54,17 @@ class DuracionDeNotasTest {
         assertEquals(0, leida.duracionMs(1))
     }
 
+    @Test fun `duraciones de largo distinto a la cantidad no se escriben`() {
+        val notas = cancion(30)
+        val c = plano(notas)
+        c.duracionesDeNotas[0] = ByteArray(12) { 5 }
+        val bytes = CodecDeCanciones.codificarReferencia(c)
+        assertArrayEquals(CodecDeCanciones.codificarReferencia(plano(notas)), bytes)
+        val r = CodecDeCanciones.decodificarReferencia(bytes)!!
+        assertEquals(0, r.duracionesDeNotas[0].size)
+        assertEquals(notas.cantidad, r.cantidades[0])
+    }
+
     @Test fun `una cancion sin duraciones no lleva la bandera ni bytes de mas`() {
         val sin = NotasGuardadas(IntArray(30) { it * 400 }, ByteArray(30), 30)
         val bytesSin = CodecDeCanciones.codificarReferencia(plano(sin))
@@ -242,6 +253,43 @@ class DuracionDeNotasTest {
         assertFalse(DecisionDeMemoria.activa(true, false, 0.3f, 16))
         assertTrue(DecisionDeMemoria.activa(true, false, 0.45f, 16))
         assertFalse(DecisionDeMemoria.activa(false, true, 1f, 16))
+    }
+
+    @Test fun `decision de memoria una cancion alineada que cae no vuelve hasta recuperar la confianza`() {
+        assertFalse(DecisionDeMemoria.activa(true, true, 0.1f, 16, true))
+        assertFalse(DecisionDeMemoria.activa(true, true, 0f, 0, true))
+        assertFalse(DecisionDeMemoria.activa(true, true, 0.3f, 16, true))
+        assertTrue(DecisionDeMemoria.activa(true, true, 0.45f, 16, true))
+    }
+
+    @Test fun `una cancion conocida alineada que se pierde se apaga y no se enciende con el silencio`() {
+        val almacen = almacenConocido()
+        val mem = MemoriaDeLaCancion({ MemoriaDeCanciones(almacen) }, { it.run() })
+        val f = FichaDeMusica("Cancion", "Artista", "app", DUR, 0L, true)
+        val golpes = BooleanArray(RegistroDeNotas.TECLAS)
+        var hora = 0.0
+        fun golpe(pos: Long, tecla: Int) {
+            java.util.Arrays.fill(golpes, false)
+            golpes[tecla] = true
+            hora += 50.0
+            mem.avanzar(f, pos, true, true, 0f, golpes, true, hora)
+        }
+        mem.avanzar(f, 0L, true, true, 0f, golpes, false, hora)
+        assertTrue(mem.activa)
+        for (i in 0 until 10) golpe(1000L + i * 500L, 0)
+        assertTrue(mem.confianza >= DecisionDeMemoria.UMBRAL_NUEVA)
+        assertTrue(mem.activa)
+        for (i in 0 until 20) golpe(6000L + i * 500L, 1)
+        assertTrue(mem.confianza < DecisionDeMemoria.UMBRAL_CONOCIDA)
+        assertFalse(mem.activa)
+        golpe(30_000L, 1)
+        assertFalse(mem.activa)
+        assertEquals(MemoriaDeLaCancion.ALINEANDO, mem.estado)
+        for (i in 0 until 3) golpe(31_000L + i * 500L, 0)
+        assertFalse(mem.activa)
+        for (i in 3 until 14) golpe(31_000L + i * 500L, 0)
+        assertTrue(mem.confianza >= DecisionDeMemoria.UMBRAL_NUEVA)
+        assertTrue(mem.activa)
     }
 
     @Test fun `cuantizar separa toque de sostenida`() {

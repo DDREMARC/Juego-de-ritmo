@@ -269,7 +269,7 @@ pub fn codificar(canciones: &[Cancion<'_>]) -> Vec<u8> {
         escribir_var(&mut out, c.notas.len() as i32);
         let con_ritmo = c.periodo > 0f32;
         let con_votos = !c.votos.is_empty();
-        let con_duraciones = !c.duraciones.is_empty();
+        let con_duraciones = !c.duraciones.is_empty() && c.duraciones.len() == c.cantidad as usize;
         out.push((if con_ritmo { 1 } else { 0 }) | (if con_votos { 2 } else { 0 }) | (if con_duraciones { 4 } else { 0 }));
         escribir_var(&mut out, c.escuchas);
         if con_ritmo {

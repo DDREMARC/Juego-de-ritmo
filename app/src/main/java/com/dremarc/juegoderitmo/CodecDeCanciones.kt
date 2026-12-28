@@ -185,7 +185,7 @@ object CodecDeCanciones {
             escribirVar(out, c.notas[i].size)
             val conRitmo = c.periodos[i] > 0f
             val conVotos = c.votos[i].isNotEmpty()
-            val conDuraciones = c.duracionesDeNotas[i].isNotEmpty()
+            val conDuraciones = c.duracionesDeNotas[i].isNotEmpty() && c.duracionesDeNotas[i].size == c.cantidades[i]
             out.writeByte((if (conRitmo) 1 else 0) or (if (conVotos) 2 else 0) or (if (conDuraciones) 4 else 0))
             escribirVar(out, c.escuchas[i])
             if (conRitmo) {

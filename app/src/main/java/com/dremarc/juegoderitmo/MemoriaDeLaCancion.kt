@@ -18,9 +18,9 @@ object DecisionDeMemoria {
     const val UMBRAL_NUEVA = 0.4f
     const val UMBRAL_CONOCIDA = 0.25f
 
-    fun activa(hayNotas: Boolean, conocida: Boolean, confianza: Float, golpesVivos: Int): Boolean {
+    fun activa(hayNotas: Boolean, conocida: Boolean, confianza: Float, golpesVivos: Int, caida: Boolean = false): Boolean {
         if (!hayNotas) return false
-        if (!conocida) return confianza >= UMBRAL_NUEVA
+        if (!conocida || caida) return confianza >= UMBRAL_NUEVA
         return golpesVivos < AlineadorDeNotas.MIN_GOLPES || confianza >= UMBRAL_CONOCIDA
     }
 }
@@ -117,6 +117,8 @@ class MemoriaDeLaCancion(
     private var duracionMs = 0L
     private var ultimaPosicionMs = 0L
     private var sinFichaDesdeMs = Double.NaN
+    private var alineadaEstaEscucha = false
+    private var caidaTrasAlinear = false
 
     val grabando: Boolean
         @Synchronized get() = cancionActiva
@@ -137,7 +139,18 @@ class MemoriaDeLaCancion(
 
     private fun activaInterna(): Boolean {
         val g = guardadas ?: return false
-        return DecisionDeMemoria.activa(true, g.conocida(), alineador.confianza, alineador.golpesVivos)
+        refrescarHisteresis()
+        return DecisionDeMemoria.activa(true, g.conocida(), alineador.confianza, alineador.golpesVivos, caidaTrasAlinear)
+    }
+
+    private fun refrescarHisteresis() {
+        val c = alineador.confianza
+        if (c >= DecisionDeMemoria.UMBRAL_NUEVA) {
+            alineadaEstaEscucha = true
+            caidaTrasAlinear = false
+        } else if (alineadaEstaEscucha && c < DecisionDeMemoria.UMBRAL_CONOCIDA) {
+            caidaTrasAlinear = true
+        }
     }
 
     val ritmoCapturado: Boolean
@@ -221,6 +234,7 @@ class MemoriaDeLaCancion(
         if (niveles != null && niveles.size >= RegistroDeNotas.TECLAS) {
             for (t in 0 until RegistroDeNotas.TECLAS) registro.alNivel(pos, t, niveles[t] >= UMBRAL_DE_NIVEL_SOSTENIDO)
         }
+        if (g != null) refrescarHisteresis()
     }
 
     @Synchronized
@@ -245,6 +259,8 @@ class MemoriaDeLaCancion(
         ultimaPosicionMs = 0L
         registro.iniciar(dur)
         alineador.reiniciar()
+        alineadaEstaEscucha = false
+        caidaTrasAlinear = false
         guardadas = null
         carga = null
         val gen = ++generacion
@@ -267,6 +283,8 @@ class MemoriaDeLaCancion(
         if (c.notas != null && c.notas.cantidad > 0) {
             guardadas = c.notas
             alineador.reiniciar()
+            alineadaEstaEscucha = false
+            caidaTrasAlinear = false
         }
         ritmoGuardado = c.ritmo
     }

@@ -223,6 +223,21 @@ class MotorNativoTest {
     }
 
     @Test
+    fun codificarConDuracionesDeLargoDistintoEsIdentico() {
+        val az = AzarDeMotor(13)
+        for (iter in 0 until 500) {
+            val c = az.lista(1 + az.r.nextInt(4), 30, votos = true, ritmo = true)
+            for (i in 0 until c.n) {
+                if (az.r.nextBoolean()) c.duracionesDeNotas[i] = ByteArray(az.r.nextInt(40)).also { az.r.nextBytes(it) }
+            }
+            val esperado = CodecDeCanciones.codificarReferencia(c)
+            assertArrayEquals("iter $iter", esperado, MotorNativo.codificar(c))
+            val d = refDecodificar(esperado)
+            for (i in 0 until d!!.n) assertTrue(d.duracionesDeNotas[i].isEmpty() || d.duracionesDeNotas[i].size == d.cantidades[i])
+        }
+    }
+
+    @Test
     fun codificarConValoresRarosEsIdentico() {
         val az = AzarDeMotor(12)
         val especiales = floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -0f, 0f, -1f, 1e-30f, Float.MAX_VALUE)

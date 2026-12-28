@@ -95,6 +95,25 @@ fn v4_con_duraciones_ida_y_vuelta_y_lectores_viejos_sin_duracion() {
     assert_eq!(codificar_empacado(&reconstruir(&datos, &p)).unwrap(), datos);
 }
 
+#[test]
+fn duraciones_de_largo_distinto_a_la_cantidad_no_se_escriben() {
+    let d = desde_hex(V3);
+    let l = codec::decodificar(&d).unwrap();
+    let mut cs = l.canciones.clone();
+    let dur = [1u8; 40];
+    let cant = cs[0].cantidad as usize;
+    cs[0].duraciones = &dur[..cant + 1];
+    let con_largo_malo = codec::codificar(&cs);
+    cs[0].duraciones = &[];
+    assert_eq!(con_largo_malo, codec::codificar(&cs));
+    if cant > 0 {
+        cs[0].duraciones = &dur[..cant - 1];
+        assert_eq!(con_largo_malo, codec::codificar(&cs));
+    }
+    let r = codec::decodificar(&con_largo_malo).unwrap();
+    assert!(r.canciones[0].duraciones.is_empty());
+}
+
 fn reconstruir(datos: &[u8], idx: &[u8]) -> Vec<u8> {
     let n = u32::from_le_bytes(idx[2..6].try_into().unwrap()) as usize;
     let mut cab = Vec::new();

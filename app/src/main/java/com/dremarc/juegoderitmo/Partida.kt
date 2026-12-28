@@ -1097,6 +1097,8 @@ class Partida(
 
     private fun carrilDeBanda(banda: Int): Int = if (banda == 1 && carrilesActivos < 3) -1 else banda
 
+    private fun bandaDeCarril(carril: Int): Int = if (carril == 1 && carrilesActivos < 3) -1 else carril
+
     private fun elegirBanda(golpesDeBanda: BooleanArray): Int {
         if (golpesDeBanda[0]) ultimoGolpeGraveMs = tiempoMs
         val guia = lider.banda
@@ -1255,9 +1257,10 @@ class Partida(
         for (k in 0 until 3) {
             val hasta = sostenidaGuardadaHasta[k]
             if (hasta == Double.NEGATIVE_INFINITY) continue
+            val bandaDelCarril = bandaDeCarril(k)
             if (tiempoMs >= hasta || !teclasAbajo[k]) {
                 sostenidaGuardadaHasta[k] = Double.NEGATIVE_INFINITY
-            } else if (segundosSostenida[k] < SEGUNDOS_PARA_RETENER) {
+            } else if (bandaDelCarril < 0 || segundosSostenida[bandaDelCarril] < SEGUNDOS_PARA_RETENER) {
                 puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos
                 val enteros = puntosPendientes.toInt()
                 puntos += enteros
