@@ -182,10 +182,11 @@ class MemoriaDeCanciones(
 
     private fun notasDe(e: Entrada): NotasGuardadas? {
         val base = NotasGuardadas.decodificar(e.notas, e.cantidad, e.duraciones) ?: return null
-        if (e.votos.isEmpty()) return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, null, 0, base.duraciones, e.escuchas)
+        val capturado = FusionDeNotas.porcentaje(e.mascara, e.duracionMs)
+        if (e.votos.isEmpty()) return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, null, 0, base.duraciones, e.escuchas, capturado)
         val v = ByteArray(base.cantidad)
         FusionDeNotas.desempacarVotos(e.votos, base.cantidad, v)
-        return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, v, if (e.escuchas >= ESCUCHAS_PARA_FILTRAR) VOTOS_MINIMOS else 0, base.duraciones, e.escuchas)
+        return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, v, if (e.escuchas >= ESCUCHAS_PARA_FILTRAR) VOTOS_MINIMOS else 0, base.duraciones, e.escuchas, capturado)
     }
 
     @Synchronized
@@ -329,6 +330,32 @@ class MemoriaDeCanciones(
         }
         viejo.escuchas = minOf(viejo.escuchas + 1, CodecDeCanciones.MAX_ESCUCHAS)
         return true
+    }
+
+    @Synchronized
+    fun reforzar(
+        hash: Long,
+        duracionMs: Long,
+        tiempos: IntArray,
+        teclas: ByteArray,
+        desvios: IntArray,
+        cantidad: Int,
+    ): Int {
+        cargar()
+        val e = buscar(hash, duracionMs) ?: return 0
+        if (e.cantidad == 0 || cantidad <= 0) return 0
+        val ant = NotasGuardadas.decodificar(e.notas, e.cantidad, e.duraciones) ?: return 0
+        val gV = ByteArray(ant.cantidad)
+        FusionDeNotas.desempacarVotos(e.votos, ant.cantidad, gV)
+        val gT = ant.tiempos.copyOf(ant.cantidad)
+        val r = FusionDeNotas.reforzar(gT, ant.teclas, gV, ant.cantidad, tiempos, teclas, desvios, cantidad)
+        if (r == 0) return 0
+        val res = NotasGuardadas(gT, ant.teclas, ant.cantidad, null, 0, ant.duraciones)
+        e.notas = res.codificar()
+        e.votos = FusionDeNotas.empacarVotos(gV, ant.cantidad)
+        e.ultimoMs = reloj()
+        sucio = true
+        return r
     }
 
     private fun aplicarCaducidad(): Int {

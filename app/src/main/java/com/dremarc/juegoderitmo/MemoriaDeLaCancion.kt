@@ -7,6 +7,9 @@ interface FuenteDeNotasGuardadas {
     val desfaseMs: Int
     fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int
 
+    fun confirmarPerfecto(tiempoGuardadoMs: Int, tecla: Int, desvioMs: Int) {
+    }
+
     fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray, duraciones: ByteArray): Int {
         val n = entre(desdeMs, horizonteMs, tiempos, teclas)
         java.util.Arrays.fill(duraciones, 0, minOf(n, duraciones.size), 0)
@@ -119,6 +122,26 @@ class MemoriaDeLaCancion(
     private var sinFichaDesdeMs = Double.NaN
     private var alineadaEstaEscucha = false
     private var caidaTrasAlinear = false
+    private var porcentajeGuardado = -1
+    private val confirmadasT = IntArray(MAX_CONFIRMADAS)
+    private val confirmadasK = ByteArray(MAX_CONFIRMADAS)
+    private val confirmadasD = IntArray(MAX_CONFIRMADAS)
+    private var confirmadas = 0
+
+    @Synchronized
+    override fun confirmarPerfecto(tiempoGuardadoMs: Int, tecla: Int, desvioMs: Int) {
+        if (!cancionActiva || guardadas == null || confirmadas >= MAX_CONFIRMADAS || tecla !in 0 until RegistroDeNotas.TECLAS) return
+        confirmadasT[confirmadas] = tiempoGuardadoMs
+        confirmadasK[confirmadas] = tecla.toByte()
+        confirmadasD[confirmadas] = desvioMs
+        confirmadas++
+    }
+
+    val confirmadasPerfectas: Int
+        @Synchronized get() = confirmadas
+
+    val porcentajeCapturado: Int
+        @Synchronized get() = if (guardadas != null) porcentajeGuardado else if (cancionActiva) FusionDeNotas.porcentaje(registro.mascaraCopia(), duracionMs.toInt()) else -1
 
     val grabando: Boolean
         @Synchronized get() = cancionActiva
@@ -262,6 +285,8 @@ class MemoriaDeLaCancion(
         alineadaEstaEscucha = false
         caidaTrasAlinear = false
         guardadas = null
+        porcentajeGuardado = -1
+        confirmadas = 0
         carga = null
         val gen = ++generacion
         ejecutar(
@@ -282,6 +307,7 @@ class MemoriaDeLaCancion(
         carga = null
         if (c.notas != null && c.notas.cantidad > 0) {
             guardadas = c.notas
+            porcentajeGuardado = c.notas.porcentajeCapturado
             alineador.reiniciar()
             alineadaEstaEscucha = false
             caidaTrasAlinear = false
@@ -300,7 +326,14 @@ class MemoriaDeLaCancion(
         ritmoGuardado = null
         generacion++
         alineador.reiniciar()
-        val conNotas = registro.cantidad >= MINIMO_DE_NOTAS && registro.cobertura >= COBERTURA_MINIMA
+        val nConfirmadas = confirmadas
+        val soloPerfecto = nConfirmadas > 0 && porcentajeGuardado >= 100
+        val conNotas = !soloPerfecto && registro.cantidad >= MINIMO_DE_NOTAS && registro.cobertura >= COBERTURA_MINIMA
+        val refuerzoT = if (nConfirmadas > 0) confirmadasT.copyOf(nConfirmadas) else null
+        val refuerzoK = if (nConfirmadas > 0) confirmadasK.copyOf(nConfirmadas) else null
+        val refuerzoD = if (nConfirmadas > 0) confirmadasD.copyOf(nConfirmadas) else null
+        confirmadas = 0
+        porcentajeGuardado = -1
         val notas = if (!conNotas) null else if (alineada) desplazar(registro.aNotas(), desfase) else registro.aNotas()
         val mascara = if (!conNotas) null else if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
         val ritmo = captura.aRitmo()
@@ -315,6 +348,7 @@ class MemoriaDeLaCancion(
                     val m = proveedor()
                     if (m != null) {
                         if (notas != null && mascara != null) m.put(k, dur, notas, mascara, alineada, titulo, artista, confianzaDeAlineacion)
+                        if (refuerzoT != null && refuerzoK != null && refuerzoD != null) m.reforzar(k, dur, refuerzoT, refuerzoK, refuerzoD, refuerzoT.size)
                         if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo, if (alineada) desfase else 0)
                         m.save()
                     }
@@ -363,6 +397,7 @@ class MemoriaDeLaCancion(
         const val USANDO = 3
         const val UMBRAL_DE_CONFIANZA = 0.4f
         const val UMBRAL_DE_NIVEL_SOSTENIDO = 0.5f
+        const val MAX_CONFIRMADAS = 2048
         const val MINIMO_DE_NOTAS = 20
         const val COBERTURA_MINIMA = 0.3f
         private const val MS_SIN_FICHA_PARA_CERRAR = 3000.0

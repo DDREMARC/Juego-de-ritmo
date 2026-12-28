@@ -29,6 +29,8 @@ class JuegoDeNotas {
         private set
     var claveDelAcierto = Double.NaN
         private set
+    var desvioDelAcierto = 0.0
+        private set
     var ultimoToqueNeutro = false
         private set
 
@@ -159,6 +161,7 @@ class JuegoDeNotas {
         aparicionDelAcierto = apariciones[mejor]
         caidaDelAcierto = caidas[mejor]
         claveDelAcierto = claves[mejor]
+        desvioDelAcierto = tMs - tiempos[mejor]
         return resultado
     }
 

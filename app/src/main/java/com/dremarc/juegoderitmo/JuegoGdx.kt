@@ -2521,7 +2521,7 @@ class JuegoGdx(
         const val B_MUSICA = 12
         const val B_SINCRO_MENOS = 10
         const val B_SINCRO_MAS = 11
-        const val TEXTO_PERFECTO = "Great"
+        const val TEXTO_PERFECTO = "Perfecto"
         const val TEXTO_BIEN = "Great"
         const val TEXTO_FALLO = "Bad"
         const val TEXTO_VIDA = "Vida"

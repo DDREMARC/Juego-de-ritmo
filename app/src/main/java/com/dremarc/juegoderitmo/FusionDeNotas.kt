@@ -51,6 +51,47 @@ object FusionDeNotas {
         return (c * 100L / buckets).toInt().coerceIn(1, 99)
     }
 
+    const val MAX_NUDGE_MS = MARGEN_MS
+
+    fun reforzar(
+        gT: IntArray,
+        gK: ByteArray,
+        gV: ByteArray,
+        gN: Int,
+        cT: IntArray,
+        cK: ByteArray,
+        cD: IntArray,
+        cN: Int,
+    ): Int {
+        val tocada = BooleanArray(gN)
+        var reforzadas = 0
+        for (c in 0 until cN) {
+            var j = primeroDesde(gT, gN, cT[c] - MARGEN_MS)
+            var mejor = -1
+            var mejorD = Int.MAX_VALUE
+            while (j < gN && gT[j] <= cT[c] + MARGEN_MS) {
+                if (!tocada[j] && gK[j] == cK[c]) {
+                    val d = Math.abs(gT[j] - cT[c])
+                    if (d < mejorD) {
+                        mejorD = d
+                        mejor = j
+                    }
+                }
+                j++
+            }
+            if (mejor < 0) continue
+            tocada[mejor] = true
+            val p = maxOf(gV[mejor].toInt(), 1)
+            val paso = Math.round(cD[c].coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
+            val minimo = if (mejor > 0) gT[mejor - 1] else 0
+            val maximo = if (mejor + 1 < gN) gT[mejor + 1] else Int.MAX_VALUE
+            gT[mejor] = (gT[mejor] + paso).coerceIn(minimo, maximo)
+            gV[mejor] = minOf(MAX_VOTOS, p + 1).toByte()
+            reforzadas++
+        }
+        return reforzadas
+    }
+
     fun empacarVotos(votos: ByteArray, cantidad: Int): ByteArray {
         var todosUno = true
         for (i in 0 until cantidad) if (votos[i].toInt() != 1) { todosUno = false; break }

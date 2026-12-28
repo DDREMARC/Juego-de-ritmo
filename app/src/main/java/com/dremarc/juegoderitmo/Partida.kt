@@ -383,7 +383,9 @@ class Partida(
         trazo.tocar(carril, tiempoMs)
         val enRafaga = tiempoMs - ultimoToquePorCarrilMs[carril] < MS_DE_TOQUE_DOBLE || tiempoMs - ultimoMaloPorCarrilMs[carril] < MS_ANTIMACHACAR
         ultimoToquePorCarrilMs[carril] = tiempoMs
-        val resultado = notas.tocar(carril, t, ventanaCompletaDeCaidaMs())
+        var resultado = notas.tocar(carril, t, ventanaCompletaDeCaidaMs())
+        val deMemoria = resultado == Acierto.PERFECTO && notas.caidaDelAcierto && esCaidaGuardada(carril, notas.claveDelAcierto)
+        if (resultado == Acierto.PERFECTO && !deMemoria) resultado = Acierto.BIEN
         if (notas.ultimoToqueNeutro) {
             ultimoMaloPorCarrilMs[carril] = tiempoMs
             trazo.perdonar(carril, tiempoMs)
@@ -400,13 +402,14 @@ class Partida(
             if (notas.caidaDelAcierto) {
                 retirarCaidaTocada(carril, notas.claveDelAcierto)
                 deOidoPendiente = false
-                if (!enRafaga) curarPorAcierto(false)
+                if (deMemoria) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), carril, Math.round(notas.desvioDelAcierto).toInt())
+                if (!enRafaga) curarPorAcierto(false, resultado == Acierto.PERFECTO)
             } else {
                 val bono = reflejo.registrar(t - notas.aparicionDelAcierto)
                 puntos += bono
                 if (bono > 0) bonoDeReflejoPendiente[carril] = bono
                 deOidoPendiente = true
-                if (!enRafaga) curarPorAcierto(true)
+                if (!enRafaga) curarPorAcierto(true, resultado == Acierto.PERFECTO)
             }
         } else if (abs(tiempoMs - objetivoRetiradoPorCarrilMs[carril]) <= JuegoDeNotas.VENTANA_BIEN_MS) {
             ultimoMaloPorCarrilMs[carril] = tiempoMs
@@ -426,8 +429,19 @@ class Partida(
 
     fun ventanaCompletaDeCaidaMs(): Double = FRACCION_DE_PRECISION_DE_CAIDA * caidas.duracionDeCaidaS * 1000.0
 
-    private fun curarPorAcierto(deOido: Boolean) {
-        var cantidad = if (deOido) CURACION_DE_OIDO else CURACION_POR_ACIERTO
+    private fun esCaidaGuardada(carril: Int, clave: Double): Boolean {
+        for (i in 0 until CAPACIDAD_DE_CAIDAS) {
+            if (cViva[i] && cGuardada[i] && cTecla[i] == carril && cClave[i] == clave) return true
+        }
+        return false
+    }
+
+    private fun curarPorAcierto(deOido: Boolean, perfecto: Boolean = false) {
+        var cantidad = if (perfecto) {
+            if (deOido) CURACION_PERFECTO_DE_OIDO else CURACION_PERFECTO
+        } else {
+            if (deOido) CURACION_DE_OIDO else CURACION_POR_ACIERTO
+        }
         if (notas.racha > 0 && notas.racha % RACHA_DE_BONO_DE_VIDA == 0) cantidad += CURACION_DE_RACHA
         curar(cantidad, deOido)
     }
@@ -1202,7 +1216,7 @@ class Partida(
                 acierroPendiente = Acierto.BIEN
                 carrilPendiente = carrilOido
                 deOidoPendiente = true
-                if (!enRafaga) curarPorAcierto(true)
+                if (!enRafaga) curarPorAcierto(true, false)
             } else {
                 pedirNota(carrilOido)
             }
@@ -1251,7 +1265,7 @@ class Partida(
                 if (!retencionConfirmada[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                     retencionConfirmada[banda] = true
                     trazo.calificarSostenida(carril, true, trazo.inicioDelUltimo(carril))
-                    acierroPendiente = Acierto.PERFECTO
+                    acierroPendiente = if (fuenteDeLasCaidas == FUENTE_GUARDADAS) Acierto.PERFECTO else Acierto.BIEN
                     carrilPendiente = carril
                     deOidoPendiente = false
                 }
@@ -2026,6 +2040,8 @@ class Partida(
         const val FRACCION_DE_PRECISION_DE_CAIDA = 0.05
         const val CURACION_POR_ACIERTO = 0.25f
         const val CURACION_DE_OIDO = 0.5f
+        const val CURACION_PERFECTO = 0.5f
+        const val CURACION_PERFECTO_DE_OIDO = 1f
         const val CURACION_DE_RACHA = 1f
         const val RACHA_DE_BONO_DE_VIDA = 10
         private const val CAPACIDAD_DE_BUFFER = 48
@@ -2057,6 +2073,7 @@ class Partida(
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3
+        const val GRIETAS_DE_VIDA_COMPLETA = (MAXIMO_DE_VERTICES - VERTICES_PARA_PERDER) * GRIETAS_POR_VERTICE
         const val CARRILES_AL_EMPEZAR = 2
         const val SEGUNDOS_DE_AVISO_DEL_GIRO = 1.6f
         private const val PRIMER_GIRO_MIN = 12f

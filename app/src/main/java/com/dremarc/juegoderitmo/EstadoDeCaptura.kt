@@ -1,0 +1,13 @@
+package com.dremarc.juegoderitmo
+
+object EstadoDeCaptura {
+    const val COMPLETA = 100
+
+    fun completa(porcentaje: Int): Boolean = porcentaje >= COMPLETA
+
+    fun texto(porcentaje: Int): String = when {
+        porcentaje < 0 -> ""
+        porcentaje >= COMPLETA -> "M\u00fasica ya capturada - 100%"
+        else -> "Capturando - $porcentaje%"
+    }
+}

@@ -8,6 +8,7 @@ class NotasGuardadas(
     val votosMinimos: Int = 0,
     val duraciones: ByteArray? = null,
     val escuchas: Int = 0,
+    val porcentajeCapturado: Int = -1,
 ) {
     fun tiempo(i: Int): Int = tiempos[i]
     fun tecla(i: Int): Int = teclas[i].toInt()
