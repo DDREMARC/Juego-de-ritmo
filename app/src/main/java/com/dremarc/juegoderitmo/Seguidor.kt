@@ -10,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class FaseDelSeguidor { AUSENTE, SIGUIENDO, AVISO, FIJO }
+enum class FaseDelSeguidor { AUSENTE, SIGUIENDO, AVISO, FIJO, SALIENDO }
 
 class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) {
     var fase = FaseDelSeguidor.AUSENTE
@@ -68,6 +68,7 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
         get() = rapidezFija
 
     private var espera = 0.6f
+    private var durezaAlSalir = 0f
     private var rapidezFija = 0f
     private var travieso = false
     private var segundosParaParar = 0f
@@ -121,6 +122,19 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
         espera = if (residente) ESPERA_SUAVE + (ESPERA_DURA - ESPERA_SUAVE) * intensidad else Float.POSITIVE_INFINITY
         segundosEnLaFase = 0f
         limpiarEstado()
+    }
+
+    fun pedirSalida(intensidad: Float) {
+        if (fase == FaseDelSeguidor.AUSENTE || fase == FaseDelSeguidor.SALIENDO) return
+        if (x in LIMITE_VISIBLE_MIN..LIMITE_VISIBLE_MAX_X && y in LIMITE_VISIBLE_MIN..LIMITE_VISIBLE_MAX_Y) empezarASalir(intensidad) else deshacerse(intensidad)
+    }
+
+    private fun empezarASalir(intensidad: Float) {
+        fase = FaseDelSeguidor.SALIENDO
+        segundosEnLaFase = 0f
+        segundosQuieto = 0f
+        durezaAlSalir = intensidad.coerceIn(0f, 1f)
+        if (rapidezActual < RAPIDEZ_MINIMA) rapidezActual = RAPIDEZ_MINIMA
     }
 
     private fun limpiarEstado() {
@@ -195,7 +209,7 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
                     segundosEnLaFase = 0f
                     rapidezFija = rapidez
                 } else if (segundosEnLaFase >= SEGUNDOS_PARA_RENDIRSE) {
-                    deshacerse(dureza)
+                    empezarASalir(dureza)
                 }
             }
             FaseDelSeguidor.AVISO -> {
@@ -212,13 +226,28 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
                 val xa = x * aspecto
                 if (xa < -0.3f || xa > aspecto + 0.3f || y < -0.3f || y > 1.4f) deshacerse(dureza)
             }
+            FaseDelSeguidor.SALIENDO -> {
+                val hx = (x - 0.5f) * aspecto
+                val hy = y - 0.5f
+                if (hypot(hx, hy) > 0.02f) {
+                    var diferencia = atan2(hy, hx) - angulo
+                    while (diferencia > PI) diferencia -= (2 * PI).toFloat()
+                    while (diferencia < -PI) diferencia += (2 * PI).toFloat()
+                    val maximo = GIRO_AL_SALIR * segundos
+                    angulo += diferencia.coerceIn(-maximo, maximo)
+                }
+                rapidezActual += (RAPIDEZ_AL_SALIR - rapidezActual) * (1f - exp(-segundos * SUAVIZADO_AL_SALIR))
+                avanzarRecto(segundos, rapidezActual, aspecto)
+                val xa = x * aspecto
+                if (xa < -MARGEN_DE_SALIDA || xa > aspecto + MARGEN_DE_SALIDA || y < -MARGEN_DE_SALIDA || y > 1f + MARGEN_DE_SALIDA) deshacerse(durezaAlSalir)
+            }
             FaseDelSeguidor.AUSENTE -> {}
         }
         if (fase != FaseDelSeguidor.AUSENTE) actualizarVisual(segundos)
     }
 
     fun segundosParaCruzar(jugadorX: Float, aspecto: Float, intensidad: Float, factorDeVelocidad: Float): Float {
-        if (fase == FaseDelSeguidor.AUSENTE) return Float.POSITIVE_INFINITY
+        if (fase == FaseDelSeguidor.AUSENTE || fase == FaseDelSeguidor.SALIENDO) return Float.POSITIVE_INFINITY
         val rapidez = if (fase == FaseDelSeguidor.SIGUIENDO) rapidezPara(intensidad, factorDeVelocidad) else rapidezFija
         val dx = (jugadorX - x) * aspecto
         val vx = cos(angulo) * rapidez
@@ -377,6 +406,13 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
         const val COSENO_MINIMO_AL_APARECER = 0.45f
         const val COSENO_MINIMO_PARA_FIJAR = 0.3f
         const val SEGUNDOS_PARA_RENDIRSE = 3.5f
+        const val GIRO_AL_SALIR = 1.2f
+        const val RAPIDEZ_AL_SALIR = 1.3f
+        const val SUAVIZADO_AL_SALIR = 3f
+        const val MARGEN_DE_SALIDA = 0.25f
+        const val LIMITE_VISIBLE_MIN = -0.05f
+        const val LIMITE_VISIBLE_MAX_X = 1.05f
+        const val LIMITE_VISIBLE_MAX_Y = 1.05f
         const val RAPIDEZ_SUAVE = 0.42f
         const val RAPIDEZ_DURA = 0.8f
         const val RAPIDEZ_MINIMA = 0.3f
@@ -418,6 +454,10 @@ class Seguidores(semilla: Int = 0x7A3C5E91) {
 
     fun deshacerTodos(intensidad: Float) {
         for (s in lista) if (s.fase != FaseDelSeguidor.AUSENTE) s.deshacerse(intensidad) else s.cancelarLlamada()
+    }
+
+    fun despedirTodos(intensidad: Float) {
+        for (s in lista) if (s.fase != FaseDelSeguidor.AUSENTE) s.pedirSalida(intensidad) else s.cancelarLlamada()
     }
 
     fun cancelarPendientes() {

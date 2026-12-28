@@ -11,6 +11,8 @@ Un juego para Android que sigue la música que suena en tu teléfono.
 
 Si ya tenías otra versión, desinstálala primero: las versiones de prueba llevan una firma temporal que cambia cada vez. Lo que la app guarda en el teléfono (un archivo con la memoria de canciones y tu calibración de sincronía) se borra al desinstalar, y no guarda audio ni títulos en claro.
 
+El **modo capturador** del menú (apagado de fábrica) aprende canciones aunque no estés jugando: deja un aviso fijo con el botón **Detener**, escucha solo cuando suena música y guarda lo mismo que el juego, en el mismo archivo. Solo usa el audio del teléfono, nunca el micrófono, y no guarda audio. Necesita el acceso a «Ver la canción» y, en Android 13 o más, el permiso de avisos. Se apaga solo tras 20 minutos sin música.
+
 La pantalla de inicio tiene un botón **Buscar actualización**. Ya encuentra y descarga versiones nuevas, pero Android solo las instalará encima desde la primera versión con firma fija.
 
 ## Probarla
@@ -25,6 +27,10 @@ La pantalla de inicio tiene un botón **Buscar actualización**. Ya encuentra y 
 | «Pon algo que suene» | No hay nada sonando |
 | «Suena algo, pero no puedo oírlo» | Esa app o tu teléfono no lo permiten. Prueba con otra |
 | «Tu teléfono no me dejó escuchar» | El teléfono no deja usar este oído. Hay que hacer el otro |
+
+## Memoria de canciones
+
+La primera vez que oye una canción en el piano, el juego la aprende: guarda cada nota, su tecla y cuánto la sostiene (toque corto o nota larga). Las veces siguientes ya sabe qué viene y las notas aparecen desde la memoria, con menos ayuda de lo que se oye en vivo. La ventana de acierto no cambia. El archivo de memoria pasó a la versión 4: esta versión lee los archivos viejos (v1, v2 y v3) y los reescribe en v4, pero las versiones anteriores del juego no pueden leer un archivo v4.
 
 ## Qué hay en cada archivo
 

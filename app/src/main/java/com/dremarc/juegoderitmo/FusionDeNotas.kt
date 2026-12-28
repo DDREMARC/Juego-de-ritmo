@@ -235,6 +235,62 @@ object FusionDeNotas {
         return n
     }
 
+    fun fusionarDuraciones(
+        gT: IntArray,
+        gK: ByteArray,
+        gV: ByteArray,
+        gD: ByteArray?,
+        gN: Int,
+        nT: IntArray,
+        nK: ByteArray,
+        nD: ByteArray?,
+        nN: Int,
+        oT: IntArray,
+        oK: ByteArray,
+        oV: ByteArray,
+        oN: Int,
+        outD: ByteArray,
+    ) {
+        for (i in 0 until oN) {
+            outD[i] = 0
+            val g = cercana(gT, gK, gN, oT[i], oK[i])
+            if (g >= 0) {
+                val viejo = if (gD == null) 0 else gD[g].toInt() and 0xFF
+                val casada = oT[i] != gT[g] || oV[i] > gV[g]
+                val j = if (casada) cercana(nT, nK, nN, gT[g], oK[i]) else -1
+                if (j >= 0 && nD != null) {
+                    val nuevo = nD[j].toInt() and 0xFF
+                    outD[i] = if (gD == null) nuevo.toByte() else {
+                        val p = maxOf(gV[g].toInt(), 1)
+                        ((viejo.toLong() * p + nuevo + (p + 1) / 2) / (p + 1)).toInt().toByte()
+                    }
+                } else {
+                    outD[i] = viejo.toByte()
+                }
+            } else {
+                val j = cercana(nT, nK, nN, oT[i], oK[i])
+                if (j >= 0 && nD != null && nT[j] == oT[i]) outD[i] = nD[j]
+            }
+        }
+    }
+
+    private fun cercana(t: IntArray, k: ByteArray, n: Int, ms: Int, tecla: Byte): Int {
+        var j = primeroDesde(t, n, ms - MARGEN_MS)
+        var mejor = -1
+        var mejorD = Int.MAX_VALUE
+        while (j < n && t[j] <= ms + MARGEN_MS) {
+            if (k[j] == tecla) {
+                val d = Math.abs(t[j] - ms)
+                if (d < mejorD) {
+                    mejorD = d
+                    mejor = j
+                }
+            }
+            j++
+        }
+        return mejor
+    }
+
     private fun aceptaNueva(
         j: Int,
         usada: BooleanArray,

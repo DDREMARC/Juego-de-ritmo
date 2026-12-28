@@ -249,4 +249,34 @@ class SeguidoresTest {
     @Test fun `el radio de golpe no cambia`() {
         assertEquals(0.035f, Seguidor.RADIO, 0f)
     }
+
+    @Test fun `despedir saca a los de pantalla saliendo y el tope cuenta a los que salen`() {
+        val pool = Seguidores(31)
+        pool.reiniciar(100f)
+        for (cuadro in 0 until 60 * 20) {
+            if (cuadro % 15 == 0) pool.llamarPorPico(1f)
+            pool.avanzarTiempo(CDT)
+            for (s in pool.lista) s.avanzar(CDT, 2.2f, JX2, 0.5f, 1f, false, true, puedeFijar = false)
+            if (cuadro % 200 == 150) pool.despedirTodos(1f)
+            assertTrue(pool.vivos() <= Seguidores.MAXIMO)
+            for (s in pool.lista) if (s.fase == FaseDelSeguidor.SALIENDO) assertFalse(s.peligroso)
+        }
+        pool.despedirTodos(1f)
+        pool.cancelarPendientes()
+        repeat(60 * 12) { for (s in pool.lista) s.avanzar(CDT, 2.2f, JX2, 0.5f, 1f, false, false) }
+        assertTrue(pool.todosAusentes())
+    }
+
+    @Test fun `reiniciar limpia todo de golpe`() {
+        val pool = Seguidores(31)
+        pool.reiniciar(0f)
+        repeat(60 * 5) {
+            pool.llamarPorPico(1f)
+            pool.avanzarTiempo(CDT)
+            for (s in pool.lista) s.avanzar(CDT, 2.2f, JX2, 0.5f, 1f, false, true, puedeFijar = false)
+        }
+        assertTrue(pool.vivos() > 0)
+        pool.reiniciar(1f)
+        assertEquals(0, pool.vivos())
+    }
 }

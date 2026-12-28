@@ -6,6 +6,23 @@ interface FuenteDeNotasGuardadas {
     val activa: Boolean
     val desfaseMs: Int
     fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int
+
+    fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray, duraciones: ByteArray): Int {
+        val n = entre(desdeMs, horizonteMs, tiempos, teclas)
+        java.util.Arrays.fill(duraciones, 0, minOf(n, duraciones.size), 0)
+        return n
+    }
+}
+
+object DecisionDeMemoria {
+    const val UMBRAL_NUEVA = 0.4f
+    const val UMBRAL_CONOCIDA = 0.25f
+
+    fun activa(hayNotas: Boolean, conocida: Boolean, confianza: Float, golpesVivos: Int, caida: Boolean = false): Boolean {
+        if (!hayNotas) return false
+        if (!conocida || caida) return confianza >= UMBRAL_NUEVA
+        return golpesVivos < AlineadorDeNotas.MIN_GOLPES || confianza >= UMBRAL_CONOCIDA
+    }
 }
 
 class CapturaDeRitmo {
@@ -100,6 +117,8 @@ class MemoriaDeLaCancion(
     private var duracionMs = 0L
     private var ultimaPosicionMs = 0L
     private var sinFichaDesdeMs = Double.NaN
+    private var alineadaEstaEscucha = false
+    private var caidaTrasAlinear = false
 
     val grabando: Boolean
         @Synchronized get() = cancionActiva
@@ -116,7 +135,23 @@ class MemoriaDeLaCancion(
 
     @get:Synchronized
     override val activa: Boolean
-        get() = guardadas != null && alineador.confianza >= UMBRAL_DE_CONFIANZA
+        get() = activaInterna()
+
+    private fun activaInterna(): Boolean {
+        val g = guardadas ?: return false
+        refrescarHisteresis()
+        return DecisionDeMemoria.activa(true, g.conocida(), alineador.confianza, alineador.golpesVivos, caidaTrasAlinear)
+    }
+
+    private fun refrescarHisteresis() {
+        val c = alineador.confianza
+        if (c >= DecisionDeMemoria.UMBRAL_NUEVA) {
+            alineadaEstaEscucha = true
+            caidaTrasAlinear = false
+        } else if (alineadaEstaEscucha && c < DecisionDeMemoria.UMBRAL_CONOCIDA) {
+            caidaTrasAlinear = true
+        }
+    }
 
     val ritmoCapturado: Boolean
         @Synchronized get() = captura.valido
@@ -131,7 +166,7 @@ class MemoriaDeLaCancion(
         @Synchronized get() = when {
             !cancionActiva -> SIN_MEMORIA
             guardadas == null -> GRABANDO
-            alineador.confianza >= UMBRAL_DE_CONFIANZA -> USANDO
+            activaInterna() -> USANDO
             else -> ALINEANDO
         }
 
@@ -139,6 +174,12 @@ class MemoriaDeLaCancion(
     override fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int {
         val g = guardadas ?: return 0
         return g.entre(desdeMs, horizonteMs, alineador.desfaseMs, tiempos, teclas)
+    }
+
+    @Synchronized
+    override fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray, duraciones: ByteArray): Int {
+        val g = guardadas ?: return 0
+        return g.entre(desdeMs, horizonteMs, alineador.desfaseMs, tiempos, teclas, duraciones)
     }
 
     @Synchronized
@@ -151,6 +192,7 @@ class MemoriaDeLaCancion(
         golpes: BooleanArray,
         golpesNuevos: Boolean,
         horaMs: Double,
+        niveles: FloatArray? = null,
     ) {
         val valida = acceso && ficha != null && ficha.titulo.isNotBlank() &&
             ficha.duracionMs > 0L && ficha.duracionMs <= RegistroDeNotas.MAX_DURACION_MS
@@ -181,13 +223,18 @@ class MemoriaDeLaCancion(
         registro.alPosicion(posicionMs)
         val g = guardadas
         if (g != null) alineador.alPosicion(posicionMs)
-        if (!golpesNuevos) return
         val pos = posicionMs - edadMs.toLong()
-        for (t in 0 until RegistroDeNotas.TECLAS) {
-            if (!golpes[t]) continue
-            registro.onHit(pos, t)
-            if (g != null) alineador.onHit(pos, t, g)
+        if (golpesNuevos) {
+            for (t in 0 until RegistroDeNotas.TECLAS) {
+                if (!golpes[t]) continue
+                registro.onHit(pos, t)
+                if (g != null) alineador.onHit(pos, t, g)
+            }
         }
+        if (niveles != null && niveles.size >= RegistroDeNotas.TECLAS) {
+            for (t in 0 until RegistroDeNotas.TECLAS) registro.alNivel(pos, t, niveles[t] >= UMBRAL_DE_NIVEL_SOSTENIDO)
+        }
+        if (g != null) refrescarHisteresis()
     }
 
     @Synchronized
@@ -212,6 +259,8 @@ class MemoriaDeLaCancion(
         ultimaPosicionMs = 0L
         registro.iniciar(dur)
         alineador.reiniciar()
+        alineadaEstaEscucha = false
+        caidaTrasAlinear = false
         guardadas = null
         carga = null
         val gen = ++generacion
@@ -234,6 +283,8 @@ class MemoriaDeLaCancion(
         if (c.notas != null && c.notas.cantidad > 0) {
             guardadas = c.notas
             alineador.reiniciar()
+            alineadaEstaEscucha = false
+            caidaTrasAlinear = false
         }
         ritmoGuardado = c.ritmo
     }
@@ -279,15 +330,18 @@ class MemoriaDeLaCancion(
             if (desfaseMs == 0) return notas
             val t = IntArray(notas.cantidad)
             val k = ByteArray(notas.cantidad)
+            val d = ByteArray(notas.cantidad)
+            val dv = notas.duraciones
             var n = 0
             for (i in 0 until notas.cantidad) {
                 val v = notas.tiempos[i] - desfaseMs
                 if (v < 0) continue
                 t[n] = v
                 k[n] = notas.teclas[i]
+                if (dv != null) d[n] = dv[i]
                 n++
             }
-            return NotasGuardadas(t, k, n)
+            return NotasGuardadas(t, k, n, null, 0, if (dv != null) d else null)
         }
 
         fun desplazarMascara(mascara: ByteArray, desfaseMs: Int): ByteArray {
@@ -308,6 +362,7 @@ class MemoriaDeLaCancion(
         const val ALINEANDO = 2
         const val USANDO = 3
         const val UMBRAL_DE_CONFIANZA = 0.4f
+        const val UMBRAL_DE_NIVEL_SOSTENIDO = 0.5f
         const val MINIMO_DE_NOTAS = 20
         const val COBERTURA_MINIMA = 0.3f
         private const val MS_SIN_FICHA_PARA_CERRAR = 3000.0

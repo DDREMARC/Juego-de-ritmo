@@ -176,6 +176,8 @@ class JuegoGdx(
     private val botonRy = FloatArray(MAXIMO_DE_BOTONES)
     private val botonTexto = Array(MAXIMO_DE_BOTONES) { "" }
     private val botonGrande = BooleanArray(MAXIMO_DE_BOTONES)
+    private val botonAnchoDeTexto = FloatArray(MAXIMO_DE_BOTONES)
+    private val botonAltoDeTexto = FloatArray(MAXIMO_DE_BOTONES)
     private val botonOcupado = BooleanArray(MAXIMO_DE_BOTONES)
     private var cantidadDeBotones = 0
     private val anchoPorTexto = HashMap<String, Float>()
@@ -771,6 +773,7 @@ class JuegoGdx(
                 B_SINCRO_MENOS -> puente.ajustarSincronia(-10)
                 B_SINCRO_MAS -> puente.ajustarSincronia(10)
                 B_MUSICA -> puente.pedirAccesoALaMusica()
+                B_CAPTURADOR -> puente.fijarModoCapturador(!puente.modoCapturador)
                 B_CALIBRAR -> if (!partida.iniciarCalibracion()) segundosDelAvisoDeAudio = SEGUNDOS_DEL_AVISO_DE_AUDIO
             }
             return
@@ -811,6 +814,7 @@ class JuegoGdx(
         botonRx[i] = anchoDelTexto / 2f + (if (relleno >= 0f) relleno else if (grande) 56f else 38f) * d
         botonRy[i] = fuente.capHeight * 0.5f + (if (grande) 26f else 18f) * d
         botonGrande[i] = grande
+        botonAnchoDeTexto[i] = 0f
         botonOcupado[i] = ocupado
     }
 
@@ -889,6 +893,7 @@ class JuegoGdx(
                     val musica = cantidadDeBotones - 1
                     botonX[musica] = ancho - margenDerecho - 24f * d - botonRx[musica]
                 }
+                if (puente.tienePermiso && puente.oidoDisponible) agregarBotonDeCaptura(subida)
                 if (anchoDelTitulo <= 0f) {
                     medida.setText(fuenteTitulo, TEXTO_DEL_TITULO)
                     anchoDelTitulo = medida.width
@@ -912,6 +917,30 @@ class JuegoGdx(
             }
             Pantalla.JUEGO -> {}
         }
+    }
+
+    private fun agregarBotonDeCaptura(subida: Float) {
+        if (cantidadDeBotones >= MAXIMO_DE_BOTONES || cantidadDeBotones == 0) return
+        val d = Gdx.graphics.density
+        val izquierda = Disposicion.izquierdaDeLaColumnaDeCaptura(ancho, botonRx[0], d)
+        val derecha = Disposicion.derechaDeLaColumnaDeCaptura(ancho, margenDerecho, d)
+        val columna = Disposicion.anchoDeLaColumnaDeCaptura(izquierda, derecha)
+        val limite = Disposicion.anchoDelTextoDeCaptura(columna, d)
+        val texto = TextosDeCaptura.boton(puente.modoCapturador)
+        medida.setText(fuentePequena, texto, fuentePequena.color, limite, Align.center, true)
+        val anchoDelTexto = min(limite, medida.width)
+        val altoDelTexto = medida.height
+        val i = cantidadDeBotones++
+        botonId[i] = B_CAPTURADOR
+        botonTexto[i] = texto
+        botonX[i] = (izquierda + derecha) / 2f
+        botonY[i] = Disposicion.yDelBotonDeCaptura(alto) + subida
+        botonRx[i] = Disposicion.rxDelBotonDeCaptura(anchoDelTexto, d)
+        botonRy[i] = Disposicion.ryDelBotonDeCaptura(altoDelTexto, d)
+        botonGrande[i] = false
+        botonOcupado[i] = false
+        botonAnchoDeTexto[i] = limite
+        botonAltoDeTexto[i] = altoDelTexto
     }
 
     private fun construirBotonesDeLaLista(centro: Float) {
@@ -1199,6 +1228,16 @@ class JuegoGdx(
                 alfa *= (1f - desvanece) * 0.7f
             }
             if (alfa <= 0.01f) continue
+            val largo = partida.largoDeNotaCayendo(i)
+            if (largo > 0f && estado != NotaPredicha.FALLIDA) {
+                val pf = max(0f, p - largo)
+                proyectar(1f - pf * recorrido, carril, e)
+                val ajusteF = e * pf * pf
+                val xf = px + (RutaDeToques.centroDeCarril(k, ancho, CARRILES_DEL_PIANO_FIJOS) - aterrizajeX) * ajusteF
+                val yf = py + (cyTecla - aterrizajeY) * ajusteF
+                formas.setColor(r, g, b, 0.5f * alfa)
+                formas.rectLine(x, y, xf, yf, max(2f * d, rx * 0.5f))
+            }
             formas.setColor(r, g, b, 0.22f * alfa)
             formas.triangle(x - rx, y, x, y + ry, x + rx, y)
             formas.triangle(x - rx, y, x + rx, y, x, y - ry)
@@ -1671,7 +1710,7 @@ class JuegoGdx(
         val rx = Seguidor.RADIO * (alto + (CARRETERA * ancho - alto) * e) * escala
         val ry = Seguidor.RADIO * alto * escala
         val reloj = (partida.tiempoMs / 1000.0).toFloat()
-        val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO) 0.45f else 1f
+        val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO || s.fase == FaseDelSeguidor.SALIENDO) 0.45f else 1f
         dibujarRastroDelSeguidor(s, cx, cy, d, e, escala, fantasma, indice)
         if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
             val largo = 0.7f
@@ -1683,7 +1722,7 @@ class JuegoGdx(
             trazo(cx, cy, px, py, 2f * d)
         }
         val pulso = if (s.fase == FaseDelSeguidor.AVISO) 1.4f + 0.4f * sin(reloj * 24f) else 1.2f
-        aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.3f * fantasma, 2f * d * escala)
+        if (s.fase != FaseDelSeguidor.SALIENDO) aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.3f * fantasma, 2f * d * escala)
         val dibSeguidor = dibujosDeSeguidores[s.modelo]
         val anchoSeguidor = 5.2f * rx
         val altoSeguidor = anchoSeguidor * dibSeguidor.alto / dibSeguidor.ancho
@@ -2154,7 +2193,7 @@ class JuegoGdx(
             fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f * v)
             fuentePequena.draw(lote, textoDeVersion, 0f, alto * Disposicion.Y_VERSION + subida, ancho, Align.center, false)
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
-            val aviso = puente.avisoDeActualizacion
+            val aviso = puente.avisoDeActualizacion.ifEmpty { TextosDeCaptura.aviso(puente.modoCapturador, puente.accesoALaMusica, puente.avisoDeCaptura) }
             val sugerencia = if (puente.oidoDisponible && ciclo.estado != Estado.OYENDO) mensaje(ciclo.estado) else ""
             if (puente.etiquetaDeSincronia.isNotEmpty()) {
                 fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, 0.85f * v)
@@ -2183,7 +2222,12 @@ class JuegoGdx(
             val principal = botonId[i] == B_JUGAR || botonId[i] == B_OTRA_VEZ || botonId[i] == B_PERMISO || botonId[i] == B_AJUSTES || botonId[i] == B_REINTENTAR
             val a = (if (botonOcupado[i]) 0.45f else 1f) * v
             if (principal) fuente.setColor(VERDE_R, VERDE_G, VERDE_B, a) else fuente.setColor(TINTA_R, TINTA_G, TINTA_B, a)
-            fuente.draw(lote, botonTexto[i], botonX[i] - botonRx[i], botonY[i] + fuente.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+            if (botonAnchoDeTexto[i] > 0f) {
+                fuentePequena.setColor(TINTA_R, TINTA_G, TINTA_B, a)
+                fuentePequena.draw(lote, botonTexto[i], botonX[i] - botonAnchoDeTexto[i] / 2f, botonY[i] + botonAltoDeTexto[i] / 2f, botonAnchoDeTexto[i], Align.center, true)
+            } else {
+                fuente.draw(lote, botonTexto[i], botonX[i] - botonRx[i], botonY[i] + fuente.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+            }
         }
         if (hud > 0f) {
             val modo = partida.modo
@@ -2509,7 +2553,7 @@ class JuegoGdx(
         const val SEGUIDOR_R = 1f
         const val SEGUIDOR_G = 0.35f
         const val SEGUIDOR_B = 0.72f
-        const val MAXIMO_DE_BOTONES = 8
+        const val MAXIMO_DE_BOTONES = 9
         const val B_CALIBRAR = 13
         const val B_CAL_CANCELAR = 14
         const val B_CAL_APLICAR = 15
@@ -2552,6 +2596,7 @@ class JuegoGdx(
         const val B_LISTA_ATRAS = 20
         const val B_CADUCIDAD = 21
         const val B_ORDEN = 22
+        const val B_CAPTURADOR = 23
         const val TEXTO_DEL_TITULO = "Juego de ritmo"
         const val TEXTO_CANCIONES = "Canciones"
         const val TEXTO_ATRAS = "Atrás"

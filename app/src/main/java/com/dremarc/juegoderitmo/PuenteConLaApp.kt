@@ -14,8 +14,12 @@ interface PuenteConLaApp {
     val historialDeModos: String get() = ""
     val memoriaDeCanciones: MemoriaDeCanciones? get() = null
     val caducidadDeCanciones: Int get() = 0
+    val modoCapturador: Boolean get() = false
+    val avisoDeCaptura: String get() = ""
 
     fun fijarCaducidadDeCanciones(indice: Int) {}
+
+    fun fijarModoCapturador(encendido: Boolean) {}
 
     fun guardarHistorialDeModos(texto: String) {}
 

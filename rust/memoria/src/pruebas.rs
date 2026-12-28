@@ -72,7 +72,46 @@ fn decodifica_v3_y_reescribe_identico() {
     assert_eq!(l.canciones[0].votos, &[0x21, 0xf3]);
     assert_eq!(l.canciones[1].hash, -9);
     assert_eq!(l.canciones[1].duracion, 1000);
-    assert_eq!(codec::codificar(&l.canciones), d);
+    assert!(l.canciones.iter().all(|c| c.duraciones.is_empty()));
+    let mut cuerpo = d[..d.len() - 4].to_vec();
+    cuerpo[0] = 4;
+    assert_eq!(codec::codificar(&l.canciones), con_crc(cuerpo));
+}
+
+#[test]
+fn v4_con_duraciones_ida_y_vuelta_y_lectores_viejos_sin_duracion() {
+    let d = desde_hex(V3);
+    let l = codec::decodificar(&d).unwrap();
+    let mut cs = l.canciones.clone();
+    let dur = [0u8, 12, 0, 255, 3, 0, 7];
+    cs[0].duraciones = &dur[..cs[0].cantidad as usize];
+    let datos = codec::codificar(&cs);
+    assert_eq!(datos[0], 4);
+    let r = codec::decodificar(&datos).unwrap();
+    assert_eq!(r.canciones[0].duraciones, &dur[..cs[0].cantidad as usize]);
+    assert!(r.canciones[1].duraciones.is_empty());
+    assert_eq!(codec::codificar(&r.canciones), datos);
+    let p = decodificar_indexado(&datos);
+    assert_eq!(codificar_empacado(&reconstruir(&datos, &p)).unwrap(), datos);
+}
+
+#[test]
+fn duraciones_de_largo_distinto_a_la_cantidad_no_se_escriben() {
+    let d = desde_hex(V3);
+    let l = codec::decodificar(&d).unwrap();
+    let mut cs = l.canciones.clone();
+    let dur = [1u8; 40];
+    let cant = cs[0].cantidad as usize;
+    cs[0].duraciones = &dur[..cant + 1];
+    let con_largo_malo = codec::codificar(&cs);
+    cs[0].duraciones = &[];
+    assert_eq!(con_largo_malo, codec::codificar(&cs));
+    if cant > 0 {
+        cs[0].duraciones = &dur[..cant - 1];
+        assert_eq!(con_largo_malo, codec::codificar(&cs));
+    }
+    let r = codec::decodificar(&con_largo_malo).unwrap();
+    assert!(r.canciones[0].duraciones.is_empty());
 }
 
 fn reconstruir(datos: &[u8], idx: &[u8]) -> Vec<u8> {
@@ -81,9 +120,9 @@ fn reconstruir(datos: &[u8], idx: &[u8]) -> Vec<u8> {
     let mut blobs = Vec::new();
     cab.extend_from_slice(&(n as u32).to_le_bytes());
     for i in 0..n {
-        let h = &idx[6 + i * 80..6 + (i + 1) * 80];
+        let h = &idx[6 + i * 88..6 + (i + 1) * 88];
         cab.extend_from_slice(&h[..40]);
-        for k in 0..5 {
+        for k in 0..6 {
             let off = i32::from_le_bytes(h[40 + k * 8..44 + k * 8].try_into().unwrap()) as usize;
             let len = i32::from_le_bytes(h[44 + k * 8..48 + k * 8].try_into().unwrap()) as usize;
             cab.extend_from_slice(&(len as i32).to_le_bytes());
@@ -100,7 +139,8 @@ fn empaque_ida_y_vuelta() {
     let p = decodificar_indexado(&d);
     assert_eq!(p[0], 0);
     assert_eq!(p[1], 0);
-    assert_eq!(codificar_empacado(&reconstruir(&d, &p)).unwrap(), d);
+    let esperado = codec::codificar(&codec::decodificar(&d).unwrap().canciones);
+    assert_eq!(codificar_empacado(&reconstruir(&d, &p)).unwrap(), esperado);
 }
 
 #[test]
@@ -312,6 +352,7 @@ fn medida_decodificar_grande() {
             mascara: &[0u8; 40],
             notas: nb,
             votos: vo,
+            duraciones: &[],
         })
         .collect();
     let datos = codec::codificar(&canciones);

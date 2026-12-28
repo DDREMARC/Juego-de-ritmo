@@ -6,6 +6,7 @@ class CicloDelMundo(
     private val oido: FuenteDeAudio,
     private val hayMusica: () -> Boolean,
     private val volumen: () -> Int,
+    ejecutar: (Runnable) -> Unit = MemoriaDeLaCancion.EJECUTOR_POR_DEFECTO,
 ) {
     val mundo = MundoLateral()
     val partida = Partida(mundo)
@@ -20,7 +21,7 @@ class CicloDelMundo(
             valor?.registrarAlPausar { alPausar() }
         }
 
-    val memoria = MemoriaDeLaCancion({ puente?.memoriaDeCanciones })
+    val memoria = MemoriaDeLaCancion({ puente?.memoriaDeCanciones }, ejecutar)
     val canciones = VistaDeCanciones({ puente?.memoriaDeCanciones })
     private var ritmoAplicado: RitmoGuardado? = null
 
@@ -45,60 +46,18 @@ class CicloDelMundo(
         partida.guardadas = memoria
     }
 
-    private var ficha: FichaDeMusica? = null
-    private var accesoALaMusica = false
-    private var posicionAncla = 0L
-    private var horaAncla = 0.0
-    private var retrocesoVisto = false
-    private var segundosSinLeerLaFicha = SEGUNDOS_ENTRE_PREGUNTAS
+    private val analisis = AnalisisDeAudio(oido, hayMusica, volumen)
+    private val seguimiento = SeguimientoDeLaFicha({ puente?.accesoALaMusica == true }, { puente?.musicaSonando })
 
     fun alPausar() {
         memoria.alPausar()
     }
 
-    private fun posicionDeLaMusica(horaMs: Double): Long {
-        val f = ficha ?: return -1L
-        if (!f.reproduciendo) return posicionAncla
-        val pos = posicionAncla + (horaMs - horaAncla).toLong()
-        return if (f.duracionMs > 0L) pos.coerceAtMost(f.duracionMs) else pos
-    }
-
-    private fun leerLaFicha(segundos: Float, horaMs: Double) {
-        segundosSinLeerLaFicha += segundos
-        if (segundosSinLeerLaFicha < SEGUNDOS_ENTRE_PREGUNTAS) return
-        segundosSinLeerLaFicha = 0f
-        val p = puente
-        accesoALaMusica = p != null && p.accesoALaMusica
-        val f = if (accesoALaMusica) p?.musicaSonando else null
-        val previa = ficha
-        ficha = f
-        if (f == null) {
-            retrocesoVisto = false
-            return
-        }
-        val misma = previa != null && previa.reproduciendo && f.reproduciendo &&
-            previa.titulo == f.titulo && previa.artista == f.artista && previa.duracionMs == f.duracionMs
-        if (misma && f.posicionMs < posicionAncla + (horaMs - horaAncla).toLong() - MS_DE_RETROCESO_DUDOSO && !retrocesoVisto) {
-            retrocesoVisto = true
-            return
-        }
-        retrocesoVisto = false
-        posicionAncla = f.posicionMs
-        horaAncla = horaMs
-    }
-
-    private var tasaUsada = oido.tasaDeMuestreoHz
-    private var golpes = DetectorDeGolpes(tasaUsada)
-    private val silencio = DetectorDeSilencio()
     private val espectroTranquilo = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO)
-    var suena = false
-        private set
-    private var volumenActual = 0
-    private var segundosSinPreguntar = SEGUNDOS_ENTRE_PREGUNTAS
+    val suena: Boolean get() = analisis.suena
     private var cuadros = 0
     private var reloj = 0f
     private var segundosTranquilos = 0f
-    private var capturaAnterior = -1L
     private var ultimaFuerza = 0f
 
     fun empezarPartida() {
@@ -109,21 +68,17 @@ class CicloDelMundo(
     }
 
     fun avanzar(segundos: Float, horaMs: Double) {
-        if (oido.tasaDeMuestreoHz != tasaUsada) {
-            tasaUsada = oido.tasaDeMuestreoHz
-            golpes = DetectorDeGolpes(tasaUsada)
-        }
-        val muestras = oido.leer()
-        val capturaActual = oido.capturas
-        val capturaNueva = capturaActual == 0L || capturaActual != capturaAnterior
-        capturaAnterior = capturaActual
+        analisis.avanzar(segundos, horaMs)
+        val golpes = analisis.detector
+        val muestras = analisis.muestras
+        val capturaNueva = analisis.capturaNueva
         if (muestras == null) ultimaFuerza = 0f else if (capturaNueva) ultimaFuerza = calcularFuerza(muestras)
         val fuerza = ultimaFuerza
-        val edad = oido.edadDelAudioMs().toDouble()
-        val procesada = muestras != null && capturaNueva
-        golpeAhora = procesada && golpes.procesar(muestras!!, horaMs - edad)
-        golpeDeGravesAhora = procesada && golpes.golpeDeGraves
-        for (k in golpesDeBandaAhora.indices) golpesDeBandaAhora[k] = procesada && golpes.golpeDeBanda[k]
+        val edad = analisis.edadMs
+        val procesada = analisis.procesada
+        golpeAhora = analisis.golpeAhora
+        golpeDeGravesAhora = analisis.golpeDeGravesAhora
+        for (k in golpesDeBandaAhora.indices) golpesDeBandaAhora[k] = analisis.golpesDeBandaAhora[k]
         if (golpeAhora) totalGolpes++
         if (procesada) {
             golpes.llenar(caracteristicas)
@@ -135,19 +90,15 @@ class CicloDelMundo(
             caracteristicas.golpes = 0
         }
 
-        segundosSinPreguntar += segundos
-        if (segundosSinPreguntar >= SEGUNDOS_ENTRE_PREGUNTAS) {
-            suena = hayMusica()
-            volumenActual = volumen()
-            segundosSinPreguntar = 0f
-        }
-        estado = silencio.revisar(muestras, segundos, suena, volumenActual)
+        estado = analisis.estado
 
-        val activo = estado == Estado.OYENDO && suena && muestras != null
-        leerLaFicha(segundos, horaMs)
-        val posicionMusical = posicionDeLaMusica(horaMs)
+        val activo = analisis.activo
+        seguimiento.avanzar(segundos, horaMs)
+        val ficha = seguimiento.ficha
+        val accesoALaMusica = seguimiento.accesoALaMusica
+        val posicionMusical = seguimiento.posicion(horaMs)
         partida.posicionDeLaCancionMs = if (activo && ficha?.reproduciendo == true) posicionMusical else -1L
-        memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs)
+        memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs, analisis.alturasDeBanda)
         if (activo) {
             perfil.avanzar(segundos, caracteristicas)
             partes.avanzar(segundos, caracteristicas)
@@ -212,10 +163,5 @@ class CicloDelMundo(
             golpe = false,
             medios = 0.4f + 0.12f * sin(t * 0.6f + 2f),
         )
-    }
-
-    private companion object {
-        const val SEGUNDOS_ENTRE_PREGUNTAS = 0.25f
-        const val MS_DE_RETROCESO_DUDOSO = 500L
     }
 }
