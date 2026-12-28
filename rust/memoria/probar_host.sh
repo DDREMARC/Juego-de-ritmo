@@ -16,9 +16,10 @@ mkdir -p "$TRABAJO/src/main/kotlin" "$TRABAJO/src/test/kotlin"
 for f in MotorNativo CodecDeCanciones FusionDeNotas IndiceDeHashes MemoriaDeCanciones RegistroDeNotas MemoriaDeLaCancion CancionesCapturadas FichaDeMusica; do
   cp "$PRINCIPAL/$f.kt" "$TRABAJO/src/main/kotlin/"
 done
-for f in MotorNativoTest FusionDeNotasTest MedicionNativaTest; do
+for f in MotorNativoTest FusionDeNotasTest; do
   [ -f "$PRUEBAS/$f.kt" ] && cp "$PRUEBAS/$f.kt" "$TRABAJO/src/test/kotlin/"
 done
+[ -f "$AQUI/medicion/MedicionNativaTest.kt" ] && cp "$AQUI/medicion/MedicionNativaTest.kt" "$TRABAJO/src/test/kotlin/"
 cat > "$TRABAJO/settings.gradle.kts" <<'GRADLE'
 rootProject.name = "probar-host"
 GRADLE
