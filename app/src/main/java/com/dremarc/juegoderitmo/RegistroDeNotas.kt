@@ -48,6 +48,26 @@ class NotasGuardadas(val tiempos: IntArray, val teclas: ByteArray, val cantidad:
     companion object {
         val VACIAS = NotasGuardadas(IntArray(0), ByteArray(0), 0)
 
+        fun esValida(datos: ByteArray, cantidad: Int): Boolean {
+            if (cantidad < 0 || cantidad > datos.size) return false
+            var p = 0
+            var prev = 0L
+            for (i in 0 until cantidad) {
+                var v = 0L
+                var shift = 0
+                while (true) {
+                    if (p >= datos.size || shift > 35) return false
+                    val b = datos[p++].toInt() and 0xFF
+                    v = v or ((b and 0x7F).toLong() shl shift)
+                    if (b < 0x80) break
+                    shift += 7
+                }
+                prev += v ushr 2
+                if (prev > Int.MAX_VALUE) return false
+            }
+            return true
+        }
+
         fun decodificar(datos: ByteArray, cantidad: Int): NotasGuardadas? {
             if (cantidad < 0 || cantidad > datos.size) return null
             val t = IntArray(cantidad)

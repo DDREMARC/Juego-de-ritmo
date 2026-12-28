@@ -168,7 +168,7 @@ class MemoriaDeCanciones(
             inp.readFully(m)
             val nb = ByteArray(ln)
             inp.readFully(nb)
-            if (NotasGuardadas.decodificar(nb, cant) == null) return null
+            if (!NotasGuardadas.esValida(nb, cant)) return null
             out.add(Entrada(hash, titulo, artista, dur, ult, cant, nb, m, periodo, fase, conf))
         }
         return out
@@ -189,7 +189,7 @@ class MemoriaDeCanciones(
             inp.readFully(m)
             val nb = ByteArray(ln)
             inp.readFully(nb)
-            if (NotasGuardadas.decodificar(nb, cant) == null) return null
+            if (!NotasGuardadas.esValida(nb, cant)) return null
             out.add(Entrada(hash, "", "", dur, ult.toLong(), cant, nb, m))
         }
         return out
