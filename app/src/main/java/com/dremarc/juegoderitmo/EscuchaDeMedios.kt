@@ -73,6 +73,7 @@ class VigiaDelAudio(contexto: Context) {
 
 class MusicaSonando(private val contexto: Context) {
     @Volatile private var lectura: LecturaDeMusica? = null
+    private var rachaDeExceso = 0
     private val nombres = NombresDeApps { paquete -> etiquetaInstalada(paquete) }
     private val vigia = VigiaDelAudio(contexto)
 
@@ -127,6 +128,7 @@ class MusicaSonando(private val contexto: Context) {
         val sesiones = gestor.getActiveSessions(ComponentName(contexto, EscuchaDeNotificaciones::class.java))
         val sonando = sesiones.filter { it.playbackState?.state == PlaybackState.STATE_PLAYING }
         if (sonando.isEmpty()) {
+            rachaDeExceso = 0
             val elegida = sesiones.firstOrNull { it.metadata != null } ?: return null
             return fichaDe(elegida, ahora)
         }
@@ -135,7 +137,9 @@ class MusicaSonando(private val contexto: Context) {
         for (c in sonando) {
             fichas.add(fichaDe(c, ahora) ?: FichaDeMusica("", "", nombres.de(c.packageName), 0L, 0L, true))
         }
-        return DecisionDeMusica.evaluar(vigia.leerConfiguraciones(), fichas, vigia.msDesdeSonidoAjeno(ahora)).ficha
+        val configs = vigia.leerConfiguraciones()
+        rachaDeExceso = if (DecisionDeMusica.hayExceso(configs, fichas)) rachaDeExceso + 1 else 0
+        return DecisionDeMusica.evaluar(configs, fichas, vigia.msDesdeSonidoAjeno(ahora), rachaDeExceso).ficha
     }
 
     private fun fichaDe(elegida: MediaController, ahora: Long): FichaDeMusica? {

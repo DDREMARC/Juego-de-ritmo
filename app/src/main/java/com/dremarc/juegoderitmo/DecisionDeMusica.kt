@@ -41,12 +41,24 @@ object DecisionDeMusica {
     const val MS_MAXIMOS_FUERA_DE_COMPAS = 1500L
     const val SEPARADOR_DE_APPS = " + "
     const val MS_DE_RETENCION_DE_SONIDO_AJENO = 2500L
+    const val EVALUACIONES_PARA_EXCESO = 2
 
     fun tieneDatos(f: FichaDeMusica): Boolean = f.titulo.isNotBlank() && f.duracionMs > 0L
 
     fun haySonidoAjeno(configs: List<ConfigDeAudio>): Boolean = configs.any { !it.pareceMusica() }
 
-    fun evaluar(configs: List<ConfigDeAudio>?, sonando: List<FichaDeMusica>, msDesdeSonidoAjeno: Long = Long.MAX_VALUE): VeredictoDeMusica {
+    fun hayExceso(configs: List<ConfigDeAudio>?, sonando: List<FichaDeMusica>): Boolean {
+        if (configs == null || configs.isEmpty()) return false
+        val validas = sonando.count { tieneDatos(it) }
+        return configs.count { it.pareceMusica() } > validas
+    }
+
+    fun evaluar(
+        configs: List<ConfigDeAudio>?,
+        sonando: List<FichaDeMusica>,
+        msDesdeSonidoAjeno: Long = Long.MAX_VALUE,
+        rachaDeExceso: Int = EVALUACIONES_PARA_EXCESO,
+    ): VeredictoDeMusica {
         val primera = sonando.firstOrNull() ?: return VeredictoDeMusica(true, VeredictoDeMusica.Motivo.SIN_SESION, null)
         val validas = sonando.filter { tieneDatos(it) }
         if (validas.isEmpty()) return VeredictoDeMusica(false, VeredictoDeMusica.Motivo.SESION_SIN_DATOS, primera.copy(esMusica = false))
@@ -58,7 +70,7 @@ object DecisionDeMusica {
             for (c in configs) {
                 if (c.pareceMusica()) musicales++ else return no(base, VeredictoDeMusica.Motivo.OTRO_SONIDO)
             }
-            if (musicales > validas.size) return no(base, VeredictoDeMusica.Motivo.SONIDO_SIN_SESION)
+            if (musicales > validas.size && rachaDeExceso >= EVALUACIONES_PARA_EXCESO) return no(base, VeredictoDeMusica.Motivo.SONIDO_SIN_SESION)
         }
         if (validas.size == 1) return VeredictoDeMusica(true, VeredictoDeMusica.Motivo.MUSICA, base.copy(esMusica = true))
         for (i in 1 until validas.size) {

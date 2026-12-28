@@ -54,7 +54,8 @@ object FusionDeNotas {
         return (cubiertos * 100L / buckets).toInt().coerceIn(1, 99)
     }
 
-    const val MAX_NUDGE_MS = MARGEN_MS
+    const val MAX_NUDGE_MS = 15
+    const val VOTOS_PARA_ESTABLE = 4
 
     fun reforzar(
         gT: IntArray,
@@ -85,10 +86,12 @@ object FusionDeNotas {
             if (mejor < 0) continue
             tocada[mejor] = true
             val p = maxOf(gV[mejor].toInt(), 1)
-            val paso = Math.round(cD[c].coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
-            val minimo = if (mejor > 0) gT[mejor - 1] else 0
-            val maximo = if (mejor + 1 < gN) gT[mejor + 1] else Int.MAX_VALUE
-            gT[mejor] = (gT[mejor] + paso).coerceIn(minimo, maximo)
+            if (p < VOTOS_PARA_ESTABLE) {
+                val paso = Math.round(cD[c].coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
+                val minimo = if (mejor > 0) gT[mejor - 1] else 0
+                val maximo = if (mejor + 1 < gN) gT[mejor + 1] else Int.MAX_VALUE
+                gT[mejor] = (gT[mejor] + paso).coerceIn(minimo, maximo)
+            }
             gV[mejor] = minOf(MAX_VOTOS, p + 1).toByte()
             reforzadas++
         }
@@ -131,10 +134,12 @@ object FusionDeNotas {
                 if (marca[j]) continue
                 marca[j] = true
                 val p = outV[j].toInt()
-                val paso = Math.round((t - outT[j]).coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
-                val minimo = if (j > 0) outT[j - 1] else 0
-                val maximo = if (j + 1 < n) outT[j + 1] else Int.MAX_VALUE
-                outT[j] = (outT[j] + paso).coerceIn(minimo, maximo)
+                if (p < VOTOS_PARA_ESTABLE) {
+                    val paso = Math.round((t - outT[j]).coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
+                    val minimo = if (j > 0) outT[j - 1] else 0
+                    val maximo = if (j + 1 < n) outT[j + 1] else Int.MAX_VALUE
+                    outT[j] = (outT[j] + paso).coerceIn(minimo, maximo)
+                }
                 outV[j] = minOf(MAX_VOTOS, p + 1).toByte()
                 reforzadas++
             } else if (n < maxNotas) {

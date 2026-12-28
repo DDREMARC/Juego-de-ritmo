@@ -42,10 +42,24 @@ class SoloMusicaTest {
         assertFalse(DecisionDeMusica.evaluar(listOf(sinEtiqueta), listOf(ficha(dur = 0L))).esMusica)
     }
 
-    @Test fun `mas audio de medios que sesiones significa que suena algo sin sesion`() {
+    @Test fun `mas audio de medios que sesiones de forma sostenida significa que suena algo sin sesion`() {
         val v = DecisionDeMusica.evaluar(listOf(musica, musica), listOf(ficha()))
         assertFalse(v.esMusica)
         assertEquals(VeredictoDeMusica.Motivo.SONIDO_SIN_SESION, v.motivo)
+    }
+
+    @Test fun `un cruce de Spotify con dos reproductores y una sesion sigue siendo musica en una lectura y pausa si dura`() {
+        val una = listOf(ficha())
+        val dos = listOf(musica, musica)
+        assertTrue(DecisionDeMusica.hayExceso(dos, una))
+        val primera = DecisionDeMusica.evaluar(dos, una, Long.MAX_VALUE, 1)
+        assertTrue(primera.esMusica)
+        assertEquals(VeredictoDeMusica.Motivo.MUSICA, primera.motivo)
+        val sostenida = DecisionDeMusica.evaluar(dos, una, Long.MAX_VALUE, DecisionDeMusica.EVALUACIONES_PARA_EXCESO)
+        assertFalse(sostenida.esMusica)
+        assertEquals(VeredictoDeMusica.Motivo.SONIDO_SIN_SESION, sostenida.motivo)
+        assertFalse(DecisionDeMusica.hayExceso(listOf(musica), una))
+        assertFalse(DecisionDeMusica.hayExceso(null, una))
     }
 
     @Test fun `sin lista de audio se decide solo por las sesiones`() {

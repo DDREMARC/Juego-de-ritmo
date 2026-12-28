@@ -42,7 +42,7 @@ class CapturaPerfectaTest {
         val n = FusionDeNotas.reforzar(t, k, v, 3, intArrayOf(2010, 5000), byteArrayOf(1, 1), intArrayOf(40, 0), 2)
         assertEquals(1, n)
         assertEquals(1000, t[0])
-        assertEquals(2010, t[1])
+        assertEquals(2004, t[1])
         assertEquals(3000, t[2])
         assertEquals(1, v[0].toInt())
         assertEquals(4, v[1].toInt())
@@ -58,6 +58,16 @@ class CapturaPerfectaTest {
         assertEquals(FusionDeNotas.MAX_VOTOS, v[0].toInt())
         assertTrue(t[0] <= t[1])
         assertTrue(t[0] >= 0)
+    }
+
+    @Test fun `reforzar no mueve una nota estable y limita cada toque a quince milisegundos`() {
+        val t = intArrayOf(1000, 2000)
+        val k = byteArrayOf(0, 1)
+        val v = byteArrayOf(1, FusionDeNotas.VOTOS_PARA_ESTABLE.toByte())
+        FusionDeNotas.reforzar(t, k, v, 2, intArrayOf(1070, 2070), byteArrayOf(0, 1), intArrayOf(70, 70), 2)
+        assertEquals(1000 + 8, t[0])
+        assertEquals(2000, t[1])
+        assertEquals(FusionDeNotas.VOTOS_PARA_ESTABLE + 1, v[1].toInt())
     }
 
     @Test fun `reforzar ignora una tecla distinta o una nota fuera del margen`() {
@@ -84,7 +94,7 @@ class CapturaPerfectaTest {
         val g = otra.abrir(7L, 10_000L, "Tema", "")!!.notas!!
         assertEquals(4, g.cantidad)
         assertEquals(1000, g.tiempos[0])
-        assertEquals(2015, g.tiempos[1])
+        assertEquals(2008, g.tiempos[1])
         assertEquals(2, g.votos!![1].toInt())
         assertEquals(1, g.votos!![0].toInt())
     }

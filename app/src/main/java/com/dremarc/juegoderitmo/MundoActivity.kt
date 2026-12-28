@@ -329,9 +329,9 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             TimbreDeJuego.Accion.RESTAURAR -> {
                 try {
                     audio.ringerMode = previo
+                    olvidarElTimbre()
                 } catch (e: SecurityException) {
                 }
-                olvidarElTimbre()
             }
             TimbreDeJuego.Accion.PONER -> {
                 val antes = audio.ringerMode
