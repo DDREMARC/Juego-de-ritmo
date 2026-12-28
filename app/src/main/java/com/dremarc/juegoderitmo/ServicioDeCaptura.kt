@@ -36,7 +36,14 @@ class ServicioDeCaptura : Service() {
             apagarElModo(null)
             return START_NOT_STICKY
         }
-        pasarAPrimerPlano(TextosDeCaptura.EN_NOTIFICACION)
+        if (!pasarAPrimerPlano(TextosDeCaptura.EN_NOTIFICACION)) return START_NOT_STICKY
+        val deseado = getSharedPreferences(PREFERENCIAS, MODE_PRIVATE).getBoolean(CLAVE_DEL_MODO, false)
+        if (!deseado) {
+            detenido = true
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (hilo == null) preparar()
         return START_NOT_STICKY
     }
@@ -48,7 +55,7 @@ class ServicioDeCaptura : Service() {
             return
         }
         audio = gestor
-        val preferencias = getSharedPreferences(PREFERENCIAS, MODE_PRIVATE)
+        val preferencias = applicationContext.getSharedPreferences(PREFERENCIAS, MODE_PRIVATE)
         val memoriaCompartida = MemoriaDeLaApp.obtener(
             filesDir,
             { System.currentTimeMillis() },
@@ -77,19 +84,30 @@ class ServicioDeCaptura : Service() {
     private val tick = object : Runnable {
         override fun run() {
             if (detenido) return
-            val ahora = SystemClock.elapsedRealtime()
-            if (ahora >= proximaRevisionMs) {
-                proximaRevisionMs = ahora + ControlDeCaptura.MS_ENTRE_REVISIONES
-                if (!revisar(ahora)) return
-            }
-            val c = captura
-            if (control.abierto && c != null) {
-                val dt = (ahora - ultimoCuadroMs).coerceIn(1L, 100L) / 1000f
-                ultimoCuadroMs = ahora
-                c.avanzar(dt, ahora.toDouble())
-                manejador?.postDelayed(this, PERIODO_DE_CUADRO_MS)
-            } else {
-                manejador?.postDelayed(this, ControlDeCaptura.MS_ENTRE_REVISIONES)
+            try {
+                val ahora = SystemClock.elapsedRealtime()
+                if (JuegoALaVista.activo && control.abierto) {
+                    captura?.terminar()
+                    oido?.cerrar()
+                    control.alFallarLaApertura()
+                }
+                if (ahora >= proximaRevisionMs) {
+                    proximaRevisionMs = ahora + ControlDeCaptura.MS_ENTRE_REVISIONES
+                    if (!revisar(ahora)) return
+                }
+                val c = captura
+                if (control.abierto && c != null) {
+                    val dt = (ahora - ultimoCuadroMs).coerceIn(1L, 100L) / 1000f
+                    ultimoCuadroMs = ahora
+                    c.avanzar(dt, ahora.toDouble())
+                    manejador?.postDelayed(this, PERIODO_DE_CUADRO_MS)
+                } else {
+                    manejador?.postDelayed(this, ControlDeCaptura.MS_ENTRE_REVISIONES)
+                }
+            } catch (e: RuntimeException) {
+                captura?.terminar()
+                oido?.cerrar()
+                apagarElModo(TextosDeCaptura.SIN_OIDO)
             }
         }
     }
@@ -118,7 +136,7 @@ class ServicioDeCaptura : Service() {
             ControlDeCaptura.Orden.DETENER -> {
                 captura?.terminar()
                 oido?.cerrar()
-                apagarElModo(null)
+                apagarElModo(TextosDeCaptura.POR_SILENCIO)
                 return false
             }
             ControlDeCaptura.Orden.NADA -> {}
@@ -129,11 +147,8 @@ class ServicioDeCaptura : Service() {
     private fun apagarElModo(aviso: String?) {
         getSharedPreferences(PREFERENCIAS, MODE_PRIVATE).edit().putBoolean(CLAVE_DEL_MODO, false).apply()
         detenido = true
-        if (aviso != null) {
-            pasarAPrimerPlano(aviso)
-            stopForeground(STOP_FOREGROUND_DETACH)
-            avisoFinal(aviso)
-        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (aviso != null) avisoFinal(aviso)
         stopSelf()
     }
 
@@ -142,7 +157,7 @@ class ServicioDeCaptura : Service() {
         gestor.notify(ID_DEL_AVISO, construir(texto, false))
     }
 
-    private fun pasarAPrimerPlano(texto: String) {
+    private fun pasarAPrimerPlano(texto: String): Boolean {
         val notificacion = construir(texto, true)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -150,9 +165,11 @@ class ServicioDeCaptura : Service() {
             } else {
                 startForeground(ID_DE_LA_NOTIFICACION, notificacion)
             }
+            return true
         } catch (e: RuntimeException) {
             getSharedPreferences(PREFERENCIAS, MODE_PRIVATE).edit().putBoolean(CLAVE_DEL_MODO, false).apply()
             stopSelf()
+            return false
         }
     }
 

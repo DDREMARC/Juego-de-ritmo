@@ -45,10 +45,11 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     @Volatile private var rutaDeSalida = "cable"
     private val almacenDeMemoria by lazy {
+        val ajustes = applicationContext.getSharedPreferences("ajustes", MODE_PRIVATE)
         MemoriaDeLaApp.obtener(
-            filesDir,
+            applicationContext.filesDir,
             { System.currentTimeMillis() },
-            { CaducidadDeCanciones.dias(preferencias.getInt(CaducidadDeCanciones.CLAVE, 0)) },
+            { CaducidadDeCanciones.dias(ajustes.getInt(CaducidadDeCanciones.CLAVE, 0)) },
         )
     }
     private val vibrador by lazy { getSystemService(Vibrator::class.java) }
@@ -254,7 +255,16 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private fun arrancarLaCaptura() {
-        if (!tieneNotificaciones() || !tienePermiso) return
+        val faltaAviso = when {
+            !tienePermiso -> TextosDeCaptura.SIN_OIDO
+            !tieneNotificaciones() -> TextosDeCaptura.SIN_NOTIFICACIONES
+            else -> null
+        }
+        if (faltaAviso != null) {
+            preferencias.edit().putBoolean(ServicioDeCaptura.CLAVE_DEL_MODO, false).apply()
+            avisoDeCaptura = faltaAviso
+            return
+        }
         try {
             ServicioDeCaptura.arrancar(this)
         } catch (e: RuntimeException) {

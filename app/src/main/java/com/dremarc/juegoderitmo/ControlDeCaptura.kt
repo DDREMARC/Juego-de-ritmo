@@ -44,6 +44,7 @@ object TextosDeCaptura {
     const val SIN_ACCESO = "El modo capturador necesita «Ver la canción» para reconocer las canciones"
     const val SIN_NOTIFICACIONES = "Sin permiso de notificaciones no se puede aprender en segundo plano"
     const val SIN_OIDO = "No se pudo escuchar el audio del teléfono"
+    const val POR_SILENCIO = "Modo capturador apagado: 20 minutos sin música"
     const val EN_NOTIFICACION = "Aprendiendo canciones"
     const val DETENER = "Detener"
     const val APAGADO = "Modo capturador:\nApagado"
