@@ -75,7 +75,11 @@ private fun pedirCambio(m: ModoDeVista) {
 }
 
 private fun libreDelSeguidor(p: Partida, y: Float): Boolean {
-    val s = p.seguidor
+    for (s in p.seguidores.lista) if (!libreDe(p, s, y)) return false
+    return true
+}
+
+private fun libreDe(p: Partida, s: Seguidor, y: Float): Boolean {
     if (s.fase == FaseDelSeguidor.AUSENTE) return true
     if (kotlin.math.hypot((s.x - MundoLateral.X_JUGADOR) * p.aspecto, s.y - y) < 0.22f) return false
     if (s.fase != FaseDelSeguidor.AVISO && s.fase != FaseDelSeguidor.FIJO) return true
@@ -116,25 +120,26 @@ private fun objetivoDelBot(p: Partida, actual: Float, velocidad: Float = 0.9f): 
     val dt = 0.05f
     val maxSalto = maxOf(1, (velocidad * dt / 0.02f).toInt())
     val bloqueado = Array(pasos + 1) { BooleanArray(bins) }
-    val s = p.seguidor
-    val rapidez = (Seguidor.RAPIDEZ_SUAVE + (Seguidor.RAPIDEZ_DURA - Seguidor.RAPIDEZ_SUAVE) * p.nivelGraves) * p.velocidadCancion.factor
+    val sxs = FloatArray(Seguidores.MAXIMO)
+    val sys = FloatArray(Seguidores.MAXIMO)
     for (k in 0..pasos) {
         val tk = k * dt
-        val sx: Float
-        val sy: Float
-        val activo = s.fase != FaseDelSeguidor.AUSENTE
-        if (activo) {
+        for ((n, s) in p.seguidores.lista.withIndex()) {
+            if (s.fase == FaseDelSeguidor.AUSENTE) {
+                sxs[n] = Float.NaN
+                continue
+            }
+            val rapidez = if (s.fase == FaseDelSeguidor.SIGUIENDO) s.rapidezPara(p.nivelGraves, p.velocidadCancion.factor) else s.rapidezFijada
             val avance = if (s.fase == FaseDelSeguidor.AVISO) 0.5f * rapidez * minOf(tk, 0.4f - s.segundosEnLaFase).coerceAtLeast(0f) + rapidez * (tk - minOf(tk, 0.4f - s.segundosEnLaFase).coerceAtLeast(0f)) else rapidez * tk
-            sx = s.x + kotlin.math.cos(s.angulo) * avance / p.aspecto
-            sy = s.y + kotlin.math.sin(s.angulo) * avance
-        } else {
-            sx = 0f
-            sy = 0f
+            sxs[n] = s.x + kotlin.math.cos(s.angulo) * avance / p.aspecto
+            sys[n] = s.y + kotlin.math.sin(s.angulo) * avance
         }
         for (j in 0 until bins) {
             val y = 0.08f + 0.02f * j
             var malo = false
-            if (activo && kotlin.math.hypot((sx - MundoLateral.X_JUGADOR) * p.aspecto, sy - y) < Seguidor.RADIO + Partida.R_JUGADOR + 0.035f) malo = true
+            for (n in 0 until Seguidores.MAXIMO) {
+                if (!sxs[n].isNaN() && kotlin.math.hypot((sxs[n] - MundoLateral.X_JUGADOR) * p.aspecto, sys[n] - y) < Seguidor.RADIO + Partida.R_JUGADOR + 0.035f) malo = true
+            }
             if (!malo) {
                 for (i in 0 until p.cantidadDeObstaculos) {
                     if (p.resueltoElObstaculo(i)) continue
@@ -625,21 +630,21 @@ class PartidaTest {
         assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
     }
 
-    @Test fun `el seguidor casi siempre esta en escena y viene de arriba`() {
+    @Test fun `el seguidor casi siempre esta en escena y entra desde fuera de la pantalla`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
         var presentes = 0
         var cuadros = 0
-        var desdeArriba = true
+        var desdeFuera = true
         b.correr(120f) { banco ->
             esquivador(banco)
             val s = banco.partida.seguidor
             cuadros++
             if (s.fase != FaseDelSeguidor.AUSENTE) presentes++
-            if (s.fase == FaseDelSeguidor.SIGUIENDO && s.segundosEnLaFase < 0.05f && s.y < 1.05f) desdeArriba = false
+            if (s.fase == FaseDelSeguidor.SIGUIENDO && s.segundosEnLaFase < 0.05f && s.dentroDePantalla()) desdeFuera = false
         }
         assertTrue("presente ${presentes.toDouble() / cuadros}", presentes.toDouble() / cuadros >= 0.45)
-        assertTrue(desdeArriba)
+        assertTrue(desdeFuera)
         assertEquals(FaseDePartida.JUGANDO, b.partida.fase)
     }
 
@@ -653,7 +658,7 @@ class PartidaTest {
         b.correr(90f) { banco ->
             esquivador(banco)
             obstaculos += banco.partida.cantidadDeObstaculos
-            if (banco.partida.seguidor.fase != FaseDelSeguidor.AUSENTE) seguidores++
+            if (banco.partida.seguidores.vivos() > 0) seguidores++
         }
         assertEquals(0, obstaculos)
         assertEquals(0, seguidores)
@@ -1207,12 +1212,13 @@ class PartidaTest {
             b.partida.conPortal = false
             jugarHastaEstarJugando(b)
             var cuenta = 0
-            var antes = FaseDelSeguidor.AUSENTE
+            val antes = Array(Seguidores.MAXIMO) { FaseDelSeguidor.AUSENTE }
             b.correr(120f) { banco ->
                 esquivador(banco)
-                val fase = banco.partida.seguidor.fase
-                if (antes == FaseDelSeguidor.AUSENTE && fase != FaseDelSeguidor.AUSENTE) cuenta++
-                antes = fase
+                for ((n, sg) in banco.partida.seguidores.lista.withIndex()) {
+                    if (antes[n] == FaseDelSeguidor.AUSENTE && sg.fase != FaseDelSeguidor.AUSENTE) cuenta++
+                    antes[n] = sg.fase
+                }
             }
             return cuenta
         }

@@ -12,13 +12,15 @@ class Partida(
     val predictor: PredictorDeRitmo = PredictorDeRitmo(),
     val intensidad: IntensidadDeCancion = IntensidadDeCancion(),
     val modo: ModoDeVista = ModoDeVista(),
-    val seguidor: Seguidor = Seguidor(),
+    val seguidores: Seguidores = Seguidores(),
     val ola: Ola = Ola(),
     val notas: JuegoDeNotas = JuegoDeNotas(),
     val velocidadCancion: VelocidadDeLaCancion = VelocidadDeLaCancion(),
     val monigote: Monigote = Monigote(),
     val pinchos: Pinchos = Pinchos(),
 ) {
+    val seguidor: Seguidor
+        get() = seguidores.primero
     var cancion: PerfilDeCancion? = null
     var partesDeCancion: PartesDeLaCancion? = null
     var fase = FaseDePartida.CALMA
@@ -322,7 +324,7 @@ class Partida(
         predictor.reiniciar()
         intensidad.reiniciar()
         modo.quedarseAqui()
-        seguidor.reiniciar(1.5f)
+        seguidores.reiniciar(1.5f)
         velocidadCancion.reiniciar()
         ola.y = 0.5f
         sostenido = false
@@ -583,7 +585,7 @@ class Partida(
         if (fase == FaseDePartida.TERMINADA) return
         avanzarElSeguidor(segundos, golpeDeGraves)
         if (fase == FaseDePartida.TERMINADA) return
-        if (modo.pendiente && sinObstaculosSinResolver() && seguidor.fase == FaseDelSeguidor.AUSENTE) modo.comenzarCambio()
+        if (modo.pendiente && sinObstaculosSinResolver() && seguidores.todosAusentes()) modo.comenzarCambio()
         limpiar()
     }
 
@@ -785,7 +787,7 @@ class Partida(
         limpiarElPiano()
         hayPortal = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
-        seguidor.deshacerse(nivelGraves)
+        seguidores.deshacerTodos(nivelGraves)
         golpesDeGravesPerdidos += ondasPorGolpe + obstaculosExtra
         ondasPorGolpe = 0
         obstaculosExtra = 0
@@ -925,15 +927,14 @@ class Partida(
         }
         if (!ultima.isNaN() && llegada - ultima < grupo) return
         if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
-        val cruceDelOrbe = cruceDelSeguidorMs()
-        if (!cruceDelOrbe.isNaN() && abs(llegada - cruceDelOrbe) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return
+        if (hayCruceCerca(llegada)) return
         val enElTecho = azar() < 0.5f
         pinchos.agregar(llegada, enElTecho)
         if (azar() < nivelAgudos * PROBABILIDAD_DE_PAR_MAXIMA) {
             val periodo = predictor.periodoMs
             val separacion = if (confiable) Math.round(MS_ENTRE_PINCHOS_DEL_PAR / periodo).coerceAtLeast(1) * periodo else MS_ENTRE_PINCHOS_DEL_PAR
             val segunda = llegada + separacion
-            val choqueConElOrbe = !cruceDelOrbe.isNaN() && abs(segunda - cruceDelOrbe) < MS_LIBRES_ALREDEDOR_DEL_CRUCE
+            val choqueConElOrbe = hayCruceCerca(segunda)
             if (!(hayPortal && abs(segunda - portalLlegadaMs) < PORTAL_SEPARACION_MS) && !choqueConElOrbe) pinchos.agregar(segunda, enElTecho)
         }
     }
@@ -969,29 +970,55 @@ class Partida(
 
     private fun avanzarElSeguidor(segundos: Float, golpeDeGraves: Boolean) {
         val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla
-        if (puede) atenderUnGolpeDeGraves(segundos, golpeDeGraves)
-        seguidor.avanzar(
-            segundos, aspecto, MundoLateral.X_JUGADOR, yDelJugador, nivelGraves, nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS, puede,
-            puedeFijar = elCruceEstaLibre(),
-            cosenoMinimoParaFijar = if (modo.enMonigote) COSENO_MINIMO_EN_MONIGOTE else Seguidor.COSENO_MINIMO_PARA_FIJAR,
-            factorDeVelocidad = velocidadCancion.factor,
-        )
-        if (modo.transitando && seguidor.fase != FaseDelSeguidor.AUSENTE) seguidor.deshacerse(nivelGraves)
-        if (seguidor.golpeo(MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)) {
-            seguidor.deshacerse(nivelGraves)
-            if (!invulnerable && !modo.transitando) recibirDano()
+        seguidores.avanzarTiempo(segundos)
+        if (puede) atenderUnGolpeDeGraves(segundos, golpeDeGraves) else seguidores.cancelarPendientes()
+        val atras = nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS
+        val coseno = if (modo.enMonigote) COSENO_MINIMO_EN_MONIGOTE else Seguidor.COSENO_MINIMO_PARA_FIJAR
+        for (s in seguidores.lista) {
+            s.avanzar(
+                segundos, aspecto, MundoLateral.X_JUGADOR, yDelJugador, nivelGraves, atras, puede,
+                puedeFijar = elCruceEstaLibre(s),
+                cosenoMinimoParaFijar = coseno,
+                factorDeVelocidad = velocidadCancion.factor,
+            )
+            if (modo.transitando && s.fase != FaseDelSeguidor.AUSENTE) s.deshacerse(nivelGraves)
+            if (s.golpeo(MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)) {
+                s.deshacerse(nivelGraves)
+                if (!invulnerable && !modo.transitando) recibirDano()
+                if (fase == FaseDePartida.TERMINADA) return
+            }
         }
     }
 
-    private fun cruceDelSeguidorMs(): Double {
-        val segundosDelCruce = seguidor.segundosParaCruzar(MundoLateral.X_JUGADOR, aspecto, nivelGraves, velocidadCancion.factor)
+    private fun cruceDelSeguidorMs(s: Seguidor): Double {
+        val segundosDelCruce = s.segundosParaCruzar(MundoLateral.X_JUGADOR, aspecto, nivelGraves, velocidadCancion.factor)
         return if (segundosDelCruce.isInfinite()) Double.NaN else tiempoMs + segundosDelCruce * 1000.0
     }
 
-    private fun elCruceEstaLibre(): Boolean {
-        val cruce = cruceDelSeguidorMs()
+    private fun hayCruceCerca(ms: Double): Boolean {
+        for (s in seguidores.lista) {
+            if (!s.residente && s.fase != FaseDelSeguidor.AVISO && s.fase != FaseDelSeguidor.FIJO) continue
+            val cruce = cruceDelSeguidorMs(s)
+            if (!cruce.isNaN() && abs(ms - cruce) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return true
+        }
+        return false
+    }
+
+    private fun elCruceEstaLibre(s: Seguidor): Boolean {
+        val cruce = cruceDelSeguidorMs(s)
         if (cruce.isNaN()) return true
-        return !hayObstaculoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) && !hayPinchoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) && cruce - ultimaResolucionMs >= MS_LIBRES_ALREDEDOR_DEL_CRUCE
+        if (hayObstaculoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) || hayPinchoCerca(cruce, MS_LIBRES_ALREDEDOR_DEL_CRUCE) || cruce - ultimaResolucionMs < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return false
+        for (o in seguidores.lista) {
+            if (o === s || (o.fase != FaseDelSeguidor.AVISO && o.fase != FaseDelSeguidor.FIJO)) continue
+            val otro = cruceDelSeguidorMs(o)
+            if (!otro.isNaN() && abs(otro - cruce) < MS_ENTRE_CRUCES) return false
+        }
+        return true
+    }
+
+    private fun tamanoDelPico(): Float {
+        val alto = mundo.alturaGraves
+        return (0.65f * alto + 0.7f * max(0f, alto - nivelGraves)).coerceIn(0f, 1f)
     }
 
     private fun atenderUnGolpeDeGraves(segundos: Float, golpeDeGraves: Boolean) {
@@ -1007,10 +1034,10 @@ class Partida(
         }
         if (!golpeDeGraves) return
         golpesDeGravesRecibidos++
-        if (seguidor.fase == FaseDelSeguidor.AUSENTE) {
-            seguidor.llamar()
+        val llamados = seguidores.llamarPorPico(tamanoDelPico())
+        if (llamados > 0) {
             golpesDeGravesContados++
-            seguidoresLlamados++
+            seguidoresLlamados += llamados
         } else if (modo.enMonigote) {
             golpesDeGravesPerdidos++
         } else if (ondasPorGolpe < MAXIMO_DE_ONDAS_POR_GOLPE) {
@@ -1107,7 +1134,7 @@ class Partida(
     private fun avanzarElPiano(segundos: Float, golpesDeBanda: BooleanArray, espectro: FloatArray) {
         cantidadDeObstaculos = 0
         hayPortal = false
-        if (seguidor.fase != FaseDelSeguidor.AUSENTE) seguidor.deshacerse(nivelGraves)
+        seguidores.deshacerTodos(nivelGraves)
         if (pistaDelPiano != 0) {
             segundosDeLaPista += segundos
             if (segundosDeLaPista >= SEGUNDOS_DE_LA_PISTA) pistaDelPiano = 0
@@ -1322,8 +1349,7 @@ class Partida(
             if (abs(ajustada - llegadas[i]) >= periodo / 2 || abs(ajustada - llegadas[i]) < 1e-9) continue
             if (!separadaDeLasDemas(ajustada, max(MS_ENTRE_ONDAS, periodo * 0.95), ondas[i])) continue
             if (hayPortal && abs(ajustada - portalLlegadaMs) < PORTAL_SEPARACION_MS) continue
-            val cruce = cruceDelSeguidorMs()
-            if (!cruce.isNaN() && abs(ajustada - cruce) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) continue
+            if (hayCruceCerca(ajustada)) continue
             val vieja = llegadas[i]
             for (j in 0 until cantidadDeObstaculos) if (ondas[j] == ondas[i]) llegadas[j] = ajustada
             if (vieja == ultimaLlegadaMs) ultimaLlegadaMs = ajustada
@@ -1365,8 +1391,7 @@ class Partida(
             if (!separadaDeLasDemas(llegada, MS_ENTRE_ONDAS, -1)) return
             if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
         }
-        val cruce = cruceDelSeguidorMs()
-        if (!cruce.isNaN() && abs(llegada - cruce) < MS_LIBRES_ALREDEDOR_DEL_CRUCE) return
+        if (hayCruceCerca(llegada)) return
         val antes = cantidadDeObstaculos
         poblarOnda(llegada, maximoPorOnda)
         val colocados = cantidadDeObstaculos - antes
@@ -2001,6 +2026,7 @@ class Partida(
         private const val GIRO_EXTRA = 10f
         private const val MS_DE_GRACIA_AL_GIRAR = 900.0
         private const val MS_LIBRES_ALREDEDOR_DEL_CRUCE = 1000.0
+        private const val MS_ENTRE_CRUCES = 700.0
         private const val COSENO_MINIMO_EN_MONIGOTE = 0.5f
         private const val ALCANCE_MINIMO = 0.1f
         private const val MAXIMO_DE_ONDAS_POR_GOLPE = 2
