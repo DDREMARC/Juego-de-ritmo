@@ -12,6 +12,13 @@ fun textoPreparando(escena: Escena) = when (escena) {
     Escena.PRIMERA_PERSONA -> TEXTO_PREPARANDO
 }
 
+fun textoDeCalma(escena: Escena, porcentaje: Int, conocida: Boolean): String {
+    if (conocida || porcentaje < 0 || porcentaje >= EstadoDeCaptura.COMPLETA) return textoPreparando(escena)
+    val ayuda = textoPreparando(escena).substringAfter('\n', "")
+    val titulo = EstadoDeCaptura.texto(porcentaje)
+    return if (ayuda.isEmpty()) titulo else titulo + "\n" + ayuda
+}
+
 fun mensaje(estado: Estado) = when (estado) {
     Estado.OYENDO -> ""
     Estado.NADA_SUENA -> "Pon algo que suene: una canción, un video o un audio."

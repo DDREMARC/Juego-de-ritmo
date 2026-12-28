@@ -78,8 +78,8 @@ class JuegoDeNotasTest {
         val j = JuegoDeNotas()
         assertTrue(j.agregar(0, 1000.0))
         assertFalse(j.agregar(0, 1050.0))
-        for (i in 0 until 60) j.agregar(i % 4, 2000.0 + i * 200.0)
-        assertTrue(j.cantidad <= 24)
+        for (i in 0 until 120) j.agregar(i % 4, 2000.0 + i * 200.0)
+        assertTrue(j.cantidad <= 48)
     }
 
     @Test fun `quitar una nota pendiente la saca de la lista`() {

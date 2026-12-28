@@ -7,9 +7,9 @@ import org.junit.Test
 
 class CapturaPerfectaTest {
     @Test fun `el texto de captura dice capturando por debajo de cien y ya capturada en cien`() {
-        assertEquals("Capturando - 0%", EstadoDeCaptura.texto(0))
-        assertEquals("Capturando - 37%", EstadoDeCaptura.texto(37))
-        assertEquals("Capturando - 99%", EstadoDeCaptura.texto(99))
+        assertEquals("Aprendiendo una canci\u00f3n 0%", EstadoDeCaptura.texto(0))
+        assertEquals("Aprendiendo una canci\u00f3n 37%", EstadoDeCaptura.texto(37))
+        assertEquals("Aprendiendo una canci\u00f3n 99%", EstadoDeCaptura.texto(99))
         assertEquals("M\u00fasica ya capturada - 100%", EstadoDeCaptura.texto(100))
         assertEquals("", EstadoDeCaptura.texto(-1))
         assertTrue(EstadoDeCaptura.completa(100))
@@ -23,7 +23,7 @@ class CapturaPerfectaTest {
         val casi = ByteArray(2)
         for (b in 0 until 9) casi[b shr 3] = (casi[b shr 3].toInt() or (1 shl (b and 7))).toByte()
         assertEquals(90, FusionDeNotas.porcentaje(casi, duracion))
-        assertEquals("Capturando - 90%", EstadoDeCaptura.texto(FusionDeNotas.porcentaje(casi, duracion)))
+        assertEquals("Aprendiendo una canci\u00f3n 90%", EstadoDeCaptura.texto(FusionDeNotas.porcentaje(casi, duracion)))
     }
 
     @Test fun `perfecto cura el doble que great y las constantes son estas`() {

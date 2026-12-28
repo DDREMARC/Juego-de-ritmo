@@ -8,6 +8,6 @@ object EstadoDeCaptura {
     fun texto(porcentaje: Int): String = when {
         porcentaje < 0 -> ""
         porcentaje >= COMPLETA -> "M\u00fasica ya capturada - 100%"
-        else -> "Capturando - $porcentaje%"
+        else -> "Aprendiendo una canci\u00f3n $porcentaje%"
     }
 }

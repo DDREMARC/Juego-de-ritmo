@@ -58,9 +58,9 @@ class CapturaEnVivoTest {
 
     @Test fun `la linea muestra titulo y porcentaje`() {
         val l = LineaDeCaptura()
-        assertEquals("Tema  \u00b7  Capturando - 37%", l.actualizar("Tema", 37))
+        assertEquals("Tema  \u00b7  Aprendiendo una canci\u00f3n 37%", l.actualizar("Tema", 37))
         assertEquals("Tema  \u00b7  M\u00fasica ya capturada - 100%", l.actualizar("Tema", 100))
-        assertEquals("Capturando - 5%", l.actualizar("", 5))
+        assertEquals("Aprendiendo una canci\u00f3n 5%", l.actualizar("", 5))
         assertEquals("", l.actualizar("Tema", -1))
     }
 
@@ -80,8 +80,8 @@ class CapturaEnVivoTest {
         val m = MarcadorDeCaptura()
         m.publicar("Del servicio", 60, 500.0)
         val l = LineaDeCaptura()
-        assertEquals("Del servicio  \u00b7  Capturando - 60%", l.actualizarDesde(false, "", -1, m, 1000.0))
-        assertEquals("Juego  \u00b7  Capturando - 10%", l.actualizarDesde(true, "Juego", 10, m, 1000.0))
+        assertEquals("Del servicio  \u00b7  Aprendiendo una canci\u00f3n 60%", l.actualizarDesde(false, "", -1, m, 1000.0))
+        assertEquals("Juego  \u00b7  Aprendiendo una canci\u00f3n 10%", l.actualizarDesde(true, "Juego", 10, m, 1000.0))
         assertEquals("", l.actualizarDesde(false, "", -1, m, 500.0 + MarcadorDeCaptura.VIGENCIA_MS + 10.0))
     }
 

@@ -10,8 +10,11 @@ class DetectorDeSilencio(private val segundosDeEspera: Float = 2f) {
 
     private var anterior = IntArray(0)
     private var segundosSinSonido = 0f
+    private var habiaMusica = false
 
     fun revisar(muestras: IntArray?, segundos: Float, hayMusica: Boolean, volumen: Int): Estado {
+        if (hayMusica && !habiaMusica) segundosSinSonido = 0f
+        habiaMusica = hayMusica
         if (muestras != null && traeSonidoNuevo(muestras)) {
             segundosSinSonido = 0f
         } else {
