@@ -165,4 +165,21 @@ class JuegoDeNotasTest {
         j.avanzar(1400.0)
         assertEquals(1, j.fallos)
     }
+
+    @Test fun `quitar una caida del medio conserva las marcas del lider de las demas`() {
+        val j = JuegoDeNotas()
+        j.carrilLiderAhora = 0
+        j.agregarCaida(0, 1000.0, 1.0)
+        j.agregarCaida(1, 1010.0, 2.0)
+        j.agregarCaida(0, 1200.0, 3.0)
+        assertTrue(j.quitarCaida(0, 1.0))
+        assertEquals(2, j.cantidad)
+        j.carrilLiderAhora = 2
+        j.avanzar(1480.0)
+        assertEquals(1, j.carril(0))
+        assertEquals(JuegoDeNotas.FALLADA, j.estado(0))
+        assertEquals(0, j.carril(1))
+        assertEquals(JuegoDeNotas.NEUTRA, j.estado(1))
+        assertEquals(1, j.fallos)
+    }
 }

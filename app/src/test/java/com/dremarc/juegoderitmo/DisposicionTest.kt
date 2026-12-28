@@ -192,4 +192,38 @@ class DisposicionTest {
             }
         }
     }
+
+    @Test
+    fun elBotonDeCancionesEnSuPropiaFilaNoSolapaNadaCuandoNoCabeAlLadoDelTitulo() {
+        for (dp in floatArrayOf(392f, 411f, 440f, 460f)) {
+            for (d in densidades) {
+                val alto = dp * d
+                val capTitulo = 0.7f * 46f * d
+                val capCuerpo = 0.7f * 24f * d
+                val ry = capCuerpo * 0.5f + 18f * d
+                val anchoDelTitulo = 14f * 0.5f * 46f * d
+                val rx = (9f * 0.45f * 24f * d + 2f * Disposicion.RELLENO_DEL_BOTON_DE_CANCIONES_DP * d) / 2f
+                for (anchoDp in floatArrayOf(480f, 520f, 560f, 600f, 640f, 680f, 699f)) {
+                    val ancho = anchoDp * d
+                    val etiqueta = "alto $dp ancho $anchoDp d $d"
+                    if (Disposicion.cabeBotonDeCancionesAlLadoDelTitulo(ancho, anchoDelTitulo, 0f, d, rx * 2f)) continue
+                    val x = Disposicion.xDelBotonDeCanciones(0f, d, rx)
+                    val y = Disposicion.yDelBotonDeCancionesEnSuFila(alto, capTitulo, d, ry)
+                    val centro = ancho / 2f
+                    assertTrue(etiqueta, x - rx >= 0f)
+                    assertTrue(etiqueta, y + ry * GeometriaDeBotones.MARGEN_VERTICAL <= alto)
+                    val rxPrincipal = 5f * 0.45f * 46f * d / 2f + 56f * d
+                    val ryPrincipal = capTitulo * 0.5f + 26f * d
+                    val yPrincipal = alto * Disposicion.Y_BOTON_PRINCIPAL
+                    assertFalse(etiqueta, GeometriaDeBotones.seTocan(x, rx, y, ry, centro, rxPrincipal, yPrincipal, ryPrincipal))
+                    val rxBuscar = 20f * 0.45f * 24f * d / 2f + 38f * d
+                    val yBuscar = alto * Disposicion.Y_BOTON_BUSCAR
+                    assertFalse(etiqueta, GeometriaDeBotones.seTocan(x, rx, y, ry, centro, rxBuscar, yBuscar, ry))
+                    val rxSincro = 150f * d
+                    assertFalse(etiqueta, GeometriaDeBotones.seTocan(x, rx, y, ry, rxSincro, rxSincro, ry + 8f * d, ry))
+                    assertTrue(etiqueta, y - ry * GeometriaDeBotones.MARGEN_VERTICAL > yPrincipal + ryPrincipal)
+                }
+            }
+        }
+    }
 }

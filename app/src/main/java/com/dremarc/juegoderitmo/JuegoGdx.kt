@@ -2,6 +2,7 @@ package com.dremarc.juegoderitmo
 
 import com.badlogic.gdx.ApplicationListener
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputAdapter
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
@@ -202,6 +203,7 @@ class JuegoGdx(
     private var yDelEstadoDelMenu = 0f
     private var yDelAvisoDelMenu = 0f
     private var listaAbierta = false
+    private var atrasCapturado = false
     private val textoDelTituloDeLaLista = TextoEnCache()
     private val textoDeLaAyudaDeLaLista = TextoEnCache()
     private val textoCentralDeLaLista = TextoEnCache()
@@ -230,6 +232,19 @@ class JuegoGdx(
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if (pointer in 0 until MAXIMO_DE_DEDOS) toqueNanos[pointer] = Gdx.input.currentEventTime
+                return false
+            }
+
+            override fun keyUp(keycode: Int): Boolean {
+                if (keycode != Input.Keys.BACK) return false
+                if (calibracionActiva) {
+                    partida.cancelarCalibracion()
+                    return true
+                }
+                if (listaAbierta) {
+                    cerrarLaLista()
+                    return true
+                }
                 return false
             }
         }
@@ -331,6 +346,11 @@ class JuegoGdx(
         for (c in 0 until RutaDeToques.CARRILES) reflejoTiempoDelCarril[c] = max(0f, reflejoTiempoDelCarril[c] - segundos)
         val estadoDeCalibracion = partida.estadoDeCalibracion
         calibracionActiva = estadoDeCalibracion != CalibradorDeSincronia.Estado.IDLE
+        val atrasHaceFalta = calibracionActiva || listaAbierta
+        if (atrasHaceFalta != atrasCapturado) {
+            atrasCapturado = atrasHaceFalta
+            Gdx.input.setCatchKey(Input.Keys.BACK, atrasHaceFalta)
+        }
         if (estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE || estadoDeCalibracion == CalibradorDeSincronia.Estado.COLLECTING) {
             segundosDelResultadoDeCalibracion = 0f
         } else {
@@ -875,8 +895,8 @@ class JuegoGdx(
                         botonX[canciones] = Disposicion.xDelBotonDeCanciones(margenIzquierdo, dc, botonRx[canciones])
                         botonY[canciones] = Disposicion.yDelBotonDeCanciones(alto, fuenteTitulo.capHeight) + subida
                     } else {
-                        botonX[canciones] = centro
-                        botonY[canciones] = yDeLaFila + subida
+                        botonX[canciones] = Disposicion.xDelBotonDeCanciones(margenIzquierdo, dc, botonRx[canciones])
+                        botonY[canciones] = Disposicion.yDelBotonDeCancionesEnSuFila(alto, fuenteTitulo.capHeight, dc, botonRy[canciones]) + subida
                     }
                 }
             }
@@ -2168,11 +2188,11 @@ class JuegoGdx(
                 modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_INICIAL -> ClavesDePista.PIANO
                 else -> null
             }
-            val verPista = pistas.mostrar(pistaDelModo)
+            val verPista = pistas.mostrar(pistaDelModo, min(Gdx.graphics.deltaTime, 0.1f), hud >= 0.5f)
             val aviso = when {
                 !oyendo -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
-                partida.fase == FaseDePartida.CALMA -> TEXTO_PREPARANDO
+                partida.fase == FaseDePartida.CALMA -> textoPreparando(modo.escena)
                 verPista && pistaDelModo == ClavesDePista.NAVE -> TEXTO_NAVE
                 verPista && pistaDelModo == ClavesDePista.OLA -> TEXTO_OLA
                 verPista && pistaDelModo == ClavesDePista.MONIGOTE -> TEXTO_MONIGOTE

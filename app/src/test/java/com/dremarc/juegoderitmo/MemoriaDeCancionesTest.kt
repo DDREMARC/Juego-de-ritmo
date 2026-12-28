@@ -342,4 +342,28 @@ class MemoriaDeCancionesTest {
         assertEquals(5700L, l.fichaEn(1700L)!!.posicionMs)
         assertEquals(5000L, LecturaDeMusica(f.copy(reproduciendo = false), 0L).fichaEn(9000L)!!.posicionMs)
     }
+
+    private fun muestrearRitmo(c: CapturaDeRitmo, segundos: Int, periodoInicial: Double, crecimientoPorSegundo: Double) {
+        var hora = 0.0
+        var periodo = periodoInicial
+        for (k in 0 until segundos * 20) {
+            c.muestrear(periodo, (periodo - hora % periodo) % periodo, 0.9f, hora, hora)
+            hora += 50.0
+            periodo *= 1.0 + crecimientoPorSegundo / 20.0
+        }
+    }
+
+    @Test
+    fun unaRampaLentaDeTempoNoSeFirma() {
+        val c = CapturaDeRitmo()
+        muestrearRitmo(c, 20, 500.0, 0.01)
+        assertFalse(c.valido)
+    }
+
+    @Test
+    fun unTempoFirmeSeFirma() {
+        val c = CapturaDeRitmo()
+        muestrearRitmo(c, 8, 500.0, 0.0)
+        assertTrue(c.valido)
+    }
 }
