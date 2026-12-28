@@ -1,3 +1,5 @@
+import java.io.File
+
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -108,9 +110,9 @@ val compilarRust = tasks.register("compilarRust") {
             return@doLast
         }
         val hayNdk = listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK").any { nombre ->
-            System.getenv(nombre)?.let { java.io.File(it).isDirectory } == true
+            System.getenv(nombre)?.let { File(it).isDirectory } == true
         } || listOf("ANDROID_HOME", "ANDROID_SDK_ROOT").any { nombre ->
-            System.getenv(nombre)?.let { java.io.File(it, "ndk").list()?.isNotEmpty() } == true
+            System.getenv(nombre)?.let { File(it, "ndk").list()?.isNotEmpty() } == true
         }
         if (!hayNdk) {
             logger.warn("Rust omitido: no hay Android NDK. El juego usara el codigo Kotlin.")
