@@ -262,8 +262,6 @@ class SeguidoresTest {
             for (s in pool.lista) if (s.fase == FaseDelSeguidor.SALIENDO) assertFalse(s.peligroso)
         }
         pool.despedirTodos(1f)
-        var salientes = pool.lista.count { it.fase == FaseDelSeguidor.SALIENDO }
-        assertTrue(salientes >= 0)
         pool.cancelarPendientes()
         repeat(60 * 12) { for (s in pool.lista) s.avanzar(CDT, 2.2f, JX2, 0.5f, 1f, false, false) }
         assertTrue(pool.todosAusentes())

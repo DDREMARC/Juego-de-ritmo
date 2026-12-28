@@ -1671,7 +1671,7 @@ class JuegoGdx(
         val rx = Seguidor.RADIO * (alto + (CARRETERA * ancho - alto) * e) * escala
         val ry = Seguidor.RADIO * alto * escala
         val reloj = (partida.tiempoMs / 1000.0).toFloat()
-        val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO) 0.45f else 1f
+        val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO || s.fase == FaseDelSeguidor.SALIENDO) 0.45f else 1f
         dibujarRastroDelSeguidor(s, cx, cy, d, e, escala, fantasma, indice)
         if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
             val largo = 0.7f
