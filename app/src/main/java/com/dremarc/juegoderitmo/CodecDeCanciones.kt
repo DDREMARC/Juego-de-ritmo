@@ -107,7 +107,7 @@ object CodecDeCanciones {
                 vb = ByteArray((cant + 1) / 2)
                 inp.readFully(vb)
             }
-            if (NotasGuardadas.decodificar(nb, cant) == null) return null
+            if (!NotasGuardadas.esValida(nb, cant)) return null
             c.hashes[i] = hash
             c.duraciones[i] = dur
             c.ultimos[i] = ult
@@ -140,7 +140,7 @@ object CodecDeCanciones {
             inp.readFully(m)
             val nb = ByteArray(ln)
             inp.readFully(nb)
-            if (NotasGuardadas.decodificar(nb, cant) == null) return null
+            if (!NotasGuardadas.esValida(nb, cant)) return null
             c.hashes[i] = hash
             c.duraciones[i] = dur
             c.ultimos[i] = ult.toLong()

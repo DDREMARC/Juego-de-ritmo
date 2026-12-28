@@ -366,4 +366,14 @@ class MemoriaDeCancionesTest {
         muestrearRitmo(c, 8, 500.0, 0.0)
         assertTrue(c.valido)
     }
+
+    @Test fun `la validacion sin copiar da lo mismo que decodificar`() {
+        val azar = Random(9)
+        repeat(3000) {
+            val largo = azar.nextInt(40)
+            val datos = ByteArray(largo) { (if (azar.nextInt(4) == 0) azar.nextInt(256) else azar.nextInt(128)).toByte() }
+            val cantidad = azar.nextInt(largo + 3) - 1
+            assertEquals(NotasGuardadas.decodificar(datos, cantidad) != null, NotasGuardadas.esValida(datos, cantidad))
+        }
+    }
 }
