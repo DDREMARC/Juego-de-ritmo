@@ -70,7 +70,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     @Volatile override var oidoDisponible = false
         private set(valor) {
             field = valor
-            JuegoALaVista.activo = valor && enPrimerPlano
+            JuegoALaVista.activo = JuegoALaVista.calcular(valor, enPrimerPlano)
         }
 
     @Volatile private var enPrimerPlano = false

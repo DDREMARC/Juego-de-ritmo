@@ -10,6 +10,7 @@ class CapturaSinJuego(
     hayAcceso: () -> Boolean,
     leerFicha: () -> FichaDeMusica?,
     private val juegoActivo: () -> Boolean,
+    private val marcador: MarcadorDeCaptura = MarcadorDeCaptura.COMPARTIDO,
 ) {
     private val analisis = AnalisisDeAudio(oido, hayMusica, volumen)
     private val seguimiento = SeguimientoDeLaFicha(hayAcceso, leerFicha)
@@ -18,6 +19,7 @@ class CapturaSinJuego(
     private var tiempoMs = 0.0
     private var pausadoPorElJuego = false
     private var claveDeLaCancion = ""
+    private val ritmoDeAviso = RitmoDeMuestreo(PERIODO_DE_AVISO_S)
 
     val pausada: Boolean get() = pausadoPorElJuego
     val suena: Boolean get() = analisis.suena
@@ -28,6 +30,7 @@ class CapturaSinJuego(
             if (!pausadoPorElJuego) {
                 pausadoPorElJuego = true
                 cerrarLaCancion()
+                marcador.limpiar()
             }
             return
         }
@@ -39,6 +42,7 @@ class CapturaSinJuego(
         val posicion = seguimiento.posicion(horaMs)
         memoria.avanzar(ficha, posicion, seguimiento.accesoALaMusica, activo, analisis.edadMs.toFloat(), analisis.golpesDeBandaAhora, analisis.procesada, horaMs, analisis.alturasDeBanda)
         val clave = if (ficha == null) "" else ficha.titulo + "\u0000" + ficha.artista + "\u0000" + ficha.duracionMs
+        if (ritmoDeAviso.toca(segundos)) marcador.publicar(memoria.tituloDeLaCancion, memoria.porcentajeCapturado, horaMs)
         if (clave != claveDeLaCancion) {
             claveDeLaCancion = clave
             reiniciarElRitmo()
@@ -55,6 +59,7 @@ class CapturaSinJuego(
 
     fun terminar() {
         cerrarLaCancion()
+        marcador.limpiar()
     }
 
     private fun cerrarLaCancion() {
@@ -67,5 +72,9 @@ class CapturaSinJuego(
         predictor.reiniciar()
         reloj.valor = Double.NaN
         tiempoMs = 0.0
+    }
+
+    private companion object {
+        const val PERIODO_DE_AVISO_S = 0.5f
     }
 }

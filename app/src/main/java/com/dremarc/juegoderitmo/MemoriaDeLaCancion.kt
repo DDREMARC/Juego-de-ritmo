@@ -146,6 +146,9 @@ class MemoriaDeLaCancion(
     val grabando: Boolean
         @Synchronized get() = cancionActiva
 
+    val tituloDeLaCancion: String
+        @Synchronized get() = if (cancionActiva) tituloActual else ""
+
     val cancionConocida: Boolean
         get() = guardadas != null
 

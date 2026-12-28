@@ -199,6 +199,12 @@ class JuegoGdx(
     private var tituloDeLaFicha = ""
     private var textoDeLaPosicion = ""
     private var textoDeLaCancion = ""
+    private val lineaDeCaptura = LineaDeCaptura()
+    private val ritmoDeLaLinea = RitmoDeMuestreo(0.25f)
+    private val textoDeCapturaDelHud = TextoEnCache()
+    private val textoDeCapturaDelMenu = TextoEnCache()
+    private val textoDeCapturaDeLaLista = TextoEnCache()
+    private var anchoDelTituloDeLaLista = 0f
     private var segundosParaTextoDePuntos = 0f
     private var textoFinal = ""
     private var textoDeTiempo = ""
@@ -1036,6 +1042,10 @@ class JuegoGdx(
     }
 
     private fun actualizarTextos() {
+        if (ritmoDeLaLinea.toca(Gdx.graphics.deltaTime)) {
+            val m = ciclo.memoria
+            lineaDeCaptura.actualizarDesde(JuegoALaVista.activo, m.tituloDeLaCancion, m.porcentajeCapturado, MarcadorDeCaptura.COMPARTIDO, TimeUtils.nanoTime() / 1_000_000.0)
+        }
         segundosParaTextoDePuntos -= Gdx.graphics.deltaTime
         if (partida.puntos != puntosMostrados && (segundosParaTextoDePuntos <= 0f || partida.fase == FaseDePartida.TERMINADA)) {
             puntosMostrados = partida.puntos
@@ -2192,6 +2202,11 @@ class JuegoGdx(
             fuenteTitulo.draw(lote, TEXTO_DEL_TITULO, 0f, alto * Disposicion.Y_TITULO + subida, ancho, Align.center, false)
             fuentePequena.setColor(VERDE_R, VERDE_G, VERDE_B, 0.85f * v)
             fuentePequena.draw(lote, textoDeVersion, 0f, alto * Disposicion.Y_VERSION + subida, ancho, Align.center, false)
+            val textoVivo = lineaDeCaptura.texto
+            if (textoVivo.isNotEmpty()) {
+                val xVivo = margenIzquierdo + 24f * d
+                textoDeCapturaDelMenu.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.85f * v, xVivo, alto * Disposicion.Y_VERSION + subida - 24f * d, ancho - margenIzquierdo - margenDerecho - 48f * d, Align.center, false, "…")
+            }
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
             val aviso = puente.avisoDeActualizacion.ifEmpty { TextosDeCaptura.aviso(puente.modoCapturador, puente.accesoALaMusica, puente.avisoDeCaptura) }
             val sugerencia = if (puente.oidoDisponible && ciclo.estado != Estado.OYENDO) mensaje(ciclo.estado) else ""
@@ -2278,6 +2293,10 @@ class JuegoGdx(
         }
         if (hud > 0f && ficha != null) {
             val yFila = 14f * d + fuentePequena.capHeight / 2f
+            val textoVivo = lineaDeCaptura.texto
+            if (textoVivo.isNotEmpty()) {
+                textoDeCapturaDelHud.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, ancho * 0.5f, yFila + 22f * d, ancho * 0.5f - margenDerecho - 24f * d, Align.right, false, "…")
+            }
             textoDeLaPosicionEnCache.dibujar(lote, fuentePequena, textoDeLaPosicion, TINTA_R, TINTA_G, TINTA_B, 0.85f * hud, margenIzquierdo + 24f * d, yFila, ancho, Align.left, false)
             textoDeLaCancionEnCache.dibujar(lote, fuentePequena, textoDeLaCancion, TINTA_R, TINTA_G, TINTA_B, 0.85f * hud, ancho * 0.5f, yFila, ancho * 0.5f - margenDerecho - 24f * d, Align.right, false, "…")
         }
@@ -2325,6 +2344,18 @@ class JuegoGdx(
         val yAyuda = Disposicion.yDeLaAyudaDeLaLista(yTitulo, fuenteCuerpo.capHeight, d)
         val anchoDelEncabezado = max(120f * d, ruta.panelIzquierda - x0 - 16f * d)
         textoDelTituloDeLaLista.dibujar(lote, fuenteCuerpo, TEXTO_TITULO_DE_LA_LISTA, TINTA_R, TINTA_G, TINTA_B, v, x0, yTitulo, anchoDelEncabezado, Align.left, false, "…")
+        val textoVivo = lineaDeCaptura.texto
+        if (textoVivo.isNotEmpty()) {
+            if (anchoDelTituloDeLaLista == 0f) {
+                medida.setText(fuenteCuerpo, TEXTO_TITULO_DE_LA_LISTA)
+                anchoDelTituloDeLaLista = medida.width
+            }
+            val xVivo = x0 + anchoDelTituloDeLaLista + 24f * d
+            val anchoVivo = x0 + anchoDelEncabezado - xVivo
+            if (anchoVivo > 80f * d) {
+                textoDeCapturaDeLaLista.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.9f * v, xVivo, yTitulo - (fuenteCuerpo.capHeight - fuentePequena.capHeight) / 2f, anchoVivo, Align.right, false, "…")
+            }
+        }
         val aviso = selectorDeCaducidad?.aviso ?: ""
         if (aviso.isNotEmpty()) {
             textoDeLaAyudaDeLaLista.dibujar(lote, fuentePequena, aviso, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, yAyuda, anchoDelEncabezado, Align.left, false, "…")
