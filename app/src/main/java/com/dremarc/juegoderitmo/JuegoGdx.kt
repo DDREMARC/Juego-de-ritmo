@@ -1228,6 +1228,16 @@ class JuegoGdx(
                 alfa *= (1f - desvanece) * 0.7f
             }
             if (alfa <= 0.01f) continue
+            val largo = partida.largoDeNotaCayendo(i)
+            if (largo > 0f && estado != NotaPredicha.FALLIDA) {
+                val pf = max(0f, p - largo)
+                proyectar(1f - pf * recorrido, carril, e)
+                val ajusteF = e * pf * pf
+                val xf = px + (RutaDeToques.centroDeCarril(k, ancho, CARRILES_DEL_PIANO_FIJOS) - aterrizajeX) * ajusteF
+                val yf = py + (cyTecla - aterrizajeY) * ajusteF
+                formas.setColor(r, g, b, 0.5f * alfa)
+                formas.rectLine(x, y, xf, yf, max(2f * d, rx * 0.5f))
+            }
             formas.setColor(r, g, b, 0.22f * alfa)
             formas.triangle(x - rx, y, x, y + ry, x + rx, y)
             formas.triangle(x - rx, y, x + rx, y, x, y - ry)

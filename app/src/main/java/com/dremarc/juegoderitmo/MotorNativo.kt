@@ -4,13 +4,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 object MotorNativo {
-    const val VERSION_ABI = 1
+    const val VERSION_ABI = 2
     const val CODEC_EN_RUST = true
     const val FUSION_EN_RUST = false
     const val RITMO_EN_RUST = false
     const val ERROR_NATIVO = -100
-    private const val CABECERA = 60
-    private const val CABECERA_INDICE = 80
+    private const val CABECERA = 64
+    private const val CABECERA_INDICE = 88
 
     class ErrorNativo(mensaje: String) : RuntimeException(mensaje)
 
@@ -101,6 +101,7 @@ object MotorNativo {
             c.mascaras[i] = tramo(datos, b, p + 56)
             c.notas[i] = tramo(datos, b, p + 64)
             c.votos[i] = tramo(datos, b, p + 72)
+            c.duracionesDeNotas[i] = tramo(datos, b, p + 80)
         }
         return c
     }
@@ -115,7 +116,7 @@ object MotorNativo {
     fun codificar(c: CancionesPlano): ByteArray {
         var total = 4 + c.n * CABECERA
         for (i in 0 until c.n) {
-            total += c.titulos[i].size + c.artistas[i].size + c.mascaras[i].size + c.notas[i].size + c.votos[i].size
+            total += c.titulos[i].size + c.artistas[i].size + c.mascaras[i].size + c.notas[i].size + c.votos[i].size + c.duracionesDeNotas[i].size
         }
         val buf = ByteArray(total)
         val b = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
@@ -131,8 +132,8 @@ object MotorNativo {
             b.putInt(p + 28, java.lang.Float.floatToRawIntBits(c.periodos[i]))
             b.putInt(p + 32, java.lang.Float.floatToRawIntBits(c.fases[i]))
             b.putInt(p + 36, c.confianzas[i])
-            val tramos = arrayOf(c.titulos[i], c.artistas[i], c.mascaras[i], c.notas[i], c.votos[i])
-            for (campo in 0 until 5) {
+            val tramos = arrayOf(c.titulos[i], c.artistas[i], c.mascaras[i], c.notas[i], c.votos[i], c.duracionesDeNotas[i])
+            for (campo in 0 until 6) {
                 val t = tramos[campo]
                 b.putInt(p + 40 + campo * 4, t.size)
                 System.arraycopy(t, 0, buf, datosPos, t.size)

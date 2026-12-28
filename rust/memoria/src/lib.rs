@@ -18,7 +18,7 @@ use jni::sys::{jbyteArray, jint};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-pub const VERSION_ABI: i32 = 1;
+pub const VERSION_ABI: i32 = 2;
 const ST_RECHAZADO: u8 = 1;
 const ST_ERROR: u8 = 2;
 

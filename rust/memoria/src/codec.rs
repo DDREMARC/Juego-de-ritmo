@@ -1,6 +1,7 @@
 use crate::notas;
 
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
+pub const VERSION_3: u8 = 3;
 pub const VERSION_2: u8 = 2;
 pub const VERSION_1: u8 = 1;
 pub const MAX_MASCARA: i32 = 512;
@@ -9,7 +10,7 @@ pub const MAX_DURACION_MS: i32 = 30 * 60 * 1000;
 pub const MAX_BYTES_DE_NOTAS: i32 = MAX_NOTAS * 5 + 1;
 pub const MAX_BYTES_DE_CADENA: i32 = 512;
 pub const MAX_ESCUCHAS: i32 = 100_000;
-pub const CABECERA_CANCION: usize = 60;
+pub const CABECERA_CANCION: usize = 64;
 
 #[derive(Default, Clone)]
 pub struct Cancion<'a> {
@@ -26,6 +27,7 @@ pub struct Cancion<'a> {
     pub mascara: &'a [u8],
     pub notas: &'a [u8],
     pub votos: &'a [u8],
+    pub duraciones: &'a [u8],
 }
 
 struct Lector<'a> {
@@ -115,7 +117,7 @@ pub fn decodificar(datos: &[u8]) -> Option<Lectura<'_>> {
     let mut l = Lector { d: &datos[..cuerpo], p: 0 };
     let version = l.u8()?;
     let canciones = match version {
-        VERSION | VERSION_2 => leer_nueva(&mut l, version)?,
+        VERSION | VERSION_3 | VERSION_2 => leer_nueva(&mut l, version)?,
         VERSION_1 => leer_vieja(&mut l)?,
         _ => return None,
     };
@@ -140,7 +142,7 @@ fn leer_nueva<'a>(l: &mut Lector<'a>, version: u8) -> Option<Vec<Cancion<'a>>> {
         let ln = l.var()?;
         let banderas = l.u8()?;
         let mut escuchas = if cant > 0 { 1 } else { 0 };
-        if version >= VERSION {
+        if version >= VERSION_3 {
             escuchas = l.var()?;
             if escuchas > MAX_ESCUCHAS {
                 return None;
@@ -165,8 +167,12 @@ fn leer_nueva<'a>(l: &mut Lector<'a>, version: u8) -> Option<Vec<Cancion<'a>>> {
         let m = l.bytes(lm as usize)?;
         let nb = l.bytes(ln as usize)?;
         let mut vb: &[u8] = &[];
-        if version >= VERSION && banderas & 2 != 0 {
+        if version >= VERSION_3 && banderas & 2 != 0 {
             vb = l.bytes(((cant + 1) / 2) as usize)?;
+        }
+        let mut db: &[u8] = &[];
+        if version >= VERSION && banderas & 4 != 0 {
+            db = l.bytes(cant as usize)?;
         }
         if !notas::validar(nb, cant as usize) {
             return None;
@@ -185,6 +191,7 @@ fn leer_nueva<'a>(l: &mut Lector<'a>, version: u8) -> Option<Vec<Cancion<'a>>> {
             mascara: m,
             notas: nb,
             votos: vb,
+            duraciones: db,
         });
     }
     Some(v)
@@ -222,6 +229,7 @@ fn leer_vieja<'a>(l: &mut Lector<'a>) -> Option<Vec<Cancion<'a>>> {
             mascara: m,
             notas: nb,
             votos: &[],
+            duraciones: &[],
         });
     }
     Some(v)
@@ -247,7 +255,7 @@ fn bits_f32(f: f32) -> u32 {
 pub fn codificar(canciones: &[Cancion<'_>]) -> Vec<u8> {
     let mut estimado = 16usize;
     for c in canciones {
-        estimado += 48 + c.titulo.len() + c.artista.len() + c.mascara.len() + c.notas.len() + c.votos.len();
+        estimado += 48 + c.titulo.len() + c.artista.len() + c.mascara.len() + c.notas.len() + c.votos.len() + c.duraciones.len();
     }
     let mut out = Vec::with_capacity(estimado + 4);
     out.push(VERSION);
@@ -261,7 +269,8 @@ pub fn codificar(canciones: &[Cancion<'_>]) -> Vec<u8> {
         escribir_var(&mut out, c.notas.len() as i32);
         let con_ritmo = c.periodo > 0f32;
         let con_votos = !c.votos.is_empty();
-        out.push((if con_ritmo { 1 } else { 0 }) | (if con_votos { 2 } else { 0 }));
+        let con_duraciones = !c.duraciones.is_empty() && c.duraciones.len() == c.cantidad as usize;
+        out.push((if con_ritmo { 1 } else { 0 }) | (if con_votos { 2 } else { 0 }) | (if con_duraciones { 4 } else { 0 }));
         escribir_var(&mut out, c.escuchas);
         if con_ritmo {
             out.extend_from_slice(&bits_f32(c.periodo).to_be_bytes());
@@ -277,13 +286,16 @@ pub fn codificar(canciones: &[Cancion<'_>]) -> Vec<u8> {
         if con_votos {
             out.extend_from_slice(c.votos);
         }
+        if con_duraciones {
+            out.extend_from_slice(c.duraciones);
+        }
     }
     let crc = crc32fast::hash(&out);
     out.extend_from_slice(&crc.to_be_bytes());
     out
 }
 
-pub const CABECERA_INDICE: usize = 80;
+pub const CABECERA_INDICE: usize = 88;
 
 fn desplazamiento(datos: &[u8], tramo: &[u8]) -> i32 {
     if tramo.is_empty() {
@@ -306,7 +318,7 @@ pub fn indexar(datos: &[u8], l: &Lectura<'_>) -> Vec<u8> {
         o.extend_from_slice(&c.periodo.to_bits().to_le_bytes());
         o.extend_from_slice(&c.fase.to_bits().to_le_bytes());
         o.extend_from_slice(&c.confianza.to_le_bytes());
-        for t in [c.titulo, c.artista, c.mascara, c.notas, c.votos] {
+        for t in [c.titulo, c.artista, c.mascara, c.notas, c.votos, c.duraciones] {
             o.extend_from_slice(&desplazamiento(datos, t).to_le_bytes());
             o.extend_from_slice(&(t.len() as i32).to_le_bytes());
         }
@@ -344,11 +356,13 @@ pub fn desempacar(d: &[u8]) -> Option<Vec<Cancion<'_>>> {
         let lm = i32_le(d, p + 48)?;
         let ln = i32_le(d, p + 52)?;
         let lv = i32_le(d, p + 56)?;
+        let ld = i32_le(d, p + 60)?;
         let titulo = tramo(lt)?;
         let artista = tramo(la)?;
         let mascara = tramo(lm)?;
         let notas = tramo(ln)?;
         let votos = tramo(lv)?;
+        let duraciones = tramo(ld)?;
         v.push(Cancion {
             hash: i64_le(d, p)?,
             duracion: i32_le(d, p + 8)?,
@@ -363,6 +377,7 @@ pub fn desempacar(d: &[u8]) -> Option<Vec<Cancion<'_>>> {
             mascara,
             notas,
             votos,
+            duraciones,
         });
     }
     Some(v)

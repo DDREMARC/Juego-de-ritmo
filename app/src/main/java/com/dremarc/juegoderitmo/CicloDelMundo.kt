@@ -98,7 +98,7 @@ class CicloDelMundo(
         val accesoALaMusica = seguimiento.accesoALaMusica
         val posicionMusical = seguimiento.posicion(horaMs)
         partida.posicionDeLaCancionMs = if (activo && ficha?.reproduciendo == true) posicionMusical else -1L
-        memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs)
+        memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs, analisis.alturasDeBanda)
         if (activo) {
             perfil.avanzar(segundos, caracteristicas)
             partes.avanzar(segundos, caracteristicas)

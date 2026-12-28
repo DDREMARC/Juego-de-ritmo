@@ -37,7 +37,7 @@ class CapturaSinJuego(
         val activo = analisis.activo
         val ficha = seguimiento.ficha
         val posicion = seguimiento.posicion(horaMs)
-        memoria.avanzar(ficha, posicion, seguimiento.accesoALaMusica, activo, analisis.edadMs.toFloat(), analisis.golpesDeBandaAhora, analisis.procesada, horaMs)
+        memoria.avanzar(ficha, posicion, seguimiento.accesoALaMusica, activo, analisis.edadMs.toFloat(), analisis.golpesDeBandaAhora, analisis.procesada, horaMs, analisis.alturasDeBanda)
         val clave = if (ficha == null) "" else ficha.titulo + "\u0000" + ficha.artista + "\u0000" + ficha.duracionMs
         if (clave != claveDeLaCancion) {
             claveDeLaCancion = clave

@@ -2,7 +2,7 @@
 
 Libreria nativa (JNI) para leer y escribir el archivo de canciones guardadas. Solo el codec usa Rust en el juego.
 
-- `src/codec.rs`: lee v1, v2 y v3 con CRC32 y escribe v3.
+- `src/codec.rs`: lee v1, v2, v3 y v4 con CRC32 y escribe v4 (v4 agrega la duracion de cada nota).
 - `src/fusion.rs` (feature `fusion`): fusion de escuchas y ritmo. Medida: no gana a Kotlin, queda apagada.
 - `src/indice.rs` (feature `indice`): indice por hash. Medida: pierde frente a Kotlin, queda apagado.
 

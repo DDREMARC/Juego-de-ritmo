@@ -1,5 +1,9 @@
 package com.dremarc.juegoderitmo
 
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+
 class AnalisisDeAudio(
     private val oido: FuenteDeAudio,
     private val hayMusica: () -> Boolean,
@@ -26,6 +30,8 @@ class AnalisisDeAudio(
     var golpeDeGravesAhora = false
         private set
     val golpesDeBandaAhora = BooleanArray(3)
+    val alturasDeBanda = FloatArray(DetectorDeGolpes.TECLAS)
+    private val maximosDeBanda = FloatArray(DetectorDeGolpes.TECLAS) { NIVEL_MINIMO }
     var suena = false
         private set
     var estado = Estado.OYENDO
@@ -56,9 +62,21 @@ class AnalisisDeAudio(
             segundosSinPreguntar = 0f
         }
         estado = silencio.revisar(lectura, segundos, suena, volumenActual)
+        if (activo && segundos > 0f) actualizarAlturas(segundos)
+    }
+
+    private fun actualizarAlturas(segundos: Float) {
+        val olvido = exp(-segundos / SEGUNDOS_DE_MEMORIA)
+        for (k in alturasDeBanda.indices) {
+            val nivel = detector.niveles[k]
+            maximosDeBanda[k] = max(max(NIVEL_MINIMO, maximosDeBanda[k] * olvido), nivel)
+            alturasDeBanda[k] = min(1f, nivel / maximosDeBanda[k])
+        }
     }
 
     private companion object {
         const val SEGUNDOS_ENTRE_PREGUNTAS = 0.25f
+        const val SEGUNDOS_DE_MEMORIA = 6f
+        const val NIVEL_MINIMO = 0.05f
     }
 }

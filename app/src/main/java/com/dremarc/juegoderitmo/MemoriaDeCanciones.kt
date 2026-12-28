@@ -93,6 +93,7 @@ class MemoriaDeCanciones(
         var confianza: Int = 0,
         var escuchas: Int = 0,
         var votos: ByteArray = VACIO,
+        var duraciones: ByteArray = VACIO,
     )
 
     private val entradas = ArrayList<Entrada>()
@@ -144,6 +145,7 @@ class MemoriaDeCanciones(
                     lectura.confianzas[i],
                     lectura.escuchas[i],
                     lectura.votos[i],
+                    lectura.duracionesDeNotas[i],
                 ),
             )
         }
@@ -179,11 +181,11 @@ class MemoriaDeCanciones(
         if (e.periodo > 0f) RitmoGuardado(e.periodo.toDouble(), e.fase.toDouble(), e.confianza / 100f) else null
 
     private fun notasDe(e: Entrada): NotasGuardadas? {
-        val base = NotasGuardadas.decodificar(e.notas, e.cantidad) ?: return null
-        if (e.votos.isEmpty()) return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, null, 0)
+        val base = NotasGuardadas.decodificar(e.notas, e.cantidad, e.duraciones) ?: return null
+        if (e.votos.isEmpty()) return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, null, 0, base.duraciones, e.escuchas)
         val v = ByteArray(base.cantidad)
         FusionDeNotas.desempacarVotos(e.votos, base.cantidad, v)
-        return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, v, if (e.escuchas >= ESCUCHAS_PARA_FILTRAR) VOTOS_MINIMOS else 0)
+        return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, v, if (e.escuchas >= ESCUCHAS_PARA_FILTRAR) VOTOS_MINIMOS else 0, base.duraciones, e.escuchas)
     }
 
     @Synchronized
@@ -275,7 +277,7 @@ class MemoriaDeCanciones(
         val viejo = buscar(hash, duracionMs)
         val ahora = reloj()
         if (viejo == null) {
-            anadir(Entrada(hash, t, a, duracionMs.toInt(), ahora, notas.cantidad, notas.codificar(), mascara.copyOf(), escuchas = 1))
+            anadir(Entrada(hash, t, a, duracionMs.toInt(), ahora, notas.cantidad, notas.codificar(), mascara.copyOf(), escuchas = 1, duraciones = notas.duracionesEmpacadas()))
             sucio = true
             return true
         }
@@ -286,12 +288,13 @@ class MemoriaDeCanciones(
             viejo.notas = notas.codificar()
             viejo.cantidad = notas.cantidad
             viejo.votos = VACIO
+            viejo.duraciones = notas.duracionesEmpacadas()
             viejo.mascara = mascara.copyOf()
             viejo.escuchas = maxOf(viejo.escuchas, 1)
             return true
         }
         if (!fusionar) return false
-        val ant = NotasGuardadas.decodificar(viejo.notas, viejo.cantidad) ?: return false
+        val ant = NotasGuardadas.decodificar(viejo.notas, viejo.cantidad, viejo.duraciones) ?: return false
         val gV = ByteArray(ant.cantidad)
         FusionDeNotas.desempacarVotos(viejo.votos, ant.cantidad, gV)
         val tope = minOf(ant.cantidad + notas.cantidad, RegistroDeNotas.MAX_NOTAS)
@@ -306,7 +309,14 @@ class MemoriaDeCanciones(
             oT, oK, oV, oM,
         )
         if (n < 0) return false
-        val res = NotasGuardadas(oT, oK, n)
+        val oD = ByteArray(oT.size)
+        FusionDeNotas.fusionarDuraciones(
+            ant.tiempos, ant.teclas, gV, ant.duraciones, ant.cantidad,
+            notas.tiempos, notas.teclas, notas.duraciones, notas.cantidad,
+            oT, oK, oV, n, oD,
+        )
+        val res = NotasGuardadas(oT, oK, n, null, 0, oD)
+        viejo.duraciones = res.duracionesEmpacadas()
         viejo.notas = res.codificar()
         viejo.cantidad = n
         viejo.votos = FusionDeNotas.empacarVotos(oV, n)
@@ -392,6 +402,7 @@ class MemoriaDeCanciones(
             c.mascaras[i] = e.mascara
             c.notas[i] = e.notas
             c.votos[i] = e.votos
+            c.duracionesDeNotas[i] = e.duraciones
         }
         val ok = almacen.escribir(CodecDeCanciones.codificar(c))
         if (ok) sucio = false
@@ -450,6 +461,8 @@ class AlineadorDeNotas {
         private set
     var confianza = 0f
         private set
+
+    val golpesVivos: Int get() = n
 
     fun reiniciar() {
         n = 0
