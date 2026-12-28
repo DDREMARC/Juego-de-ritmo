@@ -260,4 +260,55 @@ class SeguidorFrenaTest {
         s.avanzar(1f / 60f, 2.2f, 0.2f, 0.5f, 0.5f, false, true)
         org.junit.Assert.assertEquals(FaseDelSeguidor.SIGUIENDO, s.fase)
     }
+
+    private fun aSiguiendo(semilla: Int): Seguidor {
+        val s = Seguidor(semilla)
+        s.reiniciar(0f)
+        var n = 0
+        while (s.fase != FaseDelSeguidor.SIGUIENDO && n++ < 600) s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0.4f, false, true, puedeFijar = false)
+        return s
+    }
+
+    @Test fun `al rendirse sale por un borde sin desaparecer en pantalla y sin ser peligroso`() {
+        for (semilla in 1..40) {
+            val s = aSiguiendo(semilla * 7919)
+            assertEquals(FaseDelSeguidor.SIGUIENDO, s.fase)
+            var cuadros = 0
+            var vioSaliendo = false
+            while (s.fase != FaseDelSeguidor.AUSENTE && cuadros++ < 60 * 30) {
+                val antes = s.fase
+                val enPantalla = s.dentroDePantalla()
+                s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0.4f, false, true, puedeFijar = false)
+                if (s.fase == FaseDelSeguidor.SALIENDO) {
+                    vioSaliendo = true
+                    assertFalse(s.peligroso)
+                    assertFalse(s.golpeo(s.x, s.y, ASPECTO, 1f))
+                }
+                if (s.fase == FaseDelSeguidor.AUSENTE && antes != FaseDelSeguidor.AUSENTE) {
+                    assertEquals(FaseDelSeguidor.SALIENDO, antes)
+                    assertFalse("desaparecio en pantalla semilla $semilla", s.dentroDePantalla() && enPantalla)
+                }
+            }
+            assertTrue(vioSaliendo)
+            assertEquals(FaseDelSeguidor.AUSENTE, s.fase)
+            assertTrue("tardo $cuadros", cuadros < 60 * 12)
+        }
+    }
+
+    @Test fun `pedir salida convierte uno en pantalla en SALIENDO y uno fuera lo deshace`() {
+        val s = aSiguiendo(99)
+        repeat(90) { s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0.4f, false, true, puedeFijar = false) }
+        assertTrue(s.dentroDePantalla())
+        s.pedirSalida(0.5f)
+        assertEquals(FaseDelSeguidor.SALIENDO, s.fase)
+        assertFalse(s.peligroso)
+        assertEquals(Float.POSITIVE_INFINITY, s.segundosParaCruzar(JX, ASPECTO, 0.5f, 1f), 0f)
+        var n = 0
+        while (s.fase != FaseDelSeguidor.AUSENTE && n++ < 60 * 12) s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0.5f, false, true)
+        assertEquals(FaseDelSeguidor.AUSENTE, s.fase)
+        val f = aSiguiendo(5)
+        assertFalse(f.dentroDePantalla())
+        f.pedirSalida(0.5f)
+        assertEquals(FaseDelSeguidor.AUSENTE, f.fase)
+    }
 }

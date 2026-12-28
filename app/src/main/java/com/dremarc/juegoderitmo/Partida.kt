@@ -597,6 +597,7 @@ class Partida(
     }
 
     private fun moverLaOlaOElMonigoteSinPeligro(segundos: Float) {
+        despedirYAvanzarSalientes(segundos)
         if (modo.transitando) return
         if (modo.enMonigote) {
             monigote.planeando = sostenido
@@ -789,7 +790,7 @@ class Partida(
         limpiarElPiano()
         hayPortal = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
-        seguidores.deshacerTodos(nivelGraves)
+        seguidores.despedirTodos(nivelGraves)
         golpesDeGravesPerdidos += ondasPorGolpe + obstaculosExtra
         ondasPorGolpe = 0
         obstaculosExtra = 0
@@ -843,6 +844,7 @@ class Partida(
     }
 
     private fun avanzarLaOla(segundos: Float) {
+        despedirYAvanzarSalientes(segundos)
         if (!olaActiva) {
             olaActiva = true
             invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_ENTRAR_EN_OLA)
@@ -970,6 +972,13 @@ class Partida(
 
     fun xDelPincho(i: Int): Float = MundoLateral.X_JUGADOR + ((pinchos.llegada(i) - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
 
+    private fun despedirYAvanzarSalientes(segundos: Float) {
+        seguidores.despedirTodos(nivelGraves)
+        for (s in seguidores.lista) {
+            if (s.fase == FaseDelSeguidor.SALIENDO) s.avanzar(segundos, aspecto, MundoLateral.X_JUGADOR, yDelJugador, nivelGraves, false, false)
+        }
+    }
+
     private fun avanzarElSeguidor(segundos: Float, golpeDeGraves: Boolean) {
         val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla
         seguidores.avanzarTiempo(segundos)
@@ -983,7 +992,7 @@ class Partida(
                 cosenoMinimoParaFijar = coseno,
                 factorDeVelocidad = velocidadCancion.factor,
             )
-            if (modo.transitando && s.fase != FaseDelSeguidor.AUSENTE) s.deshacerse(nivelGraves)
+            if (modo.transitando) s.pedirSalida(nivelGraves)
             if (s.golpeo(MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)) {
                 s.deshacerse(nivelGraves)
                 if (!invulnerable && !modo.transitando) recibirDano()
@@ -1136,7 +1145,7 @@ class Partida(
     private fun avanzarElPiano(segundos: Float, golpesDeBanda: BooleanArray, espectro: FloatArray) {
         cantidadDeObstaculos = 0
         hayPortal = false
-        seguidores.deshacerTodos(nivelGraves)
+        despedirYAvanzarSalientes(segundos)
         if (pistaDelPiano != 0) {
             segundosDeLaPista += segundos
             if (segundosDeLaPista >= SEGUNDOS_DE_LA_PISTA) pistaDelPiano = 0
