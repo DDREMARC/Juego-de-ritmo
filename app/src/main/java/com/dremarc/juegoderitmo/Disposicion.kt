@@ -83,6 +83,9 @@ object Disposicion {
 
     fun yDelBotonDeCanciones(alto: Float, capTitulo: Float): Float = alto * Y_TITULO - capTitulo / 2f
 
+    fun yDelBotonDeCancionesEnSuFila(alto: Float, capTitulo: Float, d: Float, ryBoton: Float): Float =
+        alto * Y_BOTON_PRINCIPAL + capTitulo * 0.5f + 26f * d + ryBoton * GeometriaDeBotones.MARGEN_VERTICAL + HUECO_VERTICAL_DP * d
+
     fun cabeBotonDeCancionesAlLadoDelTitulo(ancho: Float, anchoDelTitulo: Float, margenIzquierdo: Float, d: Float, anchoDelBoton: Float): Boolean =
         margenIzquierdo + MARGEN_DEL_BOTON_DE_CANCIONES_DP * d + anchoDelBoton + HUECO_DEL_BOTON_DE_CANCIONES_DP * d <= (ancho - anchoDelTitulo) / 2f
 }

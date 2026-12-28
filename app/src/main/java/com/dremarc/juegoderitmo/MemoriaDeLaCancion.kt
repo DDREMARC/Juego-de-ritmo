@@ -54,9 +54,9 @@ class CapturaDeRitmo {
             estableMs += dt
         } else {
             estableMs = 0.0
+            candidatoP = periodo
+            candidatoF = f
         }
-        candidatoP = periodo
-        candidatoF = f
         if (estableMs >= MS_PARA_FIRMAR) {
             periodoMs = periodo
             faseDeCancionMs = f

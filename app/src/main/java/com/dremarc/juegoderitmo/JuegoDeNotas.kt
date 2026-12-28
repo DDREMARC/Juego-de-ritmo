@@ -116,6 +116,7 @@ class JuegoDeNotas {
             apariciones[j] = apariciones[j + 1]
             caidas[j] = caidas[j + 1]
             claves[j] = claves[j + 1]
+            delLider[j] = delLider[j + 1]
         }
         cantidad--
     }

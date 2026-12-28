@@ -374,6 +374,7 @@ class Partida(
             tocarCalibracion()
             return Acierto.NADA
         }
+        if (!juegoActivo) return Acierto.NADA
         if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
         if (carril !in 0 until 3 || (carril == 1 && carrilesActivos < 3)) return Acierto.NADA
         val t = if (tapMs.isNaN()) tiempoMs else tapMs.coerceIn(tiempoMs - MS_MAXIMOS_DE_TOQUE_ATRASADO, tiempoMs + MS_MAXIMOS_DE_TOQUE_ADELANTADO)
@@ -608,6 +609,7 @@ class Partida(
     private fun moverSinPeligro(segundos: Float) {
         if (segundos <= 0f) return
         modo.animar(segundos)
+        seguirLaEscena()
         if (modo.enOla) olaActiva = false
         seguirAlDedo(segundos)
         moverLaOlaOElMonigoteSinPeligro(segundos)
@@ -1132,6 +1134,7 @@ class Partida(
         }
         for (b in 0 until 3) nivelesDelLider[b] = alturaDeBanda(b)
         lider.avanzar(segundos, golpesDeBanda, nivelesDelLider, carrilesActivos >= 3)
+        notas.carrilLiderAhora = carrilDeBanda(lider.banda)
         trazo.muestrear(tiempoMs, nivelesDelLider[0], nivelesDelLider[1], nivelesDelLider[2])
         sincronizarCaidas(golpesDeBanda)
         val bandaOida = elegirBanda(golpesDeBanda)
@@ -1165,7 +1168,6 @@ class Partida(
                 pedirNota(carrilOido)
             }
         }
-        notas.carrilLiderAhora = carrilDeBanda(lider.banda)
         notas.avanzar(tiempoMs)
         val enGracia = tiempoMs < graciaHastaMs
         for (k in 0 until 3) {

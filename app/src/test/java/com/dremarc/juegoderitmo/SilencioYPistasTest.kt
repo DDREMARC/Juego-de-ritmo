@@ -110,29 +110,91 @@ class SilencioYPistasTest {
         assertFalse(TEXTO_PREPARANDO.contains("Buscando"))
     }
 
+    @Test fun `si la transicion termina en silencio la escena se sigue y el jugador no salta al volver`() {
+        val p = Partida(MundoLateral())
+        p.modo.empezarEn(Escena.OLA)
+        avanzar(p, true, 2)
+        p.sostenido = true
+        avanzar(p, false, 40)
+        assertTrue(p.ola.y > 0.55f)
+        p.sostenido = false
+        avanzar(p, false, 400)
+        assertTrue(p.ola.y < 0.1f)
+        p.modo.pedirCambio(Escena.ORBE)
+        p.modo.comenzarCambio()
+        var c = 0
+        while (p.modo.transitando && c < 60 * 10) {
+            avanzar(p, false, 1)
+            c++
+        }
+        assertEquals(Escena.ORBE, p.modo.escena)
+        p.mover(0.9f)
+        avanzar(p, false, 120)
+        assertEquals(0.9f, p.jugadorY, 0.03f)
+        avanzar(p, true, 1)
+        assertEquals(0.9f, p.jugadorY, 0.1f)
+    }
+
+    private fun ver(pistas: PistasDeModo, clave: String?, segundos: Float, visible: Boolean = true): Boolean {
+        var vista = false
+        repeat((segundos * 60).toInt()) { vista = pistas.mostrar(clave, cuadro, visible) }
+        return vista
+    }
+
     @Test fun `cada pista se muestra solo la primera vez y no se repite`() {
         val puente = PuenteFalso()
         val pistas = PistasDeModo(puente)
-        assertTrue(pistas.mostrar(ClavesDePista.OLA))
-        assertTrue(pistas.mostrar(ClavesDePista.OLA))
+        assertTrue(ver(pistas, ClavesDePista.OLA, 2f))
         assertTrue(ClavesDePista.OLA in puente.pistasVistas)
         assertFalse(pistas.mostrar(null))
-        assertFalse(pistas.mostrar(ClavesDePista.OLA))
-        assertTrue(pistas.mostrar(ClavesDePista.NAVE))
+        assertFalse(ver(pistas, ClavesDePista.OLA, 2f))
+        assertTrue(ver(pistas, ClavesDePista.NAVE, 2f))
         assertFalse(pistas.mostrar(null))
-        assertFalse(pistas.mostrar(ClavesDePista.NAVE))
+        assertFalse(ver(pistas, ClavesDePista.NAVE, 2f))
     }
 
     @Test fun `una pista ya guardada de antes no vuelve a salir tras reabrir la app`() {
         val puente = PuenteFalso()
         puente.pistasVistas.add(ClavesDePista.PIANO)
         val pistas = PistasDeModo(puente)
-        assertFalse(pistas.mostrar(ClavesDePista.PIANO))
-        assertFalse(pistas.mostrar(ClavesDePista.PIANO))
-        assertTrue(pistas.mostrar(ClavesDePista.MONIGOTE))
+        assertFalse(ver(pistas, ClavesDePista.PIANO, 2f))
+        assertTrue(ver(pistas, ClavesDePista.MONIGOTE, 2f))
         val reabierta = PistasDeModo(puente)
-        assertFalse(reabierta.mostrar(ClavesDePista.MONIGOTE))
+        assertFalse(ver(reabierta, ClavesDePista.MONIGOTE, 2f))
         assertEquals(setOf(ClavesDePista.PIANO, ClavesDePista.MONIGOTE), puente.pistasVistas)
+    }
+
+    @Test fun `una pista interrumpida antes de verse bien no se guarda y vuelve`() {
+        val puente = PuenteFalso()
+        val pistas = PistasDeModo(puente)
+        assertTrue(ver(pistas, ClavesDePista.OLA, 1f))
+        assertTrue(ClavesDePista.OLA !in puente.pistasVistas)
+        assertFalse(pistas.mostrar(null))
+        assertTrue(ver(pistas, ClavesDePista.OLA, 0.5f, visible = false))
+        assertTrue(ClavesDePista.OLA !in puente.pistasVistas)
+        assertFalse(pistas.mostrar(null))
+        assertTrue(ver(pistas, ClavesDePista.OLA, 0.5f))
+        assertTrue(ClavesDePista.OLA !in puente.pistasVistas)
+        assertTrue(ver(pistas, ClavesDePista.OLA, 2f))
+        assertTrue(ClavesDePista.OLA in puente.pistasVistas)
+    }
+
+    @Test fun `la pista se guarda tras segundo y medio visible y sigue mostrandose`() {
+        val puente = PuenteFalso()
+        val pistas = PistasDeModo(puente)
+        ver(pistas, ClavesDePista.PIANO, 1.4f)
+        assertTrue(ClavesDePista.PIANO !in puente.pistasVistas)
+        assertTrue(ver(pistas, ClavesDePista.PIANO, 0.2f))
+        assertTrue(ClavesDePista.PIANO in puente.pistasVistas)
+        assertTrue(ver(pistas, ClavesDePista.PIANO, 3f))
+    }
+
+    @Test fun `el texto de preparando depende del modo`() {
+        assertEquals("Preparando el ritmo\nMantén el dedo para subir", textoPreparando(Escena.OLA))
+        assertEquals("Preparando el ritmo\nToca para saltar", textoPreparando(Escena.MONIGOTE))
+        assertEquals("Preparando el ritmo\nArrastra el dedo para moverte", textoPreparando(Escena.ORBE))
+        assertEquals("Preparando el ritmo", textoPreparando(Escena.PRIMERA_PERSONA))
+        for (e in Escena.values()) assertTrue(textoPreparando(e).startsWith(TEXTO_PREPARANDO))
     }
 
     @Test fun `el aviso se centra en la pantalla sin pisar la vida ni el panel`() {

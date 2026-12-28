@@ -1,6 +1,16 @@
 package com.dremarc.juegoderitmo
 
-const val TEXTO_PREPARANDO = "Preparando el ritmo\nArrastra el dedo para moverte"
+const val TEXTO_PREPARANDO = "Preparando el ritmo"
+const val TEXTO_PREPARANDO_ORBE = "Preparando el ritmo\nArrastra el dedo para moverte"
+const val TEXTO_PREPARANDO_OLA = "Preparando el ritmo\nMantén el dedo para subir"
+const val TEXTO_PREPARANDO_MONIGOTE = "Preparando el ritmo\nToca para saltar"
+
+fun textoPreparando(escena: Escena) = when (escena) {
+    Escena.ORBE -> TEXTO_PREPARANDO_ORBE
+    Escena.OLA -> TEXTO_PREPARANDO_OLA
+    Escena.MONIGOTE -> TEXTO_PREPARANDO_MONIGOTE
+    Escena.PRIMERA_PERSONA -> TEXTO_PREPARANDO
+}
 
 fun mensaje(estado: Estado) = when (estado) {
     Estado.OYENDO -> ""
@@ -19,21 +29,34 @@ object ClavesDePista {
 class PistasDeModo(private val puente: PuenteConLaApp) {
     private val vistas = HashSet<String>()
     private var enCurso: String? = null
+    private var segundosVista = 0f
 
-    fun mostrar(clave: String?): Boolean {
+    fun mostrar(clave: String?, segundos: Float = 0f, visible: Boolean = true): Boolean {
         if (clave == null) {
             enCurso = null
+            segundosVista = 0f
             return false
         }
-        if (clave == enCurso) return true
-        if (clave in vistas) return false
-        if (puente.pistaVista(clave)) {
-            vistas.add(clave)
-            return false
+        if (clave != enCurso) {
+            if (clave in vistas) return false
+            if (puente.pistaVista(clave)) {
+                vistas.add(clave)
+                return false
+            }
+            enCurso = clave
+            segundosVista = 0f
         }
-        vistas.add(clave)
-        puente.marcarPistaVista(clave)
-        enCurso = clave
+        if (visible && clave !in vistas) {
+            segundosVista += segundos
+            if (segundosVista >= SEGUNDOS_PARA_MARCAR) {
+                vistas.add(clave)
+                puente.marcarPistaVista(clave)
+            }
+        }
         return true
+    }
+
+    companion object {
+        const val SEGUNDOS_PARA_MARCAR = 1.5f
     }
 }
