@@ -30,6 +30,10 @@ object Disposicion {
     const val RELLENO_DEL_BOTON_DE_CANCIONES_DP = 20f
     const val HUECO_DEL_BOTON_DE_CANCIONES_DP = 12f
     const val FILAS_MINIMAS_DE_LA_LISTA = 3
+    const val HUECO_DE_LA_COLUMNA_DE_CAPTURA_DP = 16f
+    const val MARGEN_DERECHO_DE_CAPTURA_DP = 12f
+    const val RELLENO_X_DEL_BOTON_DE_CAPTURA_DP = 10f
+    const val RELLENO_Y_DEL_BOTON_DE_CAPTURA_DP = 8f
 
     fun bordeSuperiorDeLaFilaInferior(d: Float, capHeight: Float): Float = 14f * d + capHeight / 2f
 
@@ -88,4 +92,23 @@ object Disposicion {
 
     fun cabeBotonDeCancionesAlLadoDelTitulo(ancho: Float, anchoDelTitulo: Float, margenIzquierdo: Float, d: Float, anchoDelBoton: Float): Boolean =
         margenIzquierdo + MARGEN_DEL_BOTON_DE_CANCIONES_DP * d + anchoDelBoton + HUECO_DEL_BOTON_DE_CANCIONES_DP * d <= (ancho - anchoDelTitulo) / 2f
+
+    fun izquierdaDeLaColumnaDeCaptura(ancho: Float, rxDelPrincipal: Float, d: Float): Float =
+        ancho / 2f + rxDelPrincipal + HUECO_DE_LA_COLUMNA_DE_CAPTURA_DP * d
+
+    fun derechaDeLaColumnaDeCaptura(ancho: Float, margenDerecho: Float, d: Float): Float =
+        ancho - margenDerecho - MARGEN_DERECHO_DE_CAPTURA_DP * d
+
+    fun anchoDeLaColumnaDeCaptura(izquierda: Float, derecha: Float): Float = max(0f, derecha - izquierda)
+
+    fun anchoDelTextoDeCaptura(anchoDeLaColumna: Float, d: Float): Float =
+        max(1f, anchoDeLaColumna - 2f * RELLENO_X_DEL_BOTON_DE_CAPTURA_DP * d)
+
+    fun yDelBotonDeCaptura(alto: Float): Float = alto * Y_BOTON_PRINCIPAL
+
+    fun ryDelBotonDeCaptura(altoDelTexto: Float, d: Float): Float =
+        altoDelTexto / 2f + RELLENO_Y_DEL_BOTON_DE_CAPTURA_DP * d
+
+    fun rxDelBotonDeCaptura(anchoDelTexto: Float, d: Float): Float =
+        anchoDelTexto / 2f + RELLENO_X_DEL_BOTON_DE_CAPTURA_DP * d
 }

@@ -24,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -46,10 +45,11 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     private val preferencias by lazy { getSharedPreferences("ajustes", MODE_PRIVATE) }
     @Volatile private var rutaDeSalida = "cable"
     private val almacenDeMemoria by lazy {
-        MemoriaDeCanciones(
-            AlmacenEnArchivo(File(filesDir, "memoria_de_canciones.bin")),
+        val ajustes = applicationContext.getSharedPreferences("ajustes", MODE_PRIVATE)
+        MemoriaDeLaApp.obtener(
+            applicationContext.filesDir,
             { System.currentTimeMillis() },
-            { CaducidadDeCanciones.dias(preferencias.getInt(CaducidadDeCanciones.CLAVE, 0)) },
+            { CaducidadDeCanciones.dias(ajustes.getInt(CaducidadDeCanciones.CLAVE, 0)) },
         )
     }
     private val vibrador by lazy { getSystemService(Vibrator::class.java) }
@@ -68,6 +68,14 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         private set
 
     @Volatile override var oidoDisponible = false
+        private set(valor) {
+            field = valor
+            JuegoALaVista.activo = valor && enPrimerPlano
+        }
+
+    @Volatile private var enPrimerPlano = false
+
+    @Volatile override var avisoDeCaptura = ""
         private set
 
     @Volatile override var permisoDenegado = false
@@ -143,10 +151,12 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     override fun onResume() {
         detectarLaSalida()
         getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(alCambiarLaSalida, null)
+        enPrimerPlano = true
         oidoDisponible = tienePermiso && oido.abrir()
         if (tienePermiso) permisoDenegado = false
         super.onResume()
         arrancarElLectorDeMusica()
+        if (modoCapturador) arrancarLaCaptura()
         if (!yaBusco) buscarActualizacion(enSilencio = true)
     }
 
@@ -160,6 +170,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         lectorDeMusica = null
         getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(alCambiarLaSalida)
         oido.cerrar()
+        enPrimerPlano = false
         oidoDisponible = false
         cancelarTrabajo()
     }
@@ -190,6 +201,10 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     override fun onRequestPermissionsResult(codigo: Int, permisos: Array<out String>, resultados: IntArray) {
         super.onRequestPermissionsResult(codigo, permisos, resultados)
+        if (codigo == PEDIR_NOTIFICACIONES) {
+            if (tieneNotificaciones()) encenderLaCaptura() else avisoDeCaptura = TextosDeCaptura.SIN_NOTIFICACIONES
+            return
+        }
         if (codigo != PEDIR_AUDIO) return
         if (tienePermiso) {
             permisoDenegado = false
@@ -230,6 +245,56 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     override fun fijarCaducidadDeCanciones(indice: Int) {
         preferencias.edit().putInt(CaducidadDeCanciones.CLAVE, CaducidadDeCanciones.valido(indice)).apply()
+    }
+
+    override val modoCapturador: Boolean
+        get() = preferencias.getBoolean(ServicioDeCaptura.CLAVE_DEL_MODO, false)
+
+    private fun tieneNotificaciones(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun arrancarLaCaptura() {
+        val faltaAviso = when {
+            !tienePermiso -> TextosDeCaptura.SIN_OIDO
+            !tieneNotificaciones() -> TextosDeCaptura.SIN_NOTIFICACIONES
+            else -> null
+        }
+        if (faltaAviso != null) {
+            preferencias.edit().putBoolean(ServicioDeCaptura.CLAVE_DEL_MODO, false).apply()
+            avisoDeCaptura = faltaAviso
+            return
+        }
+        try {
+            ServicioDeCaptura.arrancar(this)
+        } catch (e: RuntimeException) {
+            preferencias.edit().putBoolean(ServicioDeCaptura.CLAVE_DEL_MODO, false).apply()
+            avisoDeCaptura = TextosDeCaptura.SIN_OIDO
+        }
+    }
+
+    private fun encenderLaCaptura() {
+        preferencias.edit().putBoolean(ServicioDeCaptura.CLAVE_DEL_MODO, true).apply()
+        arrancarLaCaptura()
+        if (!modoCapturador) return
+        avisoDeCaptura = ""
+    }
+
+    override fun fijarModoCapturador(encendido: Boolean) {
+        runOnUiThread {
+            avisoDeCaptura = ""
+            when {
+                !encendido -> {
+                    preferencias.edit().putBoolean(ServicioDeCaptura.CLAVE_DEL_MODO, false).apply()
+                    ServicioDeCaptura.detener(this)
+                }
+                !accesoCacheado -> avisoDeCaptura = TextosDeCaptura.SIN_ACCESO
+                !tienePermiso -> avisoDeCaptura = TextosDeCaptura.SIN_OIDO
+                !tieneNotificaciones() ->
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), PEDIR_NOTIFICACIONES)
+                else -> encenderLaCaptura()
+            }
+        }
     }
 
     override fun registrarAlPausar(accion: () -> Unit) {
@@ -401,6 +466,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
 
     private companion object {
         const val PEDIR_AUDIO = 7
+        const val PEDIR_NOTIFICACIONES = 8
         const val LATENCIA_DEL_CABLE_MS = 30
         const val LATENCIA_DEL_BLUETOOTH_MS = 180
         const val LATENCIA_MAXIMA_MS = 600

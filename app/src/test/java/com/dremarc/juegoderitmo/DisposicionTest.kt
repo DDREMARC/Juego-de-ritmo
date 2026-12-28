@@ -226,4 +226,59 @@ class DisposicionTest {
             }
         }
     }
+
+    @Test
+    fun elBotonDelModoCapturadorNoSolapaNadaDesde330DpYDesde640Dp() {
+        for (dp in altosEnDp) {
+            for (d in densidades) {
+                for (anchoDp in floatArrayOf(640f, 700f, 800f, 900f, 1000f)) {
+                    val alto = dp * d
+                    val ancho = anchoDp * d
+                    val capTitulo = 0.7f * 46f * d
+                    val capCuerpo = 0.7f * 24f * d
+                    val capPequena = 0.7f * 16f * d
+                    val etiqueta = "alto $dp ancho $anchoDp d $d"
+                    val rxPrincipal = 5f * 0.45f * 46f * d / 2f + 56f * d
+                    val ryPrincipal = capTitulo * 0.5f + 26f * d
+                    val yPrincipal = alto * Disposicion.Y_BOTON_PRINCIPAL
+                    val izquierda = Disposicion.izquierdaDeLaColumnaDeCaptura(ancho, rxPrincipal, d)
+                    val derecha = Disposicion.derechaDeLaColumnaDeCaptura(ancho, 0f, d)
+                    val columna = Disposicion.anchoDeLaColumnaDeCaptura(izquierda, derecha)
+                    assertTrue("$etiqueta columna $columna", columna >= 100f * d)
+                    val limite = Disposicion.anchoDelTextoDeCaptura(columna, d)
+                    val anchoDeLinea = 16f * 0.45f * 16f * d
+                    val anchoDelTexto = Math.min(limite, anchoDeLinea)
+                    val lineas = if (anchoDeLinea <= limite) 2 else 3
+                    val altoDelTexto = capPequena + (lineas - 1) * capPequena * 1.5f
+                    val rx = Disposicion.rxDelBotonDeCaptura(anchoDelTexto, d)
+                    val ry = Disposicion.ryDelBotonDeCaptura(altoDelTexto, d)
+                    val x = (izquierda + derecha) / 2f
+                    val y = Disposicion.yDelBotonDeCaptura(alto)
+                    assertTrue(etiqueta, x - rx >= izquierda - 0.01f)
+                    assertTrue(etiqueta, x + rx <= ancho)
+                    assertFalse(etiqueta, GeometriaDeBotones.seTocan(x, rx, y, ry, ancho / 2f, rxPrincipal, yPrincipal, ryPrincipal))
+                    val rxBuscar = 20f * 0.45f * 24f * d / 2f + 38f * d
+                    val rxCalibrar = 18f * 0.45f * 24f * d / 2f + 38f * d
+                    val ryBoton = capCuerpo * 0.5f + 18f * d
+                    val yBuscar = alto * Disposicion.Y_BOTON_BUSCAR
+                    val filaDeAbajo = 2f * rxBuscar + 2f * rxCalibrar + 24f * d
+                    val xBuscar = ancho / 2f - filaDeAbajo / 2f + rxBuscar
+                    val xCalibrar = ancho / 2f + filaDeAbajo / 2f - rxCalibrar
+                    assertFalse("$etiqueta buscar", GeometriaDeBotones.seTocan(x, rx, y, ry, xBuscar, rxBuscar, yBuscar, ryBoton))
+                    assertFalse("$etiqueta calibrar", GeometriaDeBotones.seTocan(x, rx, y, ry, xCalibrar, rxCalibrar, yBuscar, ryBoton))
+                    val tituloAbajo = alto * Disposicion.Y_TITULO - capTitulo
+                    assertTrue("$etiqueta titulo", y + ry * GeometriaDeBotones.MARGEN_VERTICAL < tituloAbajo)
+                    val versionArriba = alto * Disposicion.Y_VERSION
+                    val anchoDeLaVersion = 14f * 0.45f * 16f * d
+                    assertTrue("$etiqueta version", x - rx > ancho / 2f + anchoDeLaVersion / 2f || y + ry < versionArriba - capPequena)
+                    val ryBotonDeCanciones = capCuerpo * 0.5f + 18f * d
+                    val rxBotonDeCanciones = (9f * 0.45f * 24f * d + 2f * Disposicion.RELLENO_DEL_BOTON_DE_CANCIONES_DP * d) / 2f
+                    val xCanciones = Disposicion.xDelBotonDeCanciones(0f, d, rxBotonDeCanciones)
+                    val yCanciones = Disposicion.yDelBotonDeCancionesEnSuFila(alto, capTitulo, d, ryBotonDeCanciones)
+                    assertFalse("$etiqueta canciones", GeometriaDeBotones.seTocan(x, rx, y, ry, xCanciones, rxBotonDeCanciones, yCanciones, ryBotonDeCanciones))
+                    assertTrue("$etiqueta abajo", y - ry > 0f)
+                }
+            }
+        }
+    }
 }

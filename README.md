@@ -11,6 +11,8 @@ Un juego para Android que sigue la música que suena en tu teléfono.
 
 Si ya tenías otra versión, desinstálala primero: las versiones de prueba llevan una firma temporal que cambia cada vez. Lo que la app guarda en el teléfono (un archivo con la memoria de canciones y tu calibración de sincronía) se borra al desinstalar, y no guarda audio ni títulos en claro.
 
+El **modo capturador** del menú (apagado de fábrica) aprende canciones aunque no estés jugando: deja un aviso fijo con el botón **Detener**, escucha solo cuando suena música y guarda lo mismo que el juego, en el mismo archivo. Solo usa el audio del teléfono, nunca el micrófono, y no guarda audio. Necesita el acceso a «Ver la canción» y, en Android 13 o más, el permiso de avisos. Se apaga solo tras 20 minutos sin música.
+
 La pantalla de inicio tiene un botón **Buscar actualización**. Ya encuentra y descarga versiones nuevas, pero Android solo las instalará encima desde la primera versión con firma fija.
 
 ## Probarla
