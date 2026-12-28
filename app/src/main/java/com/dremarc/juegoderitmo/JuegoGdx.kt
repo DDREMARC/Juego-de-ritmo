@@ -466,11 +466,13 @@ class JuegoGdx(
         dib: Dibujo, cx: Float, cy: Float, anchoDestino: Float, altoDestino: Float, angulo: Float, volteado: Boolean, semilla: Int, vibra: Boolean,
         r: Float, g: Float, b: Float, a: Float, grosorPx: Float,
         r2: Float = 0f, g2: Float = 0f, b2: Float = 0f, a2: Float = 0f, grosor2Px: Float = 0f,
+        escalaLargo: Float = 1f, escalaAncho: Float = 1f, ondaFase: Float = 0f, ondaAmplitud: Float = 0f,
     ) {
         val conSegunda = a2 > 0f
         val respira = TrazoAMano.respiracion(tiempoMano, semilla, 0.025f)
-        val sx = anchoDestino / dib.ancho * respira
-        val sy = altoDestino / dib.alto * (2f - respira)
+        val sx = anchoDestino / dib.ancho * respira * escalaLargo
+        val sy = altoDestino / dib.alto * (2f - respira) * escalaAncho
+        val ondaPx = ondaAmplitud * altoDestino
         val anguloVivo = angulo + TrazoAMano.balanceo(tiempoMano, semilla, 0.03f)
         val ca = cos(anguloVivo)
         val sa = sin(anguloVivo)
@@ -493,6 +495,10 @@ class JuegoGdx(
                 if (temblor > 0f) {
                     lx += TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, tiempoMano) * temblor
                     ly += TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, tiempoMano) * temblor
+                }
+                if (ondaPx > 0f) {
+                    val cola = t.xs[i] / dib.ancho
+                    ly += ondaPx * cola * cola * sin(ondaFase - cola * 5.5f)
                 }
                 verticesX[i] = cx + lx * ca - ly * sa
                 verticesY[i] = cy + lx * sa + ly * ca
@@ -1598,37 +1604,89 @@ class JuegoGdx(
     }
 
     private fun dibujarSeguidor() {
-        val s = partida.seguidor
-        if (s.fase == FaseDelSeguidor.AUSENTE) return
+        val lista = partida.seguidores.lista
+        for (n in lista.indices) dibujarUnSeguidor(lista[n], n)
+    }
+
+    private fun dibujarAvisoDeEntrada(s: Seguidor, d: Float, e: Float) {
+        val k = s.avisoDeEntrada
+        if (k <= 0f) return
+        val aspecto = partida.aspecto
+        val ex = s.entradaX.coerceIn(0.03f, 0.97f)
+        val ey = s.entradaY.coerceIn(0.04f, 0.96f)
+        val nx = if (s.borde == 2) 1f else if (s.borde == 3) -1f else 0f
+        val ny = if (s.borde == 0) -1f else if (s.borde == 1) 1f else 0f
+        proyectar(ex, ey, e)
+        val x0 = px
+        val y0 = py
+        val escala = pesc
+        proyectar(ex + nx * 0.1f / aspecto, ey + ny * 0.1f, e)
+        val vx = px - x0
+        val vy = py - y0
+        val pulso = 0.55f + 0.45f * abs(sin((partida.tiempoMs / 1000.0).toFloat() * 20f))
+        val a = (0.2f + 0.6f * k) * pulso
+        formas.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, a)
+        trazo(x0, y0, px, py, 3f * d * escala)
+        trazo(px, py, px - (vx * 0.8776f - vy * 0.4794f) * 0.5f, py - (vx * 0.4794f + vy * 0.8776f) * 0.5f, 3f * d * escala)
+        trazo(px, py, px - (vx * 0.8776f + vy * 0.4794f) * 0.5f, py - (-vx * 0.4794f + vy * 0.8776f) * 0.5f, 3f * d * escala)
+        val radio = Seguidor.RADIO * alto * escala * (2.4f - 1.0f * k)
+        aro(x0, y0, radio, radio, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, a, 2f * d * escala)
+    }
+
+    private fun dibujarRastroDelSeguidor(s: Seguidor, cx: Float, cy: Float, d: Float, e: Float, escala: Float, fantasma: Float, indice: Int) {
+        val cantidad = s.cantidadDeRastro
+        if (cantidad < 2) return
+        var antesX = cx
+        var antesY = cy
+        for (i in 0 until cantidad) {
+            val f = 1f - i / cantidad.toFloat()
+            proyectar(s.rastroX(i), s.rastroY(i), e)
+            val tx = px + TrazoAMano.ondulacion(i * 1.3f, 60 + indice, tiempoMano) * 1.5f * d
+            val ty = py + TrazoAMano.ondulacion(i * 1.3f + 7f, 70 + indice, tiempoMano) * 1.5f * d
+            formas.setColor(SEGUIDOR_R, 0.6f, SEGUIDOR_B, 0.32f * f * fantasma)
+            trazo(antesX, antesY, tx, ty, 2.6f * f * d * escala)
+            antesX = tx
+            antesY = ty
+        }
+    }
+
+    private fun dibujarUnSeguidor(s: Seguidor, indice: Int) {
         val d = Gdx.graphics.density
         val e = partida.modo.mezcla
+        if (s.fase == FaseDelSeguidor.AUSENTE) {
+            dibujarAvisoDeEntrada(s, d, e)
+            return
+        }
         proyectar(s.x, s.y, e)
         val cx = px
         val cy = py
-        val rx = Seguidor.RADIO * (alto + (CARRETERA * ancho - alto) * e) * pesc
-        val ry = Seguidor.RADIO * alto * pesc
+        val escala = pesc
+        val rx = Seguidor.RADIO * (alto + (CARRETERA * ancho - alto) * e) * escala
+        val ry = Seguidor.RADIO * alto * escala
         val reloj = (partida.tiempoMs / 1000.0).toFloat()
+        val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO) 0.45f else 1f
+        dibujarRastroDelSeguidor(s, cx, cy, d, e, escala, fantasma, indice)
         if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
             val largo = 0.7f
             val destinoX = s.x + cos(s.angulo) * largo / partida.aspecto
             val destinoY = s.y + sin(s.angulo) * largo
-            val xi = cx
-            val yi = cy
             proyectar(destinoX, destinoY, e)
             val a = if (s.fase == FaseDelSeguidor.AVISO) 0.35f + 0.3f * abs(sin(reloj * 18f)) else 0.18f
             formas.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, a)
-            trazo(xi, yi, px, py, 2f * d)
+            trazo(cx, cy, px, py, 2f * d)
         }
         val pulso = if (s.fase == FaseDelSeguidor.AVISO) 1.4f + 0.4f * sin(reloj * 24f) else 1.2f
-        val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO) 0.45f else 1f
-        aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.3f * fantasma, 2f * d * pesc)
+        aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.3f * fantasma, 2f * d * escala)
         val dibSeguidor = dibujosDeSeguidores[s.modelo]
         val anchoSeguidor = 5.2f * rx
         val altoSeguidor = anchoSeguidor * dibSeguidor.alto / dibSeguidor.ancho
+        val estira = s.estiramiento
+        val aplasta = 1f - (estira - 1f) * 0.5f
         dibujarDibujo(
-            dibSeguidor, cx, cy, anchoSeguidor, altoSeguidor, s.angulo - PI.toFloat(), false, 23 + s.modelo, false,
-            SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.16f * fantasma, 3.4f * d * pesc,
-            1f, 0.85f, 0.95f, 0.95f * fantasma, 0.5f * d * pesc,
+            dibSeguidor, cx, cy, anchoSeguidor, altoSeguidor, s.anguloVisual - PI.toFloat(), false, 23 + s.modelo + 3 * indice, false,
+            SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.16f * fantasma, 3.4f * d * escala,
+            1f, 0.85f, 0.95f, 0.95f * fantasma, 0.5f * d * escala,
+            estira, aplasta, s.faseDeNado, if (s.modelo == 0) SEGUIDOR_ONDA else 0f,
         )
         encolarBrillo(false, cx - rx * 3f, cy - ry * 3f, rx * 6f, ry * 6f, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.4f * fantasma)
     }
@@ -2437,6 +2495,7 @@ class JuegoGdx(
         const val PUNTOS_DEL_RASTRO = 28
         const val PASO_DEL_RASTRO = 0.03f
         const val RADIO_DEL_NUCLEO = 0.042f
+        const val SEGUIDOR_ONDA = 0.07f
         const val SEGUIDOR_R = 1f
         const val SEGUIDOR_G = 0.35f
         const val SEGUIDOR_B = 0.72f

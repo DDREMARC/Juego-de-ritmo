@@ -17,8 +17,8 @@ private fun choca(p: Partida, sim: Monigote, t: Float): Boolean {
         val alturaSobreElPincho = if (p.pinchos.enElTecho(i)) Monigote.TECHO_Y - sim.y else sim.y - Monigote.SUELO_Y
         if (alturaSobreElPincho < Pinchos.ALTURA * 0.85f + 0.02f) return true
     }
-    val s = p.seguidor
-    if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
+    for (s in p.seguidores.lista) {
+        if (s.fase != FaseDelSeguidor.AVISO && s.fase != FaseDelSeguidor.FIJO) continue
         val cruce = s.segundosParaCruzar(MundoLateral.X_JUGADOR, p.aspecto, p.nivelGraves, p.velocidadCancion.factor)
         if (!cruce.isInfinite() && abs(cruce - t) < 0.14f) {
             val dx = (MundoLateral.X_JUGADOR - s.x) * p.aspecto

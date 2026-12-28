@@ -31,24 +31,29 @@ private fun lugarSeguro(s: Seguidor, yActual: Float): Float {
 }
 
 class SeguidorTest {
-    @Test fun `aparece solo despues de esperar y cae desde arriba por una orilla`() {
+    @Test fun `aparece solo despues de esperar y entra desde fuera de la pantalla`() {
         val s = Seguidor()
         s.reiniciar(1f)
         repeat(30) { s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, true) }
         assertEquals(FaseDelSeguidor.AUSENTE, s.fase)
         repeat(60) { s.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, true) }
         assertEquals(FaseDelSeguidor.SIGUIENDO, s.fase)
-        assertTrue(s.y > 0.9f)
-        assertFalse(s.peligroso && s.y > 1f)
+        assertFalse(s.dentroDePantalla())
+        assertFalse(s.peligroso)
     }
 
-    @Test fun `puede venir de lejos o de atras segun lo que se pida`() {
-        val lejos = Seguidor().apply { reiniciar(0f) }
-        lejos.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, true)
-        assertTrue("x lejos ${lejos.x}", lejos.x > 0.8f)
-        val atras = Seguidor().apply { reiniciar(0f) }
-        atras.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, true, true)
-        assertTrue("x atras ${atras.x}", atras.x < 0.15f)
+    @Test fun `pedir de atras sube la probabilidad de entrar por la izquierda`() {
+        var izquierdaAtras = 0
+        var izquierdaDelante = 0
+        for (vez in 0 until 200) {
+            val atras = Seguidor(0x1234 + vez * 7919).apply { reiniciar(0f) }
+            atras.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, true, true)
+            if (atras.borde == 2) izquierdaAtras++
+            val delante = Seguidor(0x1234 + vez * 7919).apply { reiniciar(0f) }
+            delante.avanzar(CUADRO, ASPECTO, JX, 0.5f, 0f, false, true)
+            if (delante.borde == 2) izquierdaDelante++
+        }
+        assertTrue("atras $izquierdaAtras delante $izquierdaDelante", izquierdaAtras > izquierdaDelante)
     }
 
     @Test fun `no aparece si no se le deja aparecer`() {
@@ -195,7 +200,7 @@ class SeguidorTraviesoTest {
         var porDelante = 0
         var porDetras = 0
         for (vez in 0 until 40) {
-            val s = Seguidor()
+            val s = Seguidor(0x1000 + vez * 7919)
             s.reiniciar(0f)
             var yaVisto = false
             var estuvoQuieto = false
