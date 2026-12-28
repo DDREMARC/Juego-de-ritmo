@@ -117,6 +117,18 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         juego = nuevo
         initialize(nuevo, config)
         pedirLaFrecuenciaMasAlta()
+        limpiarInstaladoresViejos()
+    }
+
+    private fun limpiarInstaladoresViejos() {
+        val limpieza = Executors.newSingleThreadExecutor()
+        limpieza.execute {
+            try {
+                actualizador.limpiarInstaladores()
+            } catch (e: RuntimeException) {
+            }
+        }
+        limpieza.shutdown()
     }
 
     @Suppress("DEPRECATION")
