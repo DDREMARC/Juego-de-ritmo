@@ -91,11 +91,13 @@ class MemoriaDeCanciones(
         var periodo: Float = 0f,
         var fase: Float = 0f,
         var confianza: Int = 0,
+        var escuchas: Int = 0,
+        var votos: ByteArray = VACIO,
     )
 
-    private class Lectura(val entradas: ArrayList<Entrada>, val migrada: Boolean)
-
     private val entradas = ArrayList<Entrada>()
+    private val indice = IndiceDeHashes()
+    private val ritmoTmp = DoubleArray(3)
     private var sucio = false
     private var cargado = false
 
@@ -105,144 +107,63 @@ class MemoriaDeCanciones(
             return entradas.size
         }
 
+    private fun reindexar() {
+        indice.limpiar()
+        for (e in entradas) indice.agregar(e.hash, e.duracionMs)
+    }
+
+    private fun anadir(e: Entrada) {
+        entradas.add(e)
+        indice.agregar(e.hash, e.duracionMs)
+    }
+
     private fun cargar() {
         if (cargado) return
         cargado = true
-        val flujo = try { almacen.abrirLectura() } catch (e: Exception) { null }
-        if (flujo == null) return
-        val lectura = try { flujo.use { leerTodo(it) } } catch (e: Exception) { null }
-        if (lectura == null) return
-        entradas.addAll(lectura.entradas)
+        val datos = try {
+            val flujo = almacen.abrirLectura()
+            if (flujo == null) null else flujo.use { it.readBytes() }
+        } catch (e: Exception) {
+            null
+        }
+        if (datos == null) return
+        val lectura = CodecDeCanciones.decodificar(datos) ?: return
+        for (i in 0 until lectura.n) {
+            entradas.add(
+                Entrada(
+                    lectura.hashes[i],
+                    recortar(String(lectura.titulos[i], StandardCharsets.UTF_8)),
+                    recortar(String(lectura.artistas[i], StandardCharsets.UTF_8)),
+                    lectura.duraciones[i],
+                    lectura.ultimos[i],
+                    lectura.cantidades[i],
+                    lectura.notas[i],
+                    lectura.mascaras[i],
+                    lectura.periodos[i],
+                    lectura.fases[i],
+                    lectura.confianzas[i],
+                    lectura.escuchas[i],
+                    lectura.votos[i],
+                ),
+            )
+        }
         if (lectura.migrada) {
             val ahora = reloj()
             entradas.sortBy { it.ultimoMs }
             val n = entradas.size
             for (i in 0 until n) entradas[i].ultimoMs = ahora - (n - 1 - i)
             sucio = true
+            reindexar()
             guardarAhora()
+        } else {
+            reindexar()
         }
         aplicarCaducidad()
     }
 
-    private fun leerTodo(origen: InputStream): Lectura? {
-        val crc = CRC32()
-        val base = BufferedInputStream(origen, 1 shl 16)
-        val inp = DataInputStream(CheckedInputStream(base, crc))
-        val version = inp.readUnsignedByte()
-        val lista = when (version) {
-            VERSION -> leerNueva(inp)
-            VERSION_1 -> leerVieja(inp)
-            else -> null
-        } ?: return null
-        val calculado = crc.value
-        val esperado = DataInputStream(base).readInt().toLong() and 0xFFFFFFFFL
-        if (esperado != calculado) return null
-        if (base.read() != -1) return null
-        return Lectura(lista, version == VERSION_1)
-    }
-
-    private fun leerNueva(inp: DataInputStream): ArrayList<Entrada>? {
-        val n = leerVar(inp)
-        val out = ArrayList<Entrada>(minOf(n, 4096))
-        for (i in 0 until n) {
-            val hash = inp.readLong()
-            val dur = leerVar(inp)
-            val ult = inp.readLong()
-            val cant = leerVar(inp)
-            val lm = leerVar(inp)
-            val ln = leerVar(inp)
-            val banderas = inp.readUnsignedByte()
-            var periodo = 0f
-            var fase = 0f
-            var conf = 0
-            if ((banderas and 1) != 0) {
-                periodo = inp.readFloat()
-                fase = inp.readFloat()
-                conf = inp.readUnsignedByte()
-            }
-            val titulo = leerCadena(inp)
-            val artista = leerCadena(inp)
-            if (dur > RegistroDeNotas.MAX_DURACION_MS || cant > RegistroDeNotas.MAX_NOTAS || lm > MAX_MASCARA || ln > MAX_BYTES_DE_NOTAS) return null
-            if (ult < 0L || conf > 100 || periodo.isNaN() || fase.isNaN() || periodo < 0f) return null
-            val m = ByteArray(lm)
-            inp.readFully(m)
-            val nb = ByteArray(ln)
-            inp.readFully(nb)
-            if (NotasGuardadas.decodificar(nb, cant) == null) return null
-            out.add(Entrada(hash, titulo, artista, dur, ult, cant, nb, m, periodo, fase, conf))
-        }
-        return out
-    }
-
-    private fun leerVieja(inp: DataInputStream): ArrayList<Entrada>? {
-        val n = inp.readUnsignedShort()
-        val out = ArrayList<Entrada>(n)
-        for (i in 0 until n) {
-            val hash = inp.readLong()
-            val dur = inp.readInt()
-            val ult = inp.readInt()
-            val cant = inp.readUnsignedShort()
-            val lm = inp.readUnsignedShort()
-            val ln = inp.readInt()
-            if (dur < 0 || dur > RegistroDeNotas.MAX_DURACION_MS || cant > RegistroDeNotas.MAX_NOTAS || ln < 0 || ln > MAX_BYTES_DE_NOTAS || lm > MAX_MASCARA) return null
-            val m = ByteArray(lm)
-            inp.readFully(m)
-            val nb = ByteArray(ln)
-            inp.readFully(nb)
-            if (NotasGuardadas.decodificar(nb, cant) == null) return null
-            out.add(Entrada(hash, "", "", dur, ult.toLong(), cant, nb, m))
-        }
-        return out
-    }
-
-    private fun leerVar(inp: DataInputStream): Int {
-        var v = 0
-        var desplazamiento = 0
-        while (true) {
-            val b = inp.readUnsignedByte()
-            if (desplazamiento == 28 && b > 7) throw IOException("entero largo")
-            v = v or ((b and 0x7F) shl desplazamiento)
-            if (b < 0x80) return v
-            desplazamiento += 7
-            if (desplazamiento > 28) throw IOException("entero largo")
-        }
-    }
-
-    private fun escribirVar(out: DataOutputStream, valor: Int) {
-        var v = valor
-        while ((v and 0x7F.inv()) != 0) {
-            out.writeByte((v and 0x7F) or 0x80)
-            v = v ushr 7
-        }
-        out.writeByte(v)
-    }
-
-    private fun leerCadena(inp: DataInputStream): String {
-        val largo = leerVar(inp)
-        if (largo > MAX_BYTES_DE_CADENA) throw IOException("cadena larga")
-        val b = ByteArray(largo)
-        inp.readFully(b)
-        return recortar(String(b, StandardCharsets.UTF_8))
-    }
-
-    private fun escribirCadena(out: DataOutputStream, s: String) {
-        val b = s.toByteArray(StandardCharsets.UTF_8)
-        escribirVar(out, b.size)
-        out.write(b)
-    }
-
     private fun buscar(hash: Long, duracionMs: Long): Entrada? {
-        var mejor: Entrada? = null
-        var mejorD = Long.MAX_VALUE
-        for (e in entradas) {
-            if (e.hash != hash) continue
-            val d = Math.abs(e.duracionMs.toLong() - duracionMs)
-            if (d <= TOLERANCIA_MS && d < mejorD) {
-                mejor = e
-                mejorD = d
-            }
-        }
-        return mejor
+        val p = indice.buscar(hash, duracionMs, TOLERANCIA_MS)
+        return if (p < 0) null else entradas[p]
     }
 
     private fun ponerNombre(e: Entrada, titulo: String, artista: String) {
@@ -257,6 +178,14 @@ class MemoriaDeCanciones(
     private fun ritmoDe(e: Entrada): RitmoGuardado? =
         if (e.periodo > 0f) RitmoGuardado(e.periodo.toDouble(), e.fase.toDouble(), e.confianza / 100f) else null
 
+    private fun notasDe(e: Entrada): NotasGuardadas? {
+        val base = NotasGuardadas.decodificar(e.notas, e.cantidad) ?: return null
+        if (e.votos.isEmpty()) return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, null, 0)
+        val v = ByteArray(base.cantidad)
+        FusionDeNotas.desempacarVotos(e.votos, base.cantidad, v)
+        return NotasGuardadas(base.tiempos, base.teclas, base.cantidad, v, if (e.escuchas >= ESCUCHAS_PARA_FILTRAR) VOTOS_MINIMOS else 0)
+    }
+
     @Synchronized
     fun abrir(hash: Long, duracionMs: Long, titulo: String, artista: String): Recuerdo? {
         cargar()
@@ -266,7 +195,7 @@ class MemoriaDeCanciones(
             e.ultimoMs = reloj()
             sucio = true
             ponerNombre(e, recortar(titulo), recortar(artista))
-            val notas = if (e.cantidad > 0) NotasGuardadas.decodificar(e.notas, e.cantidad) else null
+            val notas = if (e.cantidad > 0) notasDe(e) else null
             res = Recuerdo(notas, ritmoDe(e))
         }
         aplicarCaducidad()
@@ -279,7 +208,7 @@ class MemoriaDeCanciones(
         val e = buscar(hash, duracionMs) ?: return null
         e.ultimoMs = reloj()
         sucio = true
-        return NotasGuardadas.decodificar(e.notas, e.cantidad)
+        return notasDe(e)
     }
 
     @Synchronized
@@ -293,11 +222,17 @@ class MemoriaDeCanciones(
     fun cobertura(hash: Long, duracionMs: Long): Float {
         cargar()
         val e = buscar(hash, duracionMs) ?: return 0f
-        return coberturaDe(e.mascara, e.duracionMs)
+        return FusionDeNotas.cobertura(e.mascara, e.duracionMs)
     }
 
     @Synchronized
-    fun ponerRitmo(hash: Long, duracionMs: Long, titulo: String, artista: String, ritmo: RitmoGuardado): Boolean {
+    fun escuchas(hash: Long, duracionMs: Long): Int {
+        cargar()
+        return buscar(hash, duracionMs)?.escuchas ?: 0
+    }
+
+    @Synchronized
+    fun ponerRitmo(hash: Long, duracionMs: Long, titulo: String, artista: String, ritmo: RitmoGuardado, desfaseMs: Int = 0): Boolean {
         cargar()
         val t = recortar(titulo)
         if (t.isEmpty() || duracionMs <= 0L || duracionMs > RegistroDeNotas.MAX_DURACION_MS) return false
@@ -305,14 +240,16 @@ class MemoriaDeCanciones(
         var e = buscar(hash, duracionMs)
         if (e == null) {
             e = Entrada(hash, t, recortar(artista), duracionMs.toInt(), reloj(), 0, VACIO, VACIO)
-            entradas.add(e)
+            anadir(e)
         } else {
             e.ultimoMs = reloj()
             ponerNombre(e, t, recortar(artista))
         }
-        e.periodo = ritmo.periodoMs.toFloat()
-        e.fase = ritmo.faseMs.toFloat()
-        e.confianza = (ritmo.confianza * 100f).toInt().coerceIn(0, 100)
+        val conf = (ritmo.confianza * 100f).toInt().coerceIn(0, 100)
+        FusionDeNotas.refinarRitmo(e.periodo.toDouble(), e.fase.toDouble(), e.confianza, e.escuchas, ritmo.periodoMs, ritmo.faseMs, conf, desfaseMs, ritmoTmp)
+        e.periodo = ritmoTmp[0].toFloat()
+        e.fase = ritmoTmp[1].toFloat()
+        e.confianza = ritmoTmp[2].toInt()
         sucio = true
         return true
     }
@@ -329,6 +266,7 @@ class MemoriaDeCanciones(
         fusionar: Boolean,
         titulo: String,
         artista: String = "",
+        confianza: Float = 1f,
     ): Boolean {
         cargar()
         val t = recortar(titulo)
@@ -337,65 +275,49 @@ class MemoriaDeCanciones(
         val viejo = buscar(hash, duracionMs)
         val ahora = reloj()
         if (viejo == null) {
-            entradas.add(Entrada(hash, t, a, duracionMs.toInt(), ahora, notas.cantidad, notas.codificar(), mascara.copyOf()))
+            anadir(Entrada(hash, t, a, duracionMs.toInt(), ahora, notas.cantidad, notas.codificar(), mascara.copyOf(), escuchas = 1))
             sucio = true
             return true
         }
         viejo.ultimoMs = ahora
         ponerNombre(viejo, t, a)
         sucio = true
-        if (!fusionar) {
-            if (coberturaDe(mascara, duracionMs.toInt()) <= coberturaDe(viejo.mascara, viejo.duracionMs)) return false
+        if (viejo.cantidad == 0) {
             viejo.notas = notas.codificar()
             viejo.cantidad = notas.cantidad
+            viejo.votos = VACIO
             viejo.mascara = mascara.copyOf()
-            viejo.duracionMs = duracionMs.toInt()
+            viejo.escuchas = maxOf(viejo.escuchas, 1)
             return true
         }
-        val ant = NotasGuardadas.decodificar(viejo.notas, viejo.cantidad) ?: NotasGuardadas.VACIAS
-        val covNueva = coberturaDe(mascara, duracionMs.toInt())
-        val covVieja = coberturaDe(viejo.mascara, viejo.duracionMs)
-        val bits = maxOf(mascara.size, viejo.mascara.size) * 8
-        val usaNueva = BooleanArray(bits)
-        var alguno = false
-        val uni = ByteArray(maxOf(mascara.size, viejo.mascara.size))
-        for (b in 0 until bits) {
-            val n = bit(mascara, b)
-            val v = bit(viejo.mascara, b)
-            if (n && (!v || covNueva > covVieja)) {
-                usaNueva[b] = true
-                alguno = true
-            }
-            if (n || v) uni[b shr 3] = (uni[b shr 3].toInt() or (1 shl (b and 7))).toByte()
-        }
-        if (!alguno) return false
-        val tt = IntArray(minOf(ant.cantidad + notas.cantidad, RegistroDeNotas.MAX_NOTAS))
-        val k = ByteArray(tt.size)
-        var i = 0
-        var j = 0
-        var n = 0
-        while (n < tt.size) {
-            while (i < ant.cantidad && usaNueva.getOrElse(ant.tiempos[i] / 1000) { false }) i++
-            while (j < notas.cantidad && !usaNueva.getOrElse(notas.tiempos[j] / 1000) { false }) j++
-            val hayA = i < ant.cantidad
-            val hayN = j < notas.cantidad
-            if (!hayA && !hayN) break
-            if (hayA && (!hayN || ant.tiempos[i] <= notas.tiempos[j])) {
-                tt[n] = ant.tiempos[i]
-                k[n] = ant.teclas[i]
-                i++
-            } else {
-                tt[n] = notas.tiempos[j]
-                k[n] = notas.teclas[j]
-                j++
-            }
-            n++
-        }
-        val res = NotasGuardadas(tt, k, n)
+        if (!fusionar) return false
+        val ant = NotasGuardadas.decodificar(viejo.notas, viejo.cantidad) ?: return false
+        val gV = ByteArray(ant.cantidad)
+        FusionDeNotas.desempacarVotos(viejo.votos, ant.cantidad, gV)
+        val tope = minOf(ant.cantidad + notas.cantidad, RegistroDeNotas.MAX_NOTAS)
+        val oT = IntArray(ant.cantidad + notas.cantidad)
+        val oK = ByteArray(oT.size)
+        val oV = ByteArray(oT.size)
+        val oM = ByteArray(maxOf(mascara.size, viejo.mascara.size))
+        val n = FusionDeNotas.fusionar(
+            ant.tiempos, ant.teclas, gV, ant.cantidad,
+            notas.tiempos, notas.teclas, notas.cantidad,
+            viejo.mascara, mascara, duracionMs.toInt(), confianza, tope,
+            oT, oK, oV, oM,
+        )
+        if (n < 0) return false
+        val res = NotasGuardadas(oT, oK, n)
         viejo.notas = res.codificar()
         viejo.cantidad = n
-        viejo.mascara = uni
-        if (covNueva > covVieja) viejo.duracionMs = duracionMs.toInt()
+        viejo.votos = FusionDeNotas.empacarVotos(oV, n)
+        val covNueva = FusionDeNotas.cobertura(mascara, duracionMs.toInt())
+        val covVieja = FusionDeNotas.cobertura(viejo.mascara, viejo.duracionMs)
+        viejo.mascara = oM
+        if (covNueva > covVieja) {
+            viejo.duracionMs = duracionMs.toInt()
+            reindexar()
+        }
+        viejo.escuchas = minOf(viejo.escuchas + 1, CodecDeCanciones.MAX_ESCUCHAS)
         return true
     }
 
@@ -409,7 +331,10 @@ class MemoriaDeCanciones(
         val antes = entradas.size
         entradas.removeAll { it.ultimoMs < limite }
         val quitadas = antes - entradas.size
-        if (quitadas > 0) sucio = true
+        if (quitadas > 0) {
+            sucio = true
+            reindexar()
+        }
         return quitadas
     }
 
@@ -438,7 +363,9 @@ class MemoriaDeCanciones(
         val titulos = Array(n) { ordenadas[it].titulo }
         val artistas = Array(n) { ordenadas[it].artista }
         val fechas = LongArray(n) { ordenadas[it].ultimoMs }
-        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj())
+        val porcentajes = IntArray(n) { FusionDeNotas.porcentaje(ordenadas[it].mascara, ordenadas[it].duracionMs) }
+        val veces = IntArray(n) { ordenadas[it].escuchas }
+        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces)
     }
 
     @Synchronized
@@ -449,61 +376,38 @@ class MemoriaDeCanciones(
     }
 
     private fun guardarAhora(): Boolean {
-        val ok = almacen.escribirConFlujo { escribirTodo(it) }
+        val c = CancionesPlano(entradas.size)
+        for (i in entradas.indices) {
+            val e = entradas[i]
+            c.hashes[i] = e.hash
+            c.duraciones[i] = e.duracionMs
+            c.ultimos[i] = e.ultimoMs
+            c.cantidades[i] = e.cantidad
+            c.escuchas[i] = e.escuchas
+            c.periodos[i] = e.periodo
+            c.fases[i] = e.fase
+            c.confianzas[i] = e.confianza
+            c.titulos[i] = e.titulo.toByteArray(StandardCharsets.UTF_8)
+            c.artistas[i] = e.artista.toByteArray(StandardCharsets.UTF_8)
+            c.mascaras[i] = e.mascara
+            c.notas[i] = e.notas
+            c.votos[i] = e.votos
+        }
+        val ok = almacen.escribir(CodecDeCanciones.codificar(c))
         if (ok) sucio = false
         return ok
     }
 
-    private fun escribirTodo(salida: OutputStream) {
-        val crc = CRC32()
-        val out = DataOutputStream(BufferedOutputStream(CheckedOutputStream(salida, crc), 1 shl 16))
-        out.writeByte(VERSION)
-        escribirVar(out, entradas.size)
-        for (e in entradas) {
-            out.writeLong(e.hash)
-            escribirVar(out, e.duracionMs)
-            out.writeLong(e.ultimoMs)
-            escribirVar(out, e.cantidad)
-            escribirVar(out, e.mascara.size)
-            escribirVar(out, e.notas.size)
-            if (e.periodo > 0f) {
-                out.writeByte(1)
-                out.writeFloat(e.periodo)
-                out.writeFloat(e.fase)
-                out.writeByte(e.confianza)
-            } else {
-                out.writeByte(0)
-            }
-            escribirCadena(out, e.titulo)
-            escribirCadena(out, e.artista)
-            out.write(e.mascara)
-            out.write(e.notas)
-        }
-        out.flush()
-        DataOutputStream(salida).writeInt(crc.value.toInt())
-    }
-
-    private fun bit(m: ByteArray, b: Int): Boolean = (b shr 3) < m.size && (m[b shr 3].toInt() and (1 shl (b and 7))) != 0
-
-    private fun coberturaDe(m: ByteArray, duracionMs: Int): Float {
-        val buckets = (duracionMs + 999) / 1000
-        if (buckets <= 0) return 0f
-        var c = 0
-        for (b in 0 until buckets) if (bit(m, b)) c++
-        return c.toFloat() / buckets
-    }
-
     companion object {
-        const val VERSION = 2
-        const val VERSION_1 = 1
+        const val VERSION = CodecDeCanciones.VERSION
+        const val VERSION_1 = CodecDeCanciones.VERSION_1
         const val TOLERANCIA_MS = 2000L
         const val MAX_CARACTERES_DE_NOMBRE = 64
         const val DIA_MS = 86_400_000L
         const val PERIODO_MINIMO_MS = 200.0
         const val PERIODO_MAXIMO_MS = 2000.0
-        private const val MAX_MASCARA = 512
-        private const val MAX_BYTES_DE_NOTAS = RegistroDeNotas.MAX_NOTAS * 5 + 1
-        private const val MAX_BYTES_DE_CADENA = 512
+        const val ESCUCHAS_PARA_FILTRAR = 3
+        const val VOTOS_MINIMOS = 2
         private val VACIO = ByteArray(0)
 
         fun recortar(s: String): String {

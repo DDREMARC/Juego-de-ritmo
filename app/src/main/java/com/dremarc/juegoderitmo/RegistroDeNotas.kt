@@ -1,6 +1,12 @@
 package com.dremarc.juegoderitmo
 
-class NotasGuardadas(val tiempos: IntArray, val teclas: ByteArray, val cantidad: Int) {
+class NotasGuardadas(
+    val tiempos: IntArray,
+    val teclas: ByteArray,
+    val cantidad: Int,
+    val votos: ByteArray? = null,
+    val votosMinimos: Int = 0,
+) {
     fun tiempo(i: Int): Int = tiempos[i]
     fun tecla(i: Int): Int = teclas[i].toInt()
 
@@ -20,7 +26,13 @@ class NotasGuardadas(val tiempos: IntArray, val teclas: ByteArray, val cantidad:
         val fin = (desdeMs + horizonteMs - desfaseMs).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         var i = primeroDesde(ini)
         var n = 0
+        val v = votos
+        val minimo = if (v == null) 0 else votosMinimos
         while (i < cantidad && n < max && tiempos[i] < fin) {
+            if (minimo > 0 && v != null && v[i] < minimo) {
+                i++
+                continue
+            }
             outTiempos[n] = tiempos[i] + desfaseMs
             outTeclas[n] = teclas[i]
             n++
@@ -47,6 +59,26 @@ class NotasGuardadas(val tiempos: IntArray, val teclas: ByteArray, val cantidad:
 
     companion object {
         val VACIAS = NotasGuardadas(IntArray(0), ByteArray(0), 0)
+
+        fun esValida(datos: ByteArray, cantidad: Int): Boolean {
+            if (cantidad < 0 || cantidad > datos.size) return false
+            var p = 0
+            var prev = 0L
+            for (i in 0 until cantidad) {
+                var v = 0L
+                var shift = 0
+                while (true) {
+                    if (p >= datos.size || shift > 35) return false
+                    val b = datos[p++].toInt() and 0xFF
+                    v = v or ((b and 0x7F).toLong() shl shift)
+                    if (b < 0x80) break
+                    shift += 7
+                }
+                prev += v ushr 2
+                if (prev > Int.MAX_VALUE) return false
+            }
+            return true
+        }
 
         fun decodificar(datos: ByteArray, cantidad: Int): NotasGuardadas? {
             if (cantidad < 0 || cantidad > datos.size) return null

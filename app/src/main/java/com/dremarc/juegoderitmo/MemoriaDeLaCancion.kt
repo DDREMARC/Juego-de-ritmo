@@ -243,6 +243,7 @@ class MemoriaDeLaCancion(
         cancionActiva = false
         val alineada = guardadas != null && alineador.confianza >= UMBRAL_DE_CONFIANZA
         val desfase = alineador.desfaseMs
+        val confianzaDeAlineacion = alineador.confianza
         guardadas = null
         carga = null
         ritmoGuardado = null
@@ -262,8 +263,8 @@ class MemoriaDeLaCancion(
                 synchronized(candado) {
                     val m = proveedor()
                     if (m != null) {
-                        if (notas != null && mascara != null) m.put(k, dur, notas, mascara, alineada, titulo, artista)
-                        if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo)
+                        if (notas != null && mascara != null) m.put(k, dur, notas, mascara, alineada, titulo, artista, confianzaDeAlineacion)
+                        if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo, if (alineada) desfase else 0)
                         m.save()
                     }
                 }

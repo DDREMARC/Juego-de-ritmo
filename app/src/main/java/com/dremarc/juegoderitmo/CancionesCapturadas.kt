@@ -18,10 +18,16 @@ class InstantaneaDeCanciones private constructor(
     val artistas: Array<String>,
     val fechasMs: LongArray,
     val textosDeFecha: Array<String>,
+    val porcentajes: IntArray,
+    val escuchas: IntArray,
+    val textosDeEstado: Array<String>,
+    val ordenAz: IntArray,
 ) {
     val cantidad: Int get() = titulos.size
 
     fun sinNombre(i: Int): Boolean = titulos[i].isEmpty()
+
+    fun indiceDeFila(fila: Int, porNombre: Boolean): Int = if (porNombre) ordenAz[fila] else fila
 
     fun contarMasViejasQue(dias: Int, ahoraMs: Long): Int {
         if (dias <= 0) return 0
@@ -32,11 +38,48 @@ class InstantaneaDeCanciones private constructor(
     }
 
     companion object {
-        val VACIA = InstantaneaDeCanciones(emptyArray(), emptyArray(), LongArray(0), emptyArray())
+        val VACIA = InstantaneaDeCanciones(emptyArray(), emptyArray(), LongArray(0), emptyArray(), IntArray(0), IntArray(0), emptyArray(), IntArray(0))
 
-        fun crear(titulos: Array<String>, artistas: Array<String>, fechasMs: LongArray, ahoraMs: Long): InstantaneaDeCanciones {
-            val textos = Array(fechasMs.size) { textoDeFecha(ahoraMs, fechasMs[it]) }
-            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos)
+        fun crear(
+            titulos: Array<String>,
+            artistas: Array<String>,
+            fechasMs: LongArray,
+            ahoraMs: Long,
+            porcentajes: IntArray? = null,
+            escuchas: IntArray? = null,
+        ): InstantaneaDeCanciones {
+            val n = fechasMs.size
+            val textos = Array(n) { textoDeFecha(ahoraMs, fechasMs[it]) }
+            val p = porcentajes ?: IntArray(n) { -1 }
+            val e = escuchas ?: IntArray(n) { 1 }
+            val estados = Array(n) { textoDeEstado(p[it], e[it]) }
+            val az = ordenarPorNombre(titulos, artistas)
+            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az)
+        }
+
+        fun textoDeEstado(porcentaje: Int, escuchas: Int): String {
+            val p = if (porcentaje < 0) "—" else "$porcentaje %"
+            return when {
+                escuchas <= 0 -> p
+                escuchas == 1 -> "$p · 1 vez"
+                else -> "$p · $escuchas veces"
+            }
+        }
+
+        fun ordenarPorNombre(titulos: Array<String>, artistas: Array<String>): IntArray {
+            val n = titulos.size
+            val orden = (0 until n).sortedWith { a, b ->
+                val ta = titulos[a]
+                val tb = titulos[b]
+                when {
+                    ta.isEmpty() != tb.isEmpty() -> if (ta.isEmpty()) 1 else -1
+                    else -> {
+                        val c = String.CASE_INSENSITIVE_ORDER.compare(ta, tb)
+                        if (c != 0) c else String.CASE_INSENSITIVE_ORDER.compare(artistas[a], artistas[b])
+                    }
+                }
+            }
+            return IntArray(n) { orden[it] }
         }
 
         fun textoDeFecha(ahoraMs: Long, fechaMs: Long): String {
@@ -51,6 +94,23 @@ class InstantaneaDeCanciones private constructor(
                 else -> "hace ${dias / 365} años"
             }
         }
+    }
+}
+
+class OrdenDeLaLista {
+    var porNombre = false
+        private set
+
+    val textoDelBoton: String
+        get() = if (porNombre) TEXTO_AZ else TEXTO_RECIENTES
+
+    fun alternar() {
+        porNombre = !porNombre
+    }
+
+    companion object {
+        const val TEXTO_RECIENTES = "Orden: Recientes"
+        const val TEXTO_AZ = "Orden: A-Z"
     }
 }
 
