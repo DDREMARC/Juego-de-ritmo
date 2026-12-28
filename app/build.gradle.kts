@@ -1,4 +1,5 @@
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -76,12 +77,14 @@ val salidaRust = layout.buildDirectory.dir("rust-jniLibs")
 
 val compilarRust = tasks.register("compilarRust") {
     val sinRust = System.getenv("JUEGO_SIN_RUST") == "1"
+    val exigirRust = System.getenv("JUEGO_EXIGIR_RUST") == "1"
     val destino = salidaRust.get().asFile
     val fuente = dirRust.asFile
     inputs.dir(fuente.resolve("src"))
     inputs.file(fuente.resolve("Cargo.toml"))
     inputs.file(fuente.resolve("Cargo.lock"))
     inputs.property("sinRust", sinRust)
+    inputs.property("exigirRust", exigirRust)
     outputs.dir(destino)
     outputs.upToDateWhen { false }
     doLast {
@@ -92,21 +95,25 @@ val compilarRust = tasks.register("compilarRust") {
         } catch (e: Exception) {
             false
         }
+        fun omitir(motivo: String) {
+            if (exigirRust) throw GradleException("Rust es obligatorio en este build (JUEGO_EXIGIR_RUST=1) y falta algo: $motivo")
+            logger.warn("Rust omitido: $motivo. El juego usara el codigo Kotlin.")
+        }
         destino.deleteRecursively()
         if (sinRust) {
             logger.warn("Rust omitido: JUEGO_SIN_RUST=1. El juego usara el codigo Kotlin.")
             return@doLast
         }
         if (!fuente.resolve("Cargo.toml").isFile) {
-            logger.warn("Rust omitido: no existe rust/memoria. El juego usara el codigo Kotlin.")
+            omitir("no existe rust/memoria")
             return@doLast
         }
         if (!comando("cargo", "--version")) {
-            logger.warn("Rust omitido: no hay cargo. El juego usara el codigo Kotlin.")
+            omitir("no hay cargo")
             return@doLast
         }
         if (!comando("cargo", "ndk", "--version")) {
-            logger.warn("Rust omitido: no hay cargo-ndk (cargo install cargo-ndk --locked). El juego usara el codigo Kotlin.")
+            omitir("no hay cargo-ndk (cargo install cargo-ndk --locked)")
             return@doLast
         }
         val hayNdk = listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK").any { nombre ->
@@ -115,16 +122,22 @@ val compilarRust = tasks.register("compilarRust") {
             System.getenv(nombre)?.let { File(it, "ndk").list()?.isNotEmpty() } == true
         }
         if (!hayNdk) {
-            logger.warn("Rust omitido: no hay Android NDK. El juego usara el codigo Kotlin.")
+            omitir("no hay Android NDK")
             return@doLast
         }
+        val registro = File.createTempFile("cargo-ndk", ".log")
         val proceso = ProcessBuilder(
             "cargo", "ndk", "-t", "arm64-v8a", "-t", "armeabi-v7a", "--platform", "29",
             "-o", destino.absolutePath, "build", "--release", "--locked",
-        ).directory(fuente).redirectErrorStream(true).start()
-        val salida = proceso.inputStream.bufferedReader().readText()
-        if (proceso.waitFor() != 0) {
-            throw GradleException("Fallo cargo ndk build en rust/memoria:\n$salida")
+        ).directory(fuente).redirectErrorStream(true).redirectOutput(registro).start()
+        if (!proceso.waitFor(15, TimeUnit.MINUTES)) {
+            proceso.destroyForcibly()
+            throw GradleException("cargo ndk build tardo mas de 15 minutos en rust/memoria")
+        }
+        val salida = registro.readText()
+        registro.delete()
+        if (proceso.exitValue() != 0) {
+            throw GradleException("Fallo cargo ndk build en rust/memoria (si falta un objetivo: rustup target add aarch64-linux-android armv7-linux-androideabi; para saltar Rust: JUEGO_SIN_RUST=1):\n$salida")
         }
         logger.lifecycle("Rust compilado en $destino")
     }

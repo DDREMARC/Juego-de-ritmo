@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ inputs.version }}
+      JUEGO_EXIGIR_RUST: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -47,12 +48,14 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             rust/memoria/target/
-          key: rust-${{ runner.os }}-${{ hashFiles('rust/memoria/Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-
+          key: rust-${{ runner.os }}-${{ hashFiles('rust/memoria/Cargo.lock') }}-${{ hashFiles('rust/memoria/src/**') }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ hashFiles('rust/memoria/Cargo.lock') }}-
+            rust-${{ runner.os }}-
       - name: Preparar Rust para Android
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi
-          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
       - name: Armar el APK
         env:
           JUEGO_KEYSTORE_PASSWORD: ${{ secrets.JUEGO_KEYSTORE_PASSWORD }}
