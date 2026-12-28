@@ -31,6 +31,16 @@ class Actualizador(private val contexto: Context) {
     fun versionActual(): Version =
         Version.leer(contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName) ?: Version.leer("0")!!
 
+    fun limpiarInstaladores() {
+        val carpeta = File(contexto.cacheDir, CARPETA)
+        val archivos = carpeta.listFiles() ?: return
+        val instalada = versionActual()
+        val desde = contexto.packageManager.getPackageInfo(contexto.packageName, 0).lastUpdateTime
+        val lista = archivos.filter { it.isFile }.map { ArchivoDescargado(it.name, it.lastModified()) }
+        val sobran = LimpiezaDeInstaladores.aBorrar(lista, instalada, desde, System.currentTimeMillis())
+        for (s in sobran) File(carpeta, s.nombre).delete()
+    }
+
     suspend fun buscar(): Lanzamiento? = withContext(Dispatchers.IO) {
         val texto = leerTexto(URL_DE_LANZAMIENTOS)
         if (!texto.trimStart().startsWith("[")) {
