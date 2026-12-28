@@ -38,6 +38,8 @@ class JuegoDeNotas {
     private val apariciones = DoubleArray(CAPACIDAD)
     private val caidas = BooleanArray(CAPACIDAD)
     private val claves = DoubleArray(CAPACIDAD)
+    private val delLider = BooleanArray(CAPACIDAD)
+    var carrilLiderAhora = -1
 
     fun carril(i: Int) = carriles[i]
 
@@ -68,6 +70,7 @@ class JuegoDeNotas {
         apariciones[cantidad] = aparicionMs
         caidas[cantidad] = false
         claves[cantidad] = Double.NaN
+        delLider[cantidad] = carril == carrilLiderAhora
         cantidad++
         return true
     }
@@ -113,6 +116,7 @@ class JuegoDeNotas {
             apariciones[j] = apariciones[j + 1]
             caidas[j] = caidas[j + 1]
             claves[j] = claves[j + 1]
+            delLider[j] = delLider[j + 1]
         }
         cantidad--
     }
@@ -165,6 +169,10 @@ class JuegoDeNotas {
         carrilDelAcierto = -1
         for (i in 0 until cantidad) {
             if (estados[i] == PENDIENTE && tMs - tiempos[i] > VENTANA_BIEN_MS + MS_DE_GRACIA) {
+                if (delLider[i] && carrilLiderAhora >= 0 && carriles[i] != carrilLiderAhora) {
+                    estados[i] = NEUTRA
+                    continue
+                }
                 estados[i] = FALLADA
                 fallos++
                 racha = 0
@@ -182,6 +190,7 @@ class JuegoDeNotas {
                 apariciones[escritos] = apariciones[i]
                 caidas[escritos] = caidas[i]
                 claves[escritos] = claves[i]
+                delLider[escritos] = delLider[i]
             }
             escritos++
         }

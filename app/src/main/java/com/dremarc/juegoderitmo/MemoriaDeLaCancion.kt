@@ -8,20 +8,92 @@ interface FuenteDeNotasGuardadas {
     fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int
 }
 
+class CapturaDeRitmo {
+    var periodoMs = 0.0
+        private set
+    var faseDeCancionMs = 0.0
+        private set
+    var confianza = 0f
+        private set
+    val valido: Boolean get() = periodoMs > 0.0
+
+    private var candidatoP = 0.0
+    private var candidatoF = 0.0
+    private var estableMs = 0.0
+    private var ultimaHoraMs = Double.NaN
+
+    fun reiniciar() {
+        periodoMs = 0.0
+        faseDeCancionMs = 0.0
+        confianza = 0f
+        candidatoP = 0.0
+        candidatoF = 0.0
+        estableMs = 0.0
+        ultimaHoraMs = Double.NaN
+    }
+
+    fun muestrear(periodo: Double, faseMs: Double, confianzaViva: Float, relojDeCancionMs: Double, horaMs: Double) {
+        val dt = if (ultimaHoraMs.isNaN()) 0.0 else horaMs - ultimaHoraMs
+        ultimaHoraMs = horaMs
+        if (!(periodo > 0.0) || relojDeCancionMs.isNaN() || confianzaViva < CONFIANZA_MINIMA || dt < 0.0 || dt > MS_MAXIMOS_ENTRE_MUESTRAS) {
+            candidatoP = 0.0
+            estableMs = 0.0
+            return
+        }
+        var f = (faseMs + relojDeCancionMs) % periodo
+        if (f < 0.0) f += periodo
+        var mismaFase = false
+        if (candidatoP > 0.0) {
+            var d = (f - candidatoF) % candidatoP
+            if (d > candidatoP / 2.0) d -= candidatoP
+            if (d < -candidatoP / 2.0) d += candidatoP
+            mismaFase = Math.abs(d) < FASE_MAXIMA * candidatoP
+        }
+        val mismoPeriodo = candidatoP > 0.0 && Math.abs(periodo - candidatoP) < PERIODO_MAXIMO * candidatoP
+        if (mismaFase && mismoPeriodo) {
+            estableMs += dt
+        } else {
+            estableMs = 0.0
+            candidatoP = periodo
+            candidatoF = f
+        }
+        if (estableMs >= MS_PARA_FIRMAR) {
+            periodoMs = periodo
+            faseDeCancionMs = f
+            confianza = confianzaViva
+        }
+    }
+
+    fun aRitmo(): RitmoGuardado? = if (valido) RitmoGuardado(periodoMs, faseDeCancionMs, confianza) else null
+
+    companion object {
+        const val CONFIANZA_MINIMA = 0.5f
+        const val MS_PARA_FIRMAR = 5000.0
+        const val FASE_MAXIMA = 0.1
+        const val PERIODO_MAXIMO = 0.02
+        private const val MS_MAXIMOS_ENTRE_MUESTRAS = 1000.0
+    }
+}
+
 class MemoriaDeLaCancion(
     private val proveedor: () -> MemoriaDeCanciones?,
     private val ejecutar: (Runnable) -> Unit = EJECUTOR_POR_DEFECTO,
 ) : FuenteDeNotasGuardadas {
-    private class Carga(val generacion: Int, val notas: NotasGuardadas?)
+    private class Carga(val generacion: Int, val notas: NotasGuardadas?, val ritmo: RitmoGuardado?)
 
     private val registro = RegistroDeNotas()
     private val alineador = AlineadorDeNotas()
+    private val captura = CapturaDeRitmo()
     private val candado = Any()
     @Volatile private var guardadas: NotasGuardadas? = null
     @Volatile private var carga: Carga? = null
     @Volatile private var generacion = 0
+    @Volatile var ritmoGuardado: RitmoGuardado? = null
+        private set
     private var cancionActiva = false
     private var clave = 0L
+    private var tituloActual = ""
+    private var artistaActual = ""
     private var tituloDeLaClave: String? = null
     private var artistaDeLaClave: String? = null
     private var claveDeLaFicha = 0L
@@ -45,6 +117,9 @@ class MemoriaDeLaCancion(
     @get:Synchronized
     override val activa: Boolean
         get() = guardadas != null && alineador.confianza >= UMBRAL_DE_CONFIANZA
+
+    val ritmoCapturado: Boolean
+        @Synchronized get() = captura.valido
 
     val notasGrabadas: Int
         @Synchronized get() = registro.cantidad
@@ -98,7 +173,7 @@ class MemoriaDeLaCancion(
             Math.abs(ficha.duracionMs - duracionMs) > MemoriaDeCanciones.TOLERANCIA_MS
         if (otra || reinicio) {
             terminarCancion(false)
-            empezar(k, ficha.duracionMs)
+            empezar(k, ficha.duracionMs, ficha.titulo, ficha.artista)
         }
         ultimaPosicionMs = posicionMs
         recogerCarga()
@@ -116,14 +191,24 @@ class MemoriaDeLaCancion(
     }
 
     @Synchronized
+    fun muestrearRitmo(periodoMs: Double, faseMs: Double, confianza: Float, relojDeCancionMs: Double, horaMs: Double) {
+        if (!cancionActiva) return
+        captura.muestrear(periodoMs, faseMs, confianza, relojDeCancionMs, horaMs)
+    }
+
+    @Synchronized
     fun alPausar() {
         terminarCancion(false)
     }
 
-    private fun empezar(k: Long, dur: Long) {
+    private fun empezar(k: Long, dur: Long, titulo: String, artista: String) {
         cancionActiva = true
         clave = k
+        tituloActual = titulo
+        artistaActual = artista
         duracionMs = dur
+        captura.reiniciar()
+        ritmoGuardado = null
         ultimaPosicionMs = 0L
         registro.iniciar(dur)
         alineador.reiniciar()
@@ -132,12 +217,12 @@ class MemoriaDeLaCancion(
         val gen = ++generacion
         ejecutar(
             Runnable {
-                val notas = try {
-                    synchronized(candado) { proveedor()?.get(k, dur) }
+                val recuerdo = try {
+                    synchronized(candado) { proveedor()?.abrir(k, dur, titulo, artista) }
                 } catch (e: RuntimeException) {
                     null
                 }
-                carga = Carga(gen, notas)
+                carga = Carga(gen, recuerdo?.notas, recuerdo?.ritmo)
             },
         )
     }
@@ -150,6 +235,7 @@ class MemoriaDeLaCancion(
             guardadas = c.notas
             alineador.reiniciar()
         }
+        ritmoGuardado = c.ritmo
     }
 
     private fun terminarCancion(sincrono: Boolean) {
@@ -159,19 +245,25 @@ class MemoriaDeLaCancion(
         val desfase = alineador.desfaseMs
         guardadas = null
         carga = null
+        ritmoGuardado = null
         generacion++
         alineador.reiniciar()
-        if (registro.cantidad < MINIMO_DE_NOTAS || registro.cobertura < COBERTURA_MINIMA) return
-        val notas = if (alineada) desplazar(registro.aNotas(), desfase) else registro.aNotas()
-        val mascara = if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
+        val conNotas = registro.cantidad >= MINIMO_DE_NOTAS && registro.cobertura >= COBERTURA_MINIMA
+        val notas = if (!conNotas) null else if (alineada) desplazar(registro.aNotas(), desfase) else registro.aNotas()
+        val mascara = if (!conNotas) null else if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
+        val ritmo = captura.aRitmo()
+        captura.reiniciar()
         val k = clave
         val dur = duracionMs
+        val titulo = tituloActual
+        val artista = artistaActual
         val tarea = Runnable {
             try {
                 synchronized(candado) {
                     val m = proveedor()
                     if (m != null) {
-                        m.put(k, dur, notas, mascara, alineada)
+                        if (notas != null && mascara != null) m.put(k, dur, notas, mascara, alineada, titulo, artista)
+                        if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo)
                         m.save()
                     }
                 }

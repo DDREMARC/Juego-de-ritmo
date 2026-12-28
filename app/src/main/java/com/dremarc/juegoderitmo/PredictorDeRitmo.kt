@@ -44,6 +44,15 @@ class PredictorDeRitmo {
         confianza = 0f
     }
 
+    fun sembrar(periodo: Double, fase: Double, confianzaInicial: Float) {
+        if (tieneEstimacion || periodo <= 0.0) return
+        periodoMs = periodo
+        faseMs = fase
+        confianza = confianzaInicial
+        tieneEstimacion = true
+        fallosSeguidos = 0
+    }
+
     fun proximoGolpe(desdeMs: Double): Double {
         if (periodoMs <= 0.0) return Double.NaN
         val n = Math.ceil((desdeMs - faseMs) / periodoMs)

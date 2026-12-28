@@ -3,6 +3,7 @@ package com.dremarc.juegoderitmo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -15,6 +16,16 @@ class EscuchaDeNotificaciones : NotificationListenerService()
 
 class MusicaSonando(private val contexto: Context) {
     @Volatile private var lectura: LecturaDeMusica? = null
+    private val nombres = NombresDeApps { paquete -> etiquetaInstalada(paquete) }
+
+    private fun etiquetaInstalada(paquete: String): String? = try {
+        val pm = contexto.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(paquete, 0)).toString()
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    } catch (e: RuntimeException) {
+        null
+    }
 
     fun hayAcceso(): Boolean {
         val lista = Settings.Secure.getString(contexto.contentResolver, "enabled_notification_listeners")
@@ -71,7 +82,7 @@ class MusicaSonando(private val contexto: Context) {
         return FichaDeMusica(
             titulo = meta.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "",
             artista = artista,
-            aplicacion = FichaDeMusica.nombreDeLaApp(elegida.packageName),
+            aplicacion = nombres.de(elegida.packageName),
             duracionMs = duracion,
             posicionMs = posicion,
             reproduciendo = suena,

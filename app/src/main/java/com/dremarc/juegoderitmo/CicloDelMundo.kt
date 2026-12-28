@@ -21,6 +21,8 @@ class CicloDelMundo(
         }
 
     val memoria = MemoriaDeLaCancion({ puente?.memoriaDeCanciones })
+    val canciones = VistaDeCanciones({ puente?.memoriaDeCanciones })
+    private var ritmoAplicado: RitmoGuardado? = null
 
     var estado = Estado.OYENDO
         private set
@@ -101,6 +103,7 @@ class CicloDelMundo(
 
     fun empezarPartida() {
         partida.reiniciar()
+        ritmoAplicado = null
         perfil.reiniciar()
         partes.reiniciar()
     }
@@ -150,7 +153,7 @@ class CicloDelMundo(
             partes.avanzar(segundos, caracteristicas)
         }
         onda.avanzar(segundos, if (activo) muestras else null)
-        if (activo || jugando) {
+        if (activo) {
             mundo.avanzar(
                 segundos = segundos,
                 activo = activo,
@@ -169,6 +172,14 @@ class CicloDelMundo(
                 segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
                 edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora, capturaNueva,
             )
+            val guardado = memoria.ritmoGuardado
+            if (guardado != null && guardado !== ritmoAplicado && partida.sembrarRitmo(guardado.periodoMs, guardado.faseMs)) {
+                ritmoAplicado = guardado
+            }
+            if (activo) {
+                val predictor = partida.predictor
+                memoria.muestrearRitmo(predictor.periodoMs, predictor.faseMs, predictor.confianza, partida.relojDeLaCancionMs, horaMs)
+            }
         } else {
             partida.animarVista(segundos)
             partida.avanzarCalibracion(segundos, activo, golpeAhora, edad.toFloat(), golpeDeGravesAhora)

@@ -13,8 +13,15 @@ interface PuenteConLaApp {
     val accesoALaMusica: Boolean get() = false
     val historialDeModos: String get() = ""
     val memoriaDeCanciones: MemoriaDeCanciones? get() = null
+    val caducidadDeCanciones: Int get() = 0
+
+    fun fijarCaducidadDeCanciones(indice: Int) {}
 
     fun guardarHistorialDeModos(texto: String) {}
+
+    fun pistaVista(clave: String): Boolean = false
+
+    fun marcarPistaVista(clave: String) {}
 
     fun fijarSincronia(ms: Int) {}
 

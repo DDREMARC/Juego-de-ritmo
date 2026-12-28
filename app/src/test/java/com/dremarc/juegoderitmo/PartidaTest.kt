@@ -2062,4 +2062,38 @@ class PartidaTest {
         assertEquals(0, b.partida.reflejo.cantidad)
         assertEquals(0, b.partida.reflejo.puntosExtra)
     }
+
+    @Test fun `en silencio un toque del piano no acierta ni puntua ni cura`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.PRIMERA_PERSONA)
+        var carril = -1
+        var c = 0
+        while (carril < 0 && c < 60 * 40) {
+            b.cuadro()
+            esquivador(b)
+            val n = b.partida.notas
+            for (i in 0 until n.cantidad) {
+                if (n.estado(i) == JuegoDeNotas.PENDIENTE && abs(n.tiempo(i) - b.partida.tiempoMs) < 100.0) carril = n.carril(i)
+            }
+            c++
+        }
+        assertTrue(carril >= 0)
+        repeat(3) { b.cuadro(activo = false) }
+        val aciertos = b.partida.notas.aciertos
+        val puntos = b.partida.puntos
+        val salud = b.partida.salud
+        val racha = b.partida.notas.racha
+        val pendientes = (0 until b.partida.notas.cantidad).count { b.partida.notas.estado(it) == JuegoDeNotas.PENDIENTE }
+        for (k in 0 until 3) assertEquals(Acierto.NADA, b.partida.tocarNota(k))
+        assertEquals(pendientes, (0 until b.partida.notas.cantidad).count { b.partida.notas.estado(it) == JuegoDeNotas.PENDIENTE })
+        assertFalse(b.partida.notas.ultimoToqueNeutro)
+        assertEquals(aciertos, b.partida.notas.aciertos)
+        assertEquals(puntos, b.partida.puntos)
+        assertEquals(salud, b.partida.salud, 0f)
+        assertEquals(racha, b.partida.notas.racha)
+        b.cuadro(activo = false)
+        assertEquals(Acierto.NADA, b.partida.aciertoDeNotaAhora)
+        assertEquals(-1, b.partida.carrilDelAciertoAhora)
+    }
 }

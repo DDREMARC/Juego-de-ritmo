@@ -65,4 +65,27 @@ class FichaDeMusicaTest {
         assertEquals("Reproductor", FichaDeMusica.nombreDeLaApp("com.ejemplo.reproductor"))
         assertEquals("Sola", FichaDeMusica.nombreDeLaApp("sola"))
     }
+
+    @Test
+    fun nombreRealDeLaAppGanaSobreLaLista() {
+        assertEquals("Echo Music", FichaDeMusica.nombreDeLaApp("com.spotify.music") { "Echo Music" })
+        assertEquals("Echo Music", FichaDeMusica.nombreDeLaApp("com.ejemplo.reproductor") { "  Echo Music " })
+    }
+
+    @Test
+    fun sinNombreRealSeUsaLaListaYLuegoElPaquete() {
+        assertEquals("Spotify", FichaDeMusica.nombreDeLaApp("com.spotify.music") { null })
+        assertEquals("Spotify", FichaDeMusica.nombreDeLaApp("com.spotify.music") { "  " })
+        assertEquals("Reproductor", FichaDeMusica.nombreDeLaApp("com.ejemplo.reproductor") { null })
+    }
+
+    @Test
+    fun elNombreSePreguntaUnaSolaVezPorPaquete() {
+        var preguntas = 0
+        val nombres = NombresDeApps { preguntas++; "Echo Music" }
+        repeat(100) { assertEquals("Echo Music", nombres.de("com.x.echo")) }
+        assertEquals(1, preguntas)
+        nombres.de("com.y.otra")
+        assertEquals(2, preguntas)
+    }
 }

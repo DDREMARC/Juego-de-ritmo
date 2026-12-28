@@ -1,6 +1,7 @@
 package com.dremarc.juegoderitmo
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,5 +113,117 @@ class DisposicionTest {
         val total = 15f * Disposicion.PASO_DE_PUNTOS_DP * d + 2f * Disposicion.RADIO_DE_PUNTO_DP * d
         assertTrue(total < ancho)
         assertTrue(Disposicion.PASO_DE_PUNTOS_DP > 2f * Disposicion.RADIO_DE_PUNTO_DP)
+    }
+
+    private val densidades = floatArrayOf(1.8f, 2.75f, 3.5f)
+
+    @Test
+    fun laListaDeCancionesNoSeSolapaDesde330Dp() {
+        for (dp in altosEnDp) {
+            for (d in densidades) {
+                for (margenSuperiorDp in floatArrayOf(0f, 24f)) {
+                    val alto = dp * d
+                    val margenSuperior = margenSuperiorDp * d
+                    val capTitulo = 0.7f * 24f * d
+                    val capPequena = 0.75f * 16f * d
+                    val capCuerpo = 0.7f * 24f * d
+                    val ryBoton = capCuerpo * 0.5f + 18f * d
+                    val ruta = RutaDeToques()
+                    ruta.configurarPanel(900f * d, alto, 0f, margenSuperior, d)
+                    val yTitulo = Disposicion.yDelTituloDeLaLista(alto, margenSuperior, d)
+                    val yAyuda = Disposicion.yDeLaAyudaDeLaLista(yTitulo, capTitulo, d)
+                    val arriba = Disposicion.arribaDeLaLista(yAyuda, capPequena, d, ruta.panelAbajo)
+                    val yBotones = Disposicion.yDeLosBotonesDeLaLista(ryBoton, d)
+                    val abajo = Disposicion.abajoDeLaLista(yBotones, ryBoton, d)
+                    val etiqueta = "alto $dp dp d $d margen $margenSuperiorDp"
+                    assertTrue(etiqueta, yTitulo <= alto)
+                    assertTrue(etiqueta, yTitulo - capTitulo > yAyuda)
+                    assertTrue(etiqueta, yAyuda - capPequena >= arriba)
+                    assertTrue(etiqueta, arriba > abajo)
+                    assertTrue(etiqueta, abajo >= yBotones + ryBoton * GeometriaDeBotones.MARGEN_VERTICAL)
+                    assertTrue(etiqueta, yBotones - ryBoton >= 0f)
+                    assertTrue(etiqueta, arriba <= ruta.panelAbajo)
+                    val filas = Disposicion.filasVisiblesDeLaLista(arriba, abajo, d)
+                    assertTrue("$etiqueta filas $filas", filas >= Disposicion.FILAS_MINIMAS_DE_LA_LISTA || margenSuperiorDp > 0f && filas >= 2)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun laListaDesplazaHastaLaUltimaFila() {
+        val d = 2.75f
+        val arriba = 280f * d
+        val abajo = 80f * d
+        assertEquals(0f, Disposicion.maximoDelDesplazamiento(3, arriba, abajo, d), 0f)
+        val fila = Disposicion.FILA_DE_LA_LISTA_DP * d
+        assertEquals(100f * fila - (arriba - abajo), Disposicion.maximoDelDesplazamiento(100, arriba, abajo, d), 0.01f)
+        assertEquals(5, Disposicion.filasVisiblesDeLaLista(arriba, abajo, d))
+    }
+
+    @Test
+    fun elBotonDeCancionesCabeAlLadoDelTituloDesdeSetecientosDp() {
+        for (d in densidades) {
+            val anchoDelTitulo = 14f * 0.5f * 46f * d
+            val anchoDelBoton = 9f * 0.45f * 24f * d + 2f * Disposicion.RELLENO_DEL_BOTON_DE_CANCIONES_DP * d
+            for (anchoDp in floatArrayOf(700f, 760f, 800f, 900f, 1000f)) {
+                assertTrue("ancho $anchoDp d $d", Disposicion.cabeBotonDeCancionesAlLadoDelTitulo(anchoDp * d, anchoDelTitulo, 0f, d, anchoDelBoton))
+            }
+            assertFalse(Disposicion.cabeBotonDeCancionesAlLadoDelTitulo(480f * d, anchoDelTitulo, 0f, d, anchoDelBoton))
+        }
+    }
+
+    @Test
+    fun elBotonDeCancionesNoTocaLaVersionNiLaBarraDeAjustes() {
+        for (dp in altosEnDp) {
+            for (d in densidades) {
+                val alto = dp * d
+                val capTitulo = 0.7f * 46f * d
+                val capCuerpo = 0.7f * 24f * d
+                val capPequena = 0.75f * 16f * d
+                val ry = capCuerpo * 0.5f + 18f * d
+                val y = Disposicion.yDelBotonDeCanciones(alto, capTitulo)
+                assertTrue("arriba $dp d $d", y + ry <= alto)
+                assertTrue("abajo $dp d $d", y - ry > 0f)
+                val versionArriba = alto * Disposicion.Y_VERSION
+                val principalArriba = alto * Disposicion.Y_BOTON_PRINCIPAL + capTitulo * 0.5f + 26f * d
+                assertTrue("sobre el principal $dp d $d", y - ry * GeometriaDeBotones.MARGEN_VERTICAL > principalArriba)
+                assertTrue("sobre la version $dp d $d", versionArriba - capPequena > 0f)
+            }
+        }
+    }
+
+    @Test
+    fun elBotonDeCancionesEnSuPropiaFilaNoSolapaNadaCuandoNoCabeAlLadoDelTitulo() {
+        for (dp in floatArrayOf(392f, 411f, 440f, 460f)) {
+            for (d in densidades) {
+                val alto = dp * d
+                val capTitulo = 0.7f * 46f * d
+                val capCuerpo = 0.7f * 24f * d
+                val ry = capCuerpo * 0.5f + 18f * d
+                val anchoDelTitulo = 14f * 0.5f * 46f * d
+                val rx = (9f * 0.45f * 24f * d + 2f * Disposicion.RELLENO_DEL_BOTON_DE_CANCIONES_DP * d) / 2f
+                for (anchoDp in floatArrayOf(480f, 520f, 560f, 600f, 640f, 680f, 699f)) {
+                    val ancho = anchoDp * d
+                    val etiqueta = "alto $dp ancho $anchoDp d $d"
+                    if (Disposicion.cabeBotonDeCancionesAlLadoDelTitulo(ancho, anchoDelTitulo, 0f, d, rx * 2f)) continue
+                    val x = Disposicion.xDelBotonDeCanciones(0f, d, rx)
+                    val y = Disposicion.yDelBotonDeCancionesEnSuFila(alto, capTitulo, d, ry)
+                    val centro = ancho / 2f
+                    assertTrue(etiqueta, x - rx >= 0f)
+                    assertTrue(etiqueta, y + ry * GeometriaDeBotones.MARGEN_VERTICAL <= alto)
+                    val rxPrincipal = 5f * 0.45f * 46f * d / 2f + 56f * d
+                    val ryPrincipal = capTitulo * 0.5f + 26f * d
+                    val yPrincipal = alto * Disposicion.Y_BOTON_PRINCIPAL
+                    assertFalse(etiqueta, GeometriaDeBotones.seTocan(x, rx, y, ry, centro, rxPrincipal, yPrincipal, ryPrincipal))
+                    val rxBuscar = 20f * 0.45f * 24f * d / 2f + 38f * d
+                    val yBuscar = alto * Disposicion.Y_BOTON_BUSCAR
+                    assertFalse(etiqueta, GeometriaDeBotones.seTocan(x, rx, y, ry, centro, rxBuscar, yBuscar, ry))
+                    val rxSincro = 150f * d
+                    assertFalse(etiqueta, GeometriaDeBotones.seTocan(x, rx, y, ry, rxSincro, rxSincro, ry + 8f * d, ry))
+                    assertTrue(etiqueta, y - ry * GeometriaDeBotones.MARGEN_VERTICAL > yPrincipal + ryPrincipal)
+                }
+            }
+        }
     }
 }
