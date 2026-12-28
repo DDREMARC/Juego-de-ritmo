@@ -26,6 +26,10 @@ La pantalla de inicio tiene un botón **Buscar actualización**. Ya encuentra y 
 | «Suena algo, pero no puedo oírlo» | Esa app o tu teléfono no lo permiten. Prueba con otra |
 | «Tu teléfono no me dejó escuchar» | El teléfono no deja usar este oído. Hay que hacer el otro |
 
+## Memoria de canciones
+
+La primera vez que oye una canción en el piano, el juego la aprende: guarda cada nota, su tecla y cuánto la sostiene (toque corto o nota larga). Las veces siguientes ya sabe qué viene y las notas aparecen desde la memoria, con menos ayuda de lo que se oye en vivo. La ventana de acierto no cambia. El archivo de memoria pasó a la versión 4: esta versión lee los archivos viejos (v1, v2 y v3) y los reescribe en v4, pero las versiones anteriores del juego no pueden leer un archivo v4.
+
 ## Qué hay en cada archivo
 
 Todo está en `app/src/main/java/com/dremarc/juegoderitmo/`.

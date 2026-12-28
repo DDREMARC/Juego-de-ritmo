@@ -21,10 +21,12 @@ class CancionesPlano(val n: Int) {
     val mascaras = Array(n) { CodecDeCanciones.VACIO }
     val notas = Array(n) { CodecDeCanciones.VACIO }
     val votos = Array(n) { CodecDeCanciones.VACIO }
+    val duracionesDeNotas = Array(n) { CodecDeCanciones.VACIO }
 }
 
 object CodecDeCanciones {
-    const val VERSION = 3
+    const val VERSION = 4
+    const val VERSION_3 = 3
     const val VERSION_2 = 2
     const val VERSION_1 = 1
     const val MAX_MASCARA = 512
@@ -55,7 +57,7 @@ object CodecDeCanciones {
             val inp = DataInputStream(java.io.ByteArrayInputStream(datos, 0, cuerpo))
             val version = inp.readUnsignedByte()
             val lista = when (version) {
-                VERSION, VERSION_2 -> leerNueva(inp, version)
+                VERSION, VERSION_3, VERSION_2 -> leerNueva(inp, version)
                 VERSION_1 -> leerVieja(inp)
                 else -> null
             } ?: return null
@@ -82,7 +84,7 @@ object CodecDeCanciones {
             val ln = leerVar(inp)
             val banderas = inp.readUnsignedByte()
             var escuchas = if (cant > 0) 1 else 0
-            if (version >= VERSION) {
+            if (version >= VERSION_3) {
                 escuchas = leerVar(inp)
                 if (escuchas > MAX_ESCUCHAS) return null
             }
@@ -103,9 +105,14 @@ object CodecDeCanciones {
             val nb = ByteArray(ln)
             inp.readFully(nb)
             var vb = VACIO
-            if (version >= VERSION && (banderas and 2) != 0) {
+            if (version >= VERSION_3 && (banderas and 2) != 0) {
                 vb = ByteArray((cant + 1) / 2)
                 inp.readFully(vb)
+            }
+            var db = VACIO
+            if (version >= VERSION && (banderas and 4) != 0) {
+                db = ByteArray(cant)
+                inp.readFully(db)
             }
             if (!NotasGuardadas.esValida(nb, cant)) return null
             c.hashes[i] = hash
@@ -121,6 +128,7 @@ object CodecDeCanciones {
             c.mascaras[i] = m
             c.notas[i] = nb
             c.votos[i] = vb
+            c.duracionesDeNotas[i] = db
         }
         return c
     }
@@ -177,7 +185,8 @@ object CodecDeCanciones {
             escribirVar(out, c.notas[i].size)
             val conRitmo = c.periodos[i] > 0f
             val conVotos = c.votos[i].isNotEmpty()
-            out.writeByte((if (conRitmo) 1 else 0) or (if (conVotos) 2 else 0))
+            val conDuraciones = c.duracionesDeNotas[i].isNotEmpty()
+            out.writeByte((if (conRitmo) 1 else 0) or (if (conVotos) 2 else 0) or (if (conDuraciones) 4 else 0))
             escribirVar(out, c.escuchas[i])
             if (conRitmo) {
                 out.writeFloat(c.periodos[i])
@@ -191,6 +200,7 @@ object CodecDeCanciones {
             out.write(c.mascaras[i])
             out.write(c.notas[i])
             if (conVotos) out.write(c.votos[i])
+            if (conDuraciones) out.write(c.duracionesDeNotas[i])
         }
         out.flush()
         val cuerpo = bos.toByteArray()

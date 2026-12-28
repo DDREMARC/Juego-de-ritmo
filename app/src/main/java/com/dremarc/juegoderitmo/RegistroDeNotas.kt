@@ -6,9 +6,25 @@ class NotasGuardadas(
     val cantidad: Int,
     val votos: ByteArray? = null,
     val votosMinimos: Int = 0,
+    val duraciones: ByteArray? = null,
+    val escuchas: Int = 0,
 ) {
     fun tiempo(i: Int): Int = tiempos[i]
     fun tecla(i: Int): Int = teclas[i].toInt()
+
+    fun duracionMs(i: Int): Int {
+        val d = duraciones ?: return 0
+        return (d[i].toInt() and 0xFF) * UNIDAD_DE_DURACION_MS
+    }
+
+    fun duracionesEmpacadas(): ByteArray {
+        val d = duraciones ?: return VACIO_DE_DURACIONES
+        var alguna = false
+        for (i in 0 until cantidad) if (d[i].toInt() != 0) { alguna = true; break }
+        return if (alguna) d.copyOf(cantidad) else VACIO_DE_DURACIONES
+    }
+
+    fun conocida(): Boolean = escuchas >= ESCUCHAS_PARA_CONOCER
 
     fun primeroDesde(ms: Int): Int {
         var lo = 0
@@ -20,8 +36,16 @@ class NotasGuardadas(
         return lo
     }
 
-    fun entre(desdeMs: Long, horizonteMs: Long, desfaseMs: Int, outTiempos: IntArray, outTeclas: ByteArray): Int {
-        val max = minOf(outTiempos.size, outTeclas.size)
+    fun entre(
+        desdeMs: Long,
+        horizonteMs: Long,
+        desfaseMs: Int,
+        outTiempos: IntArray,
+        outTeclas: ByteArray,
+        outDuraciones: ByteArray? = null,
+    ): Int {
+        val max = if (outDuraciones == null) minOf(outTiempos.size, outTeclas.size) else minOf(outTiempos.size, outTeclas.size, outDuraciones.size)
+        val dur = duraciones
         val ini = (desdeMs - desfaseMs).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         val fin = (desdeMs + horizonteMs - desfaseMs).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         var i = primeroDesde(ini)
@@ -35,6 +59,7 @@ class NotasGuardadas(
             }
             outTiempos[n] = tiempos[i] + desfaseMs
             outTeclas[n] = teclas[i]
+            if (outDuraciones != null) outDuraciones[n] = if (dur == null) 0 else dur[i]
             n++
             i++
         }
@@ -59,6 +84,18 @@ class NotasGuardadas(
 
     companion object {
         val VACIAS = NotasGuardadas(IntArray(0), ByteArray(0), 0)
+        val VACIO_DE_DURACIONES = ByteArray(0)
+        const val UNIDAD_DE_DURACION_MS = 50
+        const val MAX_UNIDADES_DE_DURACION = 255
+        const val MIN_SOSTENIDA_MS = 250
+        const val ESCUCHAS_PARA_CONOCER = 3
+
+        fun cuantizar(ms: Long): Int {
+            if (ms < MIN_SOSTENIDA_MS) return 0
+            return ((ms + UNIDAD_DE_DURACION_MS / 2) / UNIDAD_DE_DURACION_MS).coerceAtMost(MAX_UNIDADES_DE_DURACION.toLong()).toInt()
+        }
+
+        fun esSostenida(duracionMs: Int): Boolean = duracionMs >= MIN_SOSTENIDA_MS
 
         fun esValida(datos: ByteArray, cantidad: Int): Boolean {
             if (cantidad < 0 || cantidad > datos.size) return false
@@ -80,7 +117,7 @@ class NotasGuardadas(
             return true
         }
 
-        fun decodificar(datos: ByteArray, cantidad: Int): NotasGuardadas? {
+        fun decodificar(datos: ByteArray, cantidad: Int, duraciones: ByteArray? = null): NotasGuardadas? {
             if (cantidad < 0 || cantidad > datos.size) return null
             val t = IntArray(cantidad)
             val k = ByteArray(cantidad)
@@ -101,7 +138,8 @@ class NotasGuardadas(
                 t[i] = prev.toInt()
                 k[i] = (v and 3L).toByte()
             }
-            return NotasGuardadas(t, k, cantidad)
+            val d = if (duraciones != null && cantidad > 0 && duraciones.size == cantidad) duraciones else null
+            return NotasGuardadas(t, k, cantidad, null, 0, d)
         }
     }
 }
@@ -109,6 +147,9 @@ class NotasGuardadas(
 class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     private val tiempos = IntArray(maxNotas)
     private val teclas = ByteArray(maxNotas)
+    private val duraciones = ByteArray(maxNotas)
+    private val abierta = IntArray(TECLAS) { -1 }
+    private val ultimoAlto = LongArray(TECLAS)
     private val ultimaPorTecla = LongArray(TECLAS)
     private var mascara = ByteArray(0)
     private var cubiertos = 0
@@ -129,6 +170,23 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         cantidad = 0
         desordenado = false
         java.util.Arrays.fill(ultimaPorTecla, Long.MIN_VALUE / 2)
+        java.util.Arrays.fill(abierta, -1)
+    }
+
+    fun alNivel(posMs: Long, tecla: Int, alto: Boolean) {
+        if (tecla < 0 || tecla >= TECLAS || abierta[tecla] < 0) return
+        if (alto) {
+            if (posMs > ultimoAlto[tecla]) ultimoAlto[tecla] = posMs
+        } else if (posMs - ultimoAlto[tecla] >= GRACIA_DE_SOSTENIDO_MS) {
+            cerrar(tecla)
+        }
+    }
+
+    private fun cerrar(tecla: Int) {
+        val i = abierta[tecla]
+        if (i < 0) return
+        abierta[tecla] = -1
+        duraciones[i] = NotasGuardadas.cuantizar(ultimoAlto[tecla] - tiempos[i]).toByte()
     }
 
     fun alPosicion(posMs: Long) {
@@ -155,9 +213,13 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         val d = posMs - ult
         if (d < DEDUPE_MS && d > -DEDUPE_MS) return
         if (cantidad > 0 && posMs < tiempos[cantidad - 1]) desordenado = true
+        cerrar(tecla)
         ultimaPorTecla[tecla] = posMs
         tiempos[cantidad] = posMs.toInt()
         teclas[cantidad] = tecla.toByte()
+        duraciones[cantidad] = 0
+        abierta[tecla] = cantidad
+        ultimoAlto[tecla] = posMs
         cantidad++
         marcar(posMs)
     }
@@ -168,8 +230,9 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     fun mascaraCopia(): ByteArray = mascara.copyOf((buckets + 7) / 8)
 
     fun aNotas(): NotasGuardadas {
+        for (t in 0 until TECLAS) cerrar(t)
         ordenar()
-        return NotasGuardadas(tiempos.copyOf(cantidad), teclas.copyOf(cantidad), cantidad)
+        return NotasGuardadas(tiempos.copyOf(cantidad), teclas.copyOf(cantidad), cantidad, null, 0, duraciones.copyOf(cantidad))
     }
 
     fun finish(): ByteArray = aNotas().codificar()
@@ -179,14 +242,17 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         for (i in 1 until cantidad) {
             val t = tiempos[i]
             val k = teclas[i]
+            val d = duraciones[i]
             var j = i - 1
             while (j >= 0 && tiempos[j] > t) {
                 tiempos[j + 1] = tiempos[j]
                 teclas[j + 1] = teclas[j]
+                duraciones[j + 1] = duraciones[j]
                 j--
             }
             tiempos[j + 1] = t
             teclas[j + 1] = k
+            duraciones[j + 1] = d
         }
         desordenado = false
     }
@@ -195,6 +261,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         const val TECLAS = 3
         const val MAX_NOTAS = 3000
         const val DEDUPE_MS = 60L
+        const val GRACIA_DE_SOSTENIDO_MS = 120L
         const val BUCKET_MS = 1000L
         const val MAX_DURACION_MS = 30L * 60L * 1000L
     }

@@ -1078,6 +1078,7 @@ class Partida(
             silencioHastaPorCarrilMs[k] = 0.0
             ultimoFinDeSostenidoMs[k] = Double.NEGATIVE_INFINITY
             teclasAbajo[k] = false
+            sostenidaGuardadaHasta[k] = Double.NEGATIVE_INFINITY
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
             tapHuerfanoEnRafaga[k] = false
             ultimoToquePorCarrilMs[k] = Double.NEGATIVE_INFINITY
@@ -1249,6 +1250,18 @@ class Partida(
                 falloDeNotaAhora = true
                 carrilDelFalloAhora = carril
                 if (!enGracia) agrietar()
+            }
+        }
+        for (k in 0 until 3) {
+            val hasta = sostenidaGuardadaHasta[k]
+            if (hasta == Double.NEGATIVE_INFINITY) continue
+            if (tiempoMs >= hasta || !teclasAbajo[k]) {
+                sostenidaGuardadaHasta[k] = Double.NEGATIVE_INFINITY
+            } else if (segundosSostenida[k] < SEGUNDOS_PARA_RETENER) {
+                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos
+                val enteros = puntosPendientes.toInt()
+                puntos += enteros
+                puntosPendientes -= enteros
             }
         }
         if (modo.segundosEnElModo >= SEGUNDOS_DEL_PIANO && !modo.pendiente) modo.pedirCambio(otroModo())
@@ -1540,6 +1553,8 @@ class Partida(
     private val cFin = DoubleArray(CAPACIDAD_DE_CAIDAS)
     private val cEstado = IntArray(CAPACIDAD_DE_CAIDAS)
     private val cGuardada = BooleanArray(CAPACIDAD_DE_CAIDAS)
+    private val cDuracion = DoubleArray(CAPACIDAD_DE_CAIDAS)
+    private val sostenidaGuardadaHasta = DoubleArray(3) { Double.NEGATIVE_INFINITY }
     private val cDestello = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val cVisto = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val visibles = IntArray(CAPACIDAD_DE_CAIDAS)
@@ -1547,6 +1562,7 @@ class Partida(
     private val nivelesDeCaida = FloatArray(3)
     private val bufferDeTiempos = IntArray(CAPACIDAD_DE_BUFFER)
     private val bufferDeTeclas = ByteArray(CAPACIDAD_DE_BUFFER)
+    private val bufferDeDuraciones = ByteArray(CAPACIDAD_DE_BUFFER)
     private var relojDeCaida = Double.NEGATIVE_INFINITY
     private var desfaseDeCaida = 0.0
     private var edadSuave = -1f
@@ -1576,6 +1592,17 @@ class Partida(
     fun objetivoDeNotaCayendoMs(i: Int): Double = cObjetivo[visibles[i]]
 
     fun estadoDeNotaCayendo(i: Int): Int = cEstado[visibles[i]]
+
+    fun duracionDeNotaCayendoMs(i: Int): Double = cDuracion[visibles[i]]
+
+    fun esSostenidaLaNotaCayendo(i: Int): Boolean = cDuracion[visibles[i]] > 0.0
+
+    fun largoDeNotaCayendo(i: Int): Float {
+        val d = cDuracion[visibles[i]]
+        val span = caidas.duracionDeCaidaS * 1000.0
+        if (d <= 0.0 || span <= 0.0) return 0f
+        return (d / span).toFloat().coerceIn(0f, 1f)
+    }
 
     fun progresoDeNotaCayendo(i: Int): Float {
         val k = visibles[i]
@@ -1707,7 +1734,7 @@ class Partida(
         return false
     }
 
-    private fun crearCaida(tecla: Int, clave: Double, aparece: Double, objetivo: Double, guardada: Boolean): Int {
+    private fun crearCaida(tecla: Int, clave: Double, aparece: Double, objetivo: Double, guardada: Boolean, duracionMs: Double = 0.0): Int {
         if (estaOmitida(tecla, clave)) return -1
         if (hayNotaDeOidoDeOtraTecla(tecla, objetivo, MS_MINIMOS_ENTRE_TECLAS_DISTINTAS)) {
             omitir(tecla, clave, objetivo)
@@ -1733,6 +1760,7 @@ class Partida(
         cFin[libre] = 0.0
         cEstado[libre] = NotaPredicha.PENDIENTE
         cGuardada[libre] = guardada
+        cDuracion[libre] = duracionMs
         cDestello[libre] = false
         cVisto[libre] = true
         if (objetivo > ultimaCaidaMs) ultimaCaidaMs = objetivo
@@ -1780,6 +1808,7 @@ class Partida(
             if (cViva[i] && cTecla[i] == carril && cClave[i] == clave && cEstado[i] != TOCADA) {
                 cEstado[i] = TOCADA
                 cDestello[i] = true
+                if (cGuardada[i] && cDuracion[i] > 0.0) sostenidaGuardadaHasta[carril] = cObjetivo[i] + cDuracion[i]
                 var v = 0
                 for (j in 0 until cantidadDeNotasCayendo) if (visibles[j] != i) visibles[v++] = visibles[j]
                 cantidadDeNotasCayendo = v
@@ -1879,22 +1908,25 @@ class Partida(
         val dur = caidas.duracionDeCaidaS * 1000.0
         val pos = q + tiempoMs
         val desde = (pos - retrasoMs - MS_DE_VENTANA_PASADA).toLong()
-        val n = fuente.entre(desde, (dur + MS_DE_VENTANA_PASADA).toLong(), bufferDeTiempos, bufferDeTeclas)
+        val n = fuente.entre(desde, (dur + MS_DE_VENTANA_PASADA).toLong(), bufferDeTiempos, bufferDeTeclas, bufferDeDuraciones)
         val desfase = fuente.desfaseMs
         for (j in 0 until n) {
             if (bufferDeTeclas[j].toInt() != lead) continue
             val h = bufferDeTiempos[j] - q + retrasoMs
             val clave = (bufferDeTiempos[j] - desfase).toDouble()
+            val largo = ((bufferDeDuraciones[j].toInt() and 0xFF) * NotasGuardadas.UNIDAD_DE_DURACION_MS).toDouble()
+            val sostenida = if (NotasGuardadas.esSostenida(largo.toInt())) largo else 0.0
             val i = buscarCaida(lead, clave, true)
             if (i >= 0) {
                 cVisto[i] = true
                 if (cEstado[i] == NotaPredicha.PENDIENTE) {
+                    cDuracion[i] = sostenida
                     cObjetivo[i] = h
                     cAparece[i] = h - dur
                     notas.moverCaida(lead, clave, h)
                 }
             } else if (h - tiempoMs <= dur && tiempoMs - h <= MS_DE_GRACIA_DE_GUARDADA) {
-                crearCaida(lead, clave, h - dur, h, true)
+                crearCaida(lead, clave, h - dur, h, true, sostenida)
             }
         }
         for (k in 0 until 3) if (golpes[k]) confirmarGuardada(k, n, q, k == lead)

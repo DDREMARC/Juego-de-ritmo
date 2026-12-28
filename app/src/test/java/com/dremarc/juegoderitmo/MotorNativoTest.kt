@@ -90,6 +90,39 @@ internal fun codificadorViejoV2(c: CancionesPlano): ByteArray {
     return crcAlFinal(bos.toByteArray())
 }
 
+internal fun codificadorViejoV3(c: CancionesPlano): ByteArray {
+    val bos = ByteArrayOutputStream()
+    val out = DataOutputStream(bos)
+    out.writeByte(3)
+    varintViejo(out, c.n)
+    for (i in 0 until c.n) {
+        out.writeLong(c.hashes[i])
+        varintViejo(out, c.duraciones[i])
+        out.writeLong(c.ultimos[i])
+        varintViejo(out, c.cantidades[i])
+        varintViejo(out, c.mascaras[i].size)
+        varintViejo(out, c.notas[i].size)
+        val conRitmo = c.periodos[i] > 0f
+        val conVotos = c.votos[i].isNotEmpty()
+        out.writeByte((if (conRitmo) 1 else 0) or (if (conVotos) 2 else 0))
+        varintViejo(out, c.escuchas[i])
+        if (conRitmo) {
+            out.writeFloat(c.periodos[i])
+            out.writeFloat(c.fases[i])
+            out.writeByte(c.confianzas[i])
+        }
+        varintViejo(out, c.titulos[i].size)
+        out.write(c.titulos[i])
+        varintViejo(out, c.artistas[i].size)
+        out.write(c.artistas[i])
+        out.write(c.mascaras[i])
+        out.write(c.notas[i])
+        if (conVotos) out.write(c.votos[i])
+    }
+    out.flush()
+    return crcAlFinal(bos.toByteArray())
+}
+
 internal class AzarDeMotor(semilla: Long) {
     val r = Random(semilla)
 
@@ -132,6 +165,7 @@ internal class AzarDeMotor(semilla: Long) {
             c.mascaras[i] = ByteArray(r.nextInt(40)).also { r.nextBytes(it) }
             c.notas[i] = nb
             if (votos && r.nextBoolean() && cc > 0) c.votos[i] = ByteArray((cc + 1) / 2).also { r.nextBytes(it) }
+            if (votos && r.nextBoolean() && cc > 0) c.duracionesDeNotas[i] = ByteArray(cc).also { r.nextBytes(it) }
         }
         return c
     }
@@ -158,6 +192,7 @@ internal fun iguales(a: CancionesPlano?, b: CancionesPlano?, etiqueta: String = 
         assertArrayEquals(a.mascaras[i], b.mascaras[i])
         assertArrayEquals(a.notas[i], b.notas[i])
         assertArrayEquals(a.votos[i], b.votos[i])
+        assertArrayEquals(a.duracionesDeNotas[i], b.duracionesDeNotas[i])
     }
 }
 
@@ -220,6 +255,19 @@ class MotorNativoTest {
     }
 
     @Test
+    fun decodificarV3ViejoEsIdenticoYSinDuraciones() {
+        val az = AzarDeMotor(18)
+        for (iter in 0 until 2000) {
+            val c = az.lista(az.r.nextInt(9), 80, votos = true, ritmo = true)
+            val d3 = codificadorViejoV3(c)
+            val a = refDecodificar(d3)
+            assertNotNull("v3 iter $iter", a)
+            for (i in 0 until a!!.n) assertEquals(0, a.duracionesDeNotas[i].size)
+            iguales(a, rsDecodificar(d3), "v3 $iter")
+        }
+    }
+
+    @Test
     fun decodificarV1yV2ViejosEsIdentico() {
         val az = AzarDeMotor(14)
         for (iter in 0 until 2000) {
@@ -257,9 +305,10 @@ class MotorNativoTest {
         var rechazados = 0
         for (iter in 0 until 12000) {
             val c = az.lista(1 + az.r.nextInt(4), 40, votos = true, ritmo = true)
-            val base = when (iter % 3) {
+            val base = when (iter % 4) {
                 0 -> CodecDeCanciones.codificarReferencia(c)
                 1 -> codificadorViejoV1(c.also { for (i in 0 until it.n) it.escuchas[i] = 0 })
+                2 -> codificadorViejoV3(c)
                 else -> codificadorViejoV2(c)
             }
             val mut = mutar(az, base)
@@ -280,7 +329,7 @@ class MotorNativoTest {
             val b = ByteArray(az.r.nextInt(80))
             az.r.nextBytes(b)
             iguales(refDecodificar(b), rsDecodificar(b))
-            val v = crcAlFinal(byteArrayOf((1 + az.r.nextInt(3)).toByte()) + b)
+            val v = crcAlFinal(byteArrayOf((1 + az.r.nextInt(4)).toByte()) + b)
             iguales(refDecodificar(v), rsDecodificar(v))
         }
         val vacio = CancionesPlano(0)

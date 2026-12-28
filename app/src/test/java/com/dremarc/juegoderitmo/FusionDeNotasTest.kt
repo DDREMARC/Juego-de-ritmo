@@ -370,7 +370,7 @@ class FusionDeNotasTest {
         val mascara = mascaraDe(dur, 0, 25)
         for (i in 0 until 3) m.put(7L, dur.toLong(), base, mascara, true, "Nombre", "Artista", 0.9f)
         assertTrue(m.save())
-        assertEquals(3, almacen.datos!![0].toInt())
+        assertEquals(4, almacen.datos!![0].toInt())
         val otra = MemoriaDeCanciones(almacen)
         assertEquals(3, otra.escuchas(7L, dur.toLong()))
         val n = otra.get(7L, dur.toLong())!!
@@ -391,7 +391,7 @@ class FusionDeNotasTest {
         val n1 = m1.get(5L, dur.toLong())!!
         assertEquals(base.cantidad, n1.cantidad)
         assertEquals(1, m1.escuchas(5L, dur.toLong()))
-        assertEquals(3, a1.datos!![0].toInt())
+        assertEquals(4, a1.datos!![0].toInt())
         val a2 = AlmacenMem()
         a2.datos = codificadorV2(6L, dur, 1_700_000_000_000L, base, mascara, "Viejo", "Autor")
         val m2 = MemoriaDeCanciones(a2)
@@ -404,7 +404,7 @@ class FusionDeNotasTest {
         assertEquals(1, s.escuchas[0])
         assertTrue(m2.put(6L, dur.toLong(), base, mascara, true, "Viejo", "Autor", 0.9f))
         assertTrue(m2.save())
-        assertEquals(3, a2.datos!![0].toInt())
+        assertEquals(4, a2.datos!![0].toInt())
         assertEquals(2, MemoriaDeCanciones(a2).escuchas(6L, dur.toLong()))
         assertNotNull(CodecDeCanciones.decodificar(a2.datos!!))
         assertNull(CodecDeCanciones.decodificar(a2.datos!!.copyOf().also { it[12] = (it[12] + 1).toByte() }))

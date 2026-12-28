@@ -98,6 +98,7 @@ class CicloDelMundo(
     private var cuadros = 0
     private var reloj = 0f
     private var segundosTranquilos = 0f
+    private val nivelesParaLaMemoria = FloatArray(3)
     private var capturaAnterior = -1L
     private var ultimaFuerza = 0f
 
@@ -147,7 +148,10 @@ class CicloDelMundo(
         leerLaFicha(segundos, horaMs)
         val posicionMusical = posicionDeLaMusica(horaMs)
         partida.posicionDeLaCancionMs = if (activo && ficha?.reproduciendo == true) posicionMusical else -1L
-        memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs)
+        nivelesParaLaMemoria[0] = mundo.alturaGraves
+        nivelesParaLaMemoria[1] = mundo.alturaMedios
+        nivelesParaLaMemoria[2] = mundo.alturaAgudos
+        memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs, nivelesParaLaMemoria)
         if (activo) {
             perfil.avanzar(segundos, caracteristicas)
             partes.avanzar(segundos, caracteristicas)
