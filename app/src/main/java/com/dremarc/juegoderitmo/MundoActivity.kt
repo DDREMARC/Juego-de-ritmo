@@ -168,6 +168,7 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         super.onPause()
         lectorDeMusica?.shutdownNow()
         lectorDeMusica = null
+        musica.cerrar()
         getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(alCambiarLaSalida)
         oido.cerrar()
         enPrimerPlano = false

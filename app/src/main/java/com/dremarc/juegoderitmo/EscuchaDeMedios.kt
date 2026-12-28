@@ -4,19 +4,81 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 
 class EscuchaDeNotificaciones : NotificationListenerService()
 
+class VigiaDelAudio(contexto: Context) {
+    private val gestor = contexto.applicationContext.getSystemService(AudioManager::class.java)
+    private var llamada: AudioManager.AudioPlaybackCallback? = null
+    @Volatile private var ultimoSonidoAjenoMs = Long.MIN_VALUE / 2
+
+    fun msDesdeSonidoAjeno(ahora: Long): Long = ahora - ultimoSonidoAjenoMs
+
+    @Synchronized
+    fun empezar() {
+        if (llamada != null) return
+        val g = gestor ?: return
+        val nueva = object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+                if (DecisionDeMusica.haySonidoAjeno(convertir(configs))) ultimoSonidoAjenoMs = SystemClock.elapsedRealtime()
+            }
+        }
+        try {
+            g.registerAudioPlaybackCallback(nueva, Handler(Looper.getMainLooper()))
+            llamada = nueva
+        } catch (e: RuntimeException) {
+        }
+    }
+
+    @Synchronized
+    fun parar() {
+        val l = llamada ?: return
+        llamada = null
+        try {
+            gestor?.unregisterAudioPlaybackCallback(l)
+        } catch (e: RuntimeException) {
+        }
+    }
+
+    fun leerConfiguraciones(): List<ConfigDeAudio>? {
+        val g = gestor ?: return null
+        return try {
+            convertir(g.activePlaybackConfigurations)
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    private fun convertir(configs: List<AudioPlaybackConfiguration>?): List<ConfigDeAudio> {
+        if (configs == null) return emptyList()
+        val salida = ArrayList<ConfigDeAudio>(configs.size)
+        for (c in configs) {
+            val a = c.audioAttributes
+            salida.add(ConfigDeAudio.de(a.usage, a.contentType))
+        }
+        return salida
+    }
+}
+
 class MusicaSonando(private val contexto: Context) {
     @Volatile private var lectura: LecturaDeMusica? = null
     private val nombres = NombresDeApps { paquete -> etiquetaInstalada(paquete) }
+    private val vigia = VigiaDelAudio(contexto)
+
+    fun cerrar() {
+        vigia.parar()
+    }
 
     private fun etiquetaInstalada(paquete: String): String? = try {
         val pm = contexto.packageManager
@@ -40,6 +102,7 @@ class MusicaSonando(private val contexto: Context) {
         val ahora = SystemClock.elapsedRealtime()
         val previa = lectura
         if (previa != null && ahora - previa.leidoEn < REFRESCO_MS) return previa
+        vigia.empezar()
         val ficha = try {
             if (hayAcceso()) leerDeVerdad(ahora) else null
         } catch (e: SecurityException) {
@@ -62,9 +125,20 @@ class MusicaSonando(private val contexto: Context) {
     private fun leerDeVerdad(ahora: Long): FichaDeMusica? {
         val gestor = contexto.getSystemService(MediaSessionManager::class.java) ?: return null
         val sesiones = gestor.getActiveSessions(ComponentName(contexto, EscuchaDeNotificaciones::class.java))
-        val elegida: MediaController = sesiones.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: sesiones.firstOrNull { it.metadata != null }
-            ?: return null
+        val sonando = sesiones.filter { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        if (sonando.isEmpty()) {
+            val elegida = sesiones.firstOrNull { it.metadata != null } ?: return null
+            return fichaDe(elegida, ahora)
+        }
+        if (sonando.size == 1 && sonando[0].metadata == null) return null
+        val fichas = ArrayList<FichaDeMusica>(sonando.size)
+        for (c in sonando) {
+            fichas.add(fichaDe(c, ahora) ?: FichaDeMusica("", "", nombres.de(c.packageName), 0L, 0L, true))
+        }
+        return DecisionDeMusica.evaluar(vigia.leerConfiguraciones(), fichas, vigia.msDesdeSonidoAjeno(ahora)).ficha
+    }
+
+    private fun fichaDe(elegida: MediaController, ahora: Long): FichaDeMusica? {
         val meta = elegida.metadata ?: return null
         val estado = elegida.playbackState
         val suena = estado?.state == PlaybackState.STATE_PLAYING

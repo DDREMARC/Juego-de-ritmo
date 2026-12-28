@@ -1902,7 +1902,8 @@ class JuegoGdx(
         'L' -> LETRA_L
         'N' -> LETRA_N
         'T' -> LETRA_T
-        'G' -> LETRA_G
+        'P' -> LETRA_P
+        'F' -> LETRA_F
         'R' -> LETRA_R
         else -> LETRA_A
     }
@@ -2565,14 +2566,15 @@ class JuegoGdx(
         const val VIDA_BRILLO_SEGUNDOS = 0.45f
         const val MS_MAXIMOS_DE_EDAD_DEL_TOQUE = 200.0
         const val TEXTO_EXCELENTE_A = "EXCELLENT"
-        const val TEXTO_EXCELENTE_B = "GREAT"
+        const val TEXTO_EXCELENTE_B = "PERFECT"
         val LETRA_E = floatArrayOf(0.85f, 1f, 0.1f, 1f, 0.12f, 0.5f, 0.1f, 0f, 0.85f, 0f, -1f, -1f, 0.12f, 0.5f, 0.7f, 0.52f)
         val LETRA_X = floatArrayOf(0.1f, 1f, 0.9f, 0f, -1f, -1f, 0.9f, 1f, 0.1f, 0f)
         val LETRA_C = floatArrayOf(0.9f, 0.85f, 0.6f, 1f, 0.3f, 0.98f, 0.1f, 0.75f, 0.1f, 0.25f, 0.3f, 0f, 0.6f, 0.02f, 0.9f, 0.15f)
         val LETRA_L = floatArrayOf(0.1f, 1f, 0.12f, 0f, 0.85f, 0.02f)
         val LETRA_N = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.9f, 0f, 0.9f, 1f)
         val LETRA_T = floatArrayOf(0.05f, 1f, 0.95f, 0.98f, -1f, -1f, 0.5f, 1f, 0.5f, 0f)
-        val LETRA_G = floatArrayOf(0.9f, 0.85f, 0.6f, 1f, 0.3f, 0.98f, 0.1f, 0.75f, 0.1f, 0.25f, 0.3f, 0f, 0.6f, 0.02f, 0.9f, 0.2f, 0.9f, 0.45f, 0.55f, 0.45f)
+        val LETRA_P = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.7f, 1f, 0.9f, 0.85f, 0.9f, 0.65f, 0.7f, 0.5f, 0.1f, 0.5f)
+        val LETRA_F = floatArrayOf(0.9f, 1f, 0.1f, 1f, 0.1f, 0f, -1f, -1f, 0.1f, 0.5f, 0.7f, 0.52f)
         val LETRA_R = floatArrayOf(0.1f, 0f, 0.1f, 1f, 0.7f, 1f, 0.9f, 0.85f, 0.9f, 0.65f, 0.7f, 0.5f, 0.1f, 0.5f, -1f, -1f, 0.5f, 0.5f, 0.9f, 0f)
         val LETRA_A = floatArrayOf(0.1f, 0f, 0.5f, 1f, 0.9f, 0f, -1f, -1f, 0.28f, 0.4f, 0.72f, 0.4f)
         const val REFLEJO_SEGUNDOS = 0.9f

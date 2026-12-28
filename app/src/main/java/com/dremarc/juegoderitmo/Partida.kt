@@ -404,6 +404,7 @@ class Partida(
                 puntos += bono
                 if (bono > 0) bonoDeReflejoPendiente[carril] = bono
                 deOidoPendiente = true
+                guardadas?.confirmarDeOido(carril)
                 if (!enRafaga) curarPorAcierto(true, resultado == Acierto.PERFECTO)
             }
         } else if (abs(tiempoMs - objetivoRetiradoPorCarrilMs[carril]) <= JuegoDeNotas.VENTANA_BIEN_MS) {
@@ -1246,6 +1247,7 @@ class Partida(
                 acierroPendiente = Acierto.BIEN
                 carrilPendiente = carrilOido
                 deOidoPendiente = true
+                guardadas?.confirmarDeOido(carrilOido)
                 if (!enRafaga) curarPorAcierto(true, false)
             } else {
                 pedirNota(carrilOido)

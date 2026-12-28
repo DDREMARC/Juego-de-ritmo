@@ -47,11 +47,11 @@ class CapturaSinJuego(
             claveDeLaCancion = clave
             reiniciarElRitmo()
         }
-        if (activo && ficha?.reproduciendo == true) {
+        if (activo && ficha != null && ficha.reproduciendo) {
             tiempoMs += segundos * 1000.0
             if (segundos > 0f) predictor.agregar(if (analisis.capturaNueva) analisis.detector.ultimaSubida.toFloat() else 0f, max(0.0, tiempoMs - analisis.edadMs.coerceIn(0.0, 80.0)))
             reloj.avanzar(posicion, tiempoMs)
-            memoria.muestrearRitmo(predictor.periodoMs, predictor.faseMs, predictor.confianza, reloj.valor, horaMs)
+            if (ficha.esMusica) memoria.muestrearRitmo(predictor.periodoMs, predictor.faseMs, predictor.confianza, reloj.valor, horaMs)
         } else {
             reloj.valor = Double.NaN
         }

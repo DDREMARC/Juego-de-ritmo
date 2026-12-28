@@ -358,6 +358,42 @@ class MemoriaDeCanciones(
         return r
     }
 
+    @Synchronized
+    fun reforzarOidas(
+        hash: Long,
+        duracionMs: Long,
+        tiempos: IntArray,
+        teclas: ByteArray,
+        cantidad: Int,
+    ): Int {
+        cargar()
+        val e = buscar(hash, duracionMs) ?: return 0
+        if (e.cantidad == 0 || cantidad <= 0) return 0
+        val ant = NotasGuardadas.decodificar(e.notas, e.cantidad, e.duraciones) ?: return 0
+        val gV = ByteArray(ant.cantidad)
+        FusionDeNotas.desempacarVotos(e.votos, ant.cantidad, gV)
+        val tope = ant.cantidad + cantidad
+        val oT = IntArray(tope)
+        val oK = ByteArray(tope)
+        val oV = ByteArray(tope)
+        val oD = ByteArray(tope)
+        val cuenta = IntArray(2)
+        val n = FusionDeNotas.reforzarOidas(
+            ant.tiempos, ant.teclas, gV, ant.duraciones, ant.cantidad,
+            tiempos, teclas, cantidad, duracionMs.toInt(), RegistroDeNotas.MAX_NOTAS,
+            oT, oK, oV, oD, cuenta,
+        )
+        if (cuenta[0] + cuenta[1] == 0 || n > RegistroDeNotas.MAX_NOTAS) return 0
+        val res = NotasGuardadas(oT, oK, n, null, 0, oD)
+        e.duraciones = res.duracionesEmpacadas()
+        e.notas = res.codificar()
+        e.cantidad = n
+        e.votos = FusionDeNotas.empacarVotos(oV, n)
+        e.ultimoMs = reloj()
+        sucio = true
+        return cuenta[0] + cuenta[1]
+    }
+
     private fun aplicarCaducidad(): Int {
         val dias = caducidadDias()
         return if (dias > 0) purgarInterno(dias) else 0
