@@ -21,6 +21,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -165,6 +166,7 @@ class JuegoGdx(
     private var columnaFijaDeRacha = 0f
     private var columnaFijaDelPiano = 0f
     private var reloj = 0f
+    private val ritmoVisual = RitmoVisual()
     private var tiempoMano = 0f
     private var amplitud = 1f
     private var apretado = 0f
@@ -427,6 +429,7 @@ class JuegoGdx(
         atenderToques()
         animarTeclas(segundos)
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
+        avanzarElRitmoVisual(segundos)
         marcaDelCuadroNanos = nanosDelCuadro
         marcaDelCuadroMs = partida.tiempoMs
         reaccionar()
@@ -465,6 +468,19 @@ class JuegoGdx(
         dibujarPanel()
         dibujarMusica()
         dibujarCalibracion()
+    }
+
+    private fun avanzarElRitmoVisual(segundos: Float) {
+        val predictor = partida.predictor
+        val periodo = predictor.periodoMs
+        val sonando = ciclo.jugando && partida.segundosSinAudio < RitmoVisual.SEGUNDOS_DE_SILENCIO
+        val conocido = periodo > 0.0 && (predictor.confianza >= RitmoVisual.CONFIANZA_MINIMA || partida.ritmoConocido)
+        var fraccion = Float.NaN
+        if (conocido && sonando && predictor.confianza >= RitmoVisual.CONFIANZA_MINIMA) {
+            val t = (partida.tiempoMs - partida.retrasoMs - predictor.faseMs) / periodo
+            fraccion = (t - floor(t)).toFloat()
+        }
+        ritmoVisual.avanzar(segundos, predictor.bpm, conocido, partida.intensidad.valor, sonando, fraccion)
     }
 
     private fun actualizarBarras(segundos: Float) {
@@ -536,13 +552,14 @@ class JuegoGdx(
         r: Float, g: Float, b: Float, a: Float, grosorPx: Float,
         r2: Float = 0f, g2: Float = 0f, b2: Float = 0f, a2: Float = 0f, grosor2Px: Float = 0f,
         escalaLargo: Float = 1f, escalaAncho: Float = 1f, ondaFase: Float = 0f, ondaAmplitud: Float = 0f,
+        tiempo: Float = tiempoMano, balanceoDeLimbos: Float = 0f,
     ) {
         val conSegunda = a2 > 0f
-        val respira = TrazoAMano.respiracion(tiempoMano, semilla, 0.025f)
+        val respira = TrazoAMano.respiracion(tiempo, semilla, 0.025f)
         val sx = anchoDestino / dib.ancho * respira * escalaLargo
         val sy = altoDestino / dib.alto * (2f - respira) * escalaAncho
         val ondaPx = ondaAmplitud * altoDestino
-        val anguloVivo = angulo + TrazoAMano.balanceo(tiempoMano, semilla, 0.03f)
+        val anguloVivo = angulo + TrazoAMano.balanceo(tiempo, semilla, 0.03f)
         val ca = cos(anguloVivo)
         val sa = sin(anguloVivo)
         val temblor = if (nivelDeCalidad >= 2) 0f else min(anchoDestino, altoDestino) * 0.012f * amplitud
@@ -562,8 +579,14 @@ class JuegoGdx(
                 var lx = (t.xs[i] - dib.ancho / 2f) * sx * viva
                 var ly = -(t.ys[i] - dib.alto / 2f) * sy * signo * viva
                 if (temblor > 0f) {
-                    lx += TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, tiempoMano) * temblor
-                    ly += TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, tiempoMano) * temblor
+                    lx += TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, tiempo) * temblor
+                    ly += TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, tiempo) * temblor
+                }
+                if (balanceoDeLimbos != 0f) {
+                    val lado = ((t.xs[i] - dib.ancho * 0.6f) / (dib.ancho * 0.15f)).coerceIn(-1f, 1f)
+                    val piernas = ((t.ys[i] / dib.alto - 0.68f) / 0.2f).coerceIn(0f, 1f)
+                    val brazos = ((t.ys[i] / dib.alto - 0.3f) / 0.2f).coerceIn(0f, 1f) * (1f - piernas)
+                    lx += balanceoDeLimbos * lado * (piernas - 0.5f * brazos) * dib.ancho * 0.16f * sx
                 }
                 if (ondaPx > 0f) {
                     val cola = t.xs[i] / dib.ancho
@@ -1839,10 +1862,15 @@ class JuegoGdx(
         val ancha = (1f + (R_JUGADOR_X_FP * ancho / (alto * TAMANO_DEL_JUGADOR * 0.8f) - 1f) * e) * (1f + 0.22f * aplastado)
         val alta = 1f - 0.18f * aplastado
         val temblor = tamano * 0.035f * amplitud
+        val balanceo = 0.14f * sin(ritmoVisual.fase)
+        val cb = cos(balanceo)
+        val sb = sin(balanceo)
         for (i in 0 until n) {
             val ri = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
-            verticesDelPoligonoX[i] = cx + cosenos[n][i] * ri * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, tiempoMano) * temblor
-            verticesDelPoligonoY[i] = cy + senos[n][i] * ri * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, tiempoMano) * temblor
+            val ux = cosenos[n][i] * cb - senos[n][i] * sb
+            val uy = cosenos[n][i] * sb + senos[n][i] * cb
+            verticesDelPoligonoX[i] = cx + ux * ri * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, ritmoVisual.reloj) * temblor
+            verticesDelPoligonoY[i] = cy + uy * ri * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, ritmoVisual.reloj) * temblor
         }
         val conHalo = nivelDeCalidad < 2
         for (i in 0 until n) {
@@ -1892,7 +1920,7 @@ class JuegoGdx(
         }
         if (conHalo) {
             val aura = tamano * (3f + 2f * mundo.pulso)
-            encolarBrillo(false, cx - aura * ancha, cy - aura, aura * 2f * ancha, aura * 2f, VERDE_R, VERDE_G, VERDE_B, (0.10f + 0.25f * mundo.pulso) * a)
+            encolarBrillo(false, cx - aura * ancha, cy - aura, aura * 2f * ancha, aura * 2f, VERDE_R, VERDE_G, VERDE_B, (0.10f + 0.25f * mundo.pulso + 0.03f * sin(ritmoVisual.reloj * 2.2f)) * a)
         }
     }
 
@@ -1916,7 +1944,7 @@ class JuegoGdx(
         var ay = 0f
         for (i in 0..n) {
             val k = i % n
-            val r = anillo * (1f + 0.38f * onda.amplitud(k) + 0.025f * amplitud * TrazoAMano.ondulacion(k * 0.25f, 120, tiempoMano))
+            val r = anillo * (1f + 0.38f * onda.amplitud(k) + 0.025f * amplitud * TrazoAMano.ondulacion(k * 0.25f, 120, ritmoVisual.reloj))
             val x = cx + cosenosDelOrbe[k] * r
             val y = cy + senosDelOrbe[k] * r
             if (i > 0) {
@@ -2689,9 +2717,8 @@ class JuegoGdx(
         val cx = cx0 + embestida.x * ancho
         val signo = if (m.invertido) -1f else 1f
         val u = alto * 0.07f
-        val fase = if (m.enSuelo) reloj * 11f else 0f
-        val paso = if (m.enSuelo) sin(fase) else 0.9f
-        val contrapaso = if (m.enSuelo) -paso else -0.5f
+        val faseDePaso = ritmoVisual.fase
+        val paso = if (m.enSuelo) sin(faseDePaso) else 0f
         val aplastado = apretado * apretado
         val baseY = cy - signo * u * 0.55f
         val cabezaY = baseY + signo * u * 1.95f
@@ -2699,13 +2726,14 @@ class JuegoGdx(
         val dibMonigote = Dibujos.de("stickman")
         val altoMonigote = alto * 0.125f * (1f - 0.2f * aplastado) * (1f + 0.04f * latido)
         val anchoMonigote = altoMonigote * dibMonigote.ancho / dibMonigote.alto * (1f + 0.3f * aplastado)
-        val rebote = if (m.enSuelo) sin(reloj * 11f) * u * 0.05f else 0f
-        val inclinacion = if (m.planeando && !m.enSuelo) 0.18f * signo else 0f
+        val rebote = if (m.enSuelo) (abs(paso) - 0.64f) * u * 0.1f else 0f
+        val inclinacion = if (m.planeando && !m.enSuelo) 0.18f * signo else paso * 0.045f * signo
         val centroY = baseY + signo * altoMonigote / 2f + rebote
         dibujarDibujo(
             dibMonigote, cx, centroY, anchoMonigote, altoMonigote, inclinacion, m.invertido, 31, false,
             VERDE_R, VERDE_G, VERDE_B, 0.14f * a, 3.4f * d,
             1f, rojo, rojo, a, 1.0f * d,
+            1f - 0.025f * abs(paso), 1f + 0.03f * abs(paso), 0f, 0f, ritmoVisual.reloj, paso * 0.7f,
         )
         if (m.planeando && !m.enSuelo) {
             formas.setColor(1f, 1f, 1f, 0.5f * a)
