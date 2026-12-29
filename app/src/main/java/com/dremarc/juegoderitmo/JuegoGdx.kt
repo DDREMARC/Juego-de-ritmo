@@ -239,6 +239,7 @@ class JuegoGdx(
     private var abajoDeLaLista = 0f
     private var anchoDelTitulo = 0f
     private val botonDeVolver = BotonDeVolver()
+    private var dedoDelBoton = -1
     private var volverX = 0f
     private var volverY = 0f
     private var volverRx = 0f
@@ -680,8 +681,24 @@ class JuegoGdx(
                 dedoAntes[dedo] = true
                 continue
             }
-            if (tocado && !dedoAntes[dedo] && botonDeVolver.consumeElToque(xPantalla, GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto), volverX, volverY, volverRx, volverRy)) {
-                volverDesdeElJuego()
+            if (dedo == dedoDelBoton) {
+                if (!tocado || !botonDeVolver.visible) {
+                    dedoDelBoton = -1
+                    botonDeVolver.soltar()
+                    dedoAntes[dedo] = tocado
+                    continue
+                }
+                if (botonDeVolver.mantener(Gdx.graphics.deltaTime)) {
+                    dedoDelBoton = -1
+                    botonDeVolver.soltar()
+                    volverDesdeElJuego()
+                    return
+                }
+                dedoAntes[dedo] = true
+                continue
+            }
+            if (tocado && !dedoAntes[dedo] && dedoDelBoton < 0 && botonDeVolver.consumeElToque(xPantalla, GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto), volverX, volverY, volverRx, volverRy)) {
+                dedoDelBoton = dedo
                 dedoAntes[dedo] = true
                 continue
             }
@@ -2637,7 +2654,10 @@ class JuegoGdx(
             dibujarBarras(hud, d)
             dibujarBarraDeVida(hud)
             dibujarExcelente(d)
-            if (botonDeVolver.visible) elipseAMano(volverX, volverY, volverRx, volverRy, 77, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, d)
+            if (botonDeVolver.visible) {
+                elipseAMano(volverX, volverY, volverRx, volverRy, 77, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, d)
+                if (botonDeVolver.progreso > 0f) elipseAMano(volverX, volverY, volverRx + 6f * d, volverRy + 6f * d, 91, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeVolver.progreso)
+            }
         }
         formas.end()
 

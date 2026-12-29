@@ -778,6 +778,34 @@ class PartidaTest {
         assertTrue(libres >= 60 * 5)
     }
 
+    @Test fun `al crecer la ola pegada al muro se mete dentro del pasillo`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        repeat(60 * 2) {
+            seguirElPasillo(b)
+            b.cuadro()
+        }
+        val suelo = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
+        val techo = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+        assertTrue(techo - suelo > 2f * Ola.RADIO_GRANDE)
+        b.partida.ola.tamano.avanzar(10f, 1f)
+        val chico = b.partida.ola.radio
+        b.partida.ola.y = techo - chico
+        b.partida.sostenido = false
+        b.cuadro()
+        b.partida.ola.tamano.avanzar(10f, 0f)
+        b.partida.ola.y = techo - chico
+        val vidas = b.partida.vertices
+        b.cuadro()
+        val s2 = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
+        val t2 = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+        val r = b.partida.ola.radio
+        assertTrue(b.partida.ola.y - r >= s2 - 0.0001f)
+        assertTrue(b.partida.ola.y + r <= t2 + 0.0001f)
+        assertEquals(vidas, b.partida.vertices)
+    }
+
     @Test fun `al entrar a la ola la ola nace dentro del pasillo y hay un momento de gracia`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)

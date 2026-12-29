@@ -73,4 +73,39 @@ class BotonDeVolverTest {
         m.avanzar(1f, FaseDePartida.CALMA)
         assertTrue(m.aceptaToques)
     }
+
+    @Test fun `un toque corto no sale`() {
+        val b = BotonDeVolver()
+        b.avanzar(3f, true, true)
+        assertFalse(b.mantener(0.2f))
+        b.soltar()
+        assertFalse(b.mantener(0.2f))
+        assertEquals(0.4f, b.progreso, 0.001f)
+    }
+
+    @Test fun `mantener medio segundo sale y el progreso sube`() {
+        val b = BotonDeVolver()
+        b.avanzar(3f, true, true)
+        assertFalse(b.mantener(0.25f))
+        assertEquals(0.5f, b.progreso, 0.001f)
+        assertTrue(b.mantener(0.3f))
+        assertEquals(1f, b.progreso, 0.001f)
+    }
+
+    @Test fun `soltar reinicia el progreso`() {
+        val b = BotonDeVolver()
+        b.avanzar(3f, true, true)
+        b.mantener(0.4f)
+        b.soltar()
+        assertEquals(0f, b.progreso, 0f)
+    }
+
+    @Test fun `si el boton se esconde la retencion se pierde`() {
+        val b = BotonDeVolver()
+        b.avanzar(3f, true, true)
+        b.mantener(0.4f)
+        b.avanzar(0.1f, true, false)
+        assertFalse(b.mantener(0.4f))
+        assertEquals(0f, b.progreso, 0f)
+    }
 }

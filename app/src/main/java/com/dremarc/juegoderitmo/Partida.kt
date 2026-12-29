@@ -944,10 +944,13 @@ class Partida(
         return if (techo > suelo) y.coerceIn(suelo, techo) else y
     }
 
+    private var radioPrevioDeLaOla = 0f
+
     private fun avanzarLaOla(segundos: Float, golpe: Boolean) {
         despedirYAvanzarSalientes(segundos)
         if (!olaActiva) {
             olaActiva = true
+            radioPrevioDeLaOla = ola.radio
             invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_ENTRAR_EN_OLA)
         }
         if (!modo.transitando) {
@@ -961,6 +964,11 @@ class Partida(
         ola.avanzar(segundos, sostenido, velocidadDeLaOla)
         val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
         val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+        val radioAhora = ola.radio
+        if (radioAhora > radioPrevioDeLaOla && mundo.perfil.cantidad > 1 && suelo + radioAhora <= techo - radioAhora) {
+            ola.y = ola.y.coerceIn(suelo + radioAhora, techo - radioAhora)
+        }
+        radioPrevioDeLaOla = radioAhora
         val choca = mundo.perfil.cantidad > 1 && (ola.y - ola.radio < suelo || ola.y + ola.radio > techo)
         if (choca) {
             segundosSinMuro = 0f
