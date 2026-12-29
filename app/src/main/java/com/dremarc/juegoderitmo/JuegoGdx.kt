@@ -134,7 +134,6 @@ class JuegoGdx(
     private var vidaBrillo = 0f
     private val teclaPulsada = BooleanArray(RutaDeToques.CARRILES)
     private val cercaniaDeNota = FloatArray(RutaDeToques.CARRILES)
-    private val gestoInicioY = FloatArray(MAXIMO_DE_DEDOS)
     private val tintesDelPiano = arrayOf(
         floatArrayOf(VERDE_R, VERDE_G, VERDE_B),
         floatArrayOf(0.78f, 0.5f, 1f),
@@ -142,7 +141,9 @@ class JuegoGdx(
     )
     private val dibujosDeObstaculos by lazy { Array(6) { Dibujos.de("obstacle_${it + 1}") } }
     private val dibujosDeSeguidores by lazy { arrayOf(Dibujos.de("homing_fish"), Dibujos.de("homing_dart"), Dibujos.de("homing_triangle")) }
-    private val gestoHecho = BooleanArray(MAXIMO_DE_DEDOS)
+    private val arbitro = ArbitroDeGestos(MAXIMO_DE_DEDOS)
+    private val xPrevioDelDedo = FloatArray(MAXIMO_DE_DEDOS)
+    private val yPrevioDelDedo = FloatArray(MAXIMO_DE_DEDOS)
     private val tinteDeCarril = arrayOf(
         floatArrayOf(VERDE_R, VERDE_G, VERDE_B),
         floatArrayOf(CIAN_R, CIAN_G, CIAN_B),
@@ -645,6 +646,9 @@ class JuegoGdx(
         val enJuego = (menu.pantalla == Pantalla.JUEGO || menu.pantalla == Pantalla.SALIENDO) &&
             partida.fase != FaseDePartida.TERMINADA
         ruta.configurarPanel(ancho, alto, margenDerecho, margenSuperior, Gdx.graphics.density)
+        arbitro.configurar(ancho, alto)
+        val ahoraMs = TimeUtils.millis()
+        if (!enJuego || !partida.modo.enMonigote) arbitro.reiniciar()
         if (listaAbierta) {
             atenderToquesDeLaLista()
             return
@@ -688,9 +692,7 @@ class JuegoGdx(
                         if (menu.aceptaToques) {
                             tocarBoton(xPantalla, y)
                         } else if (enJuego && modo.enMonigote) {
-                            partida.saltar()
-                            gestoInicioY[dedo] = yPantalla
-                            gestoHecho[dedo] = false
+                            arbitro.alTocar(dedo, xPantalla, yPantalla, ahoraMs, partida.monigote.enSuelo)
                         } else if (enJuego && dedoDeArrastre < 0) {
                             dedoDeArrastre = dedo
                             xPrevio = xPantalla
@@ -701,16 +703,8 @@ class JuegoGdx(
                     Zona.PANEL, Zona.NINGUNA -> {}
                 }
             }
-            if (tocado && !modo.enMonigote) {
-                gestoInicioY[dedo] = yPantalla
-                gestoHecho[dedo] = false
-            }
-            if (tocado && enJuego && modo.enMonigote && ruta.zonaDe(dedo) == Zona.ARRASTRE && !gestoHecho[dedo]) {
-                val arriba = gestoInicioY[dedo] - yPantalla
-                if (abs(arriba) >= UMBRAL_DEL_GESTO * alto) {
-                    val quiereArriba = arriba > 0f
-                    if (partida.fijarGravedad(quiereArriba) || partida.monigote.invertido == quiereArriba) gestoHecho[dedo] = true
-                }
+            if (tocado && enJuego && modo.enMonigote && ruta.zonaDe(dedo) == Zona.ARRASTRE) {
+                aplicarGesto(dedo, arbitro.alMover(dedo, xPantalla, yPantalla, ahoraMs))
             }
             if (tocado && dedo == dedoDeArrastre && enJuego) {
                 val e = modo.mezcla
@@ -722,6 +716,7 @@ class JuegoGdx(
                 if (!modo.enOla && !modo.enMonigote) partida.mover(objetivoDelDedo)
             }
             if (!tocado && dedoAntes[dedo]) {
+                if (enJuego && modo.enMonigote) aplicarGesto(dedo, arbitro.alSoltar(dedo, xPrevioDelDedo[dedo], yPrevioDelDedo[dedo], ahoraMs))
                 ruta.alSoltar(dedo)
                 if (dedo == dedoDeArrastre) {
                     dedoDeArrastre = -1
@@ -735,9 +730,15 @@ class JuegoGdx(
                     }
                 }
             }
+            if (tocado) {
+                xPrevioDelDedo[dedo] = xPantalla
+                yPrevioDelDedo[dedo] = yPantalla
+            }
             dedoAntes[dedo] = tocado
         }
         partida.sostenido = enJuego && ruta.hayDedoEnArrastre()
+        partida.empujePedido = enJuego && modo.enMonigote && arbitro.empujando
+        partida.planeoPedido = enJuego && modo.enMonigote && arbitro.planeando
         for (k in 0 until 3) {
             var teclaAbajo = false
             for (dedo in 0 until MAXIMO_DE_DEDOS) {
@@ -746,6 +747,18 @@ class JuegoGdx(
             partida.teclaAbajo(k, enJuego && teclaAbajo)
             val abierta = k != 1 || partida.carrilesActivos >= 3
             teclaPulsada[k] = teclaAbajo && abierta
+        }
+    }
+
+    private fun aplicarGesto(dedo: Int, gesto: Gesto) {
+        when (gesto) {
+            Gesto.SALTO -> partida.saltar()
+            Gesto.EMBESTIDA -> partida.embestir()
+            Gesto.VUELCO_ARRIBA, Gesto.VUELCO_ABAJO -> {
+                val quiereArriba = gesto == Gesto.VUELCO_ARRIBA
+                if (partida.fijarGravedad(quiereArriba) || partida.monigote.invertido == quiereArriba) arbitro.vuelcoAplicado(dedo) else arbitro.vuelcoRechazado(dedo)
+            }
+            Gesto.NINGUNO -> {}
         }
     }
 
@@ -2091,24 +2104,30 @@ class JuegoGdx(
         val d = Gdx.graphics.density
         val ySuelo = (Monigote.SUELO_Y - Monigote.RADIO) * alto
         val yTecho = (Monigote.TECHO_Y + Monigote.RADIO) * alto
-        formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.12f * mm)
-        formas.rectLine(0f, ySuelo, ancho, ySuelo, 8f * d)
-        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.12f * mm)
-        formas.rectLine(0f, yTecho, ancho, yTecho, 8f * d)
+        val latido = ciclo.mundo.pulso
+        formas.setColor(VERDE_R, VERDE_G, VERDE_B, (0.12f + 0.1f * latido) * mm)
+        formas.rectLine(0f, ySuelo, ancho, ySuelo, (8f + 6f * latido) * d)
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, (0.12f + 0.1f * latido) * mm)
+        formas.rectLine(0f, yTecho, ancho, yTecho, (8f + 6f * latido) * d)
         formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * mm)
-        trazo(0f, ySuelo, ancho, ySuelo, 2.4f * d)
+        trazo(0f, ySuelo, ancho, ySuelo, (2.4f + 1.2f * latido) * d)
         formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * mm)
-        trazo(0f, yTecho, ancho, yTecho, 2.4f * d)
+        trazo(0f, yTecho, ancho, yTecho, (2.4f + 1.2f * latido) * d)
         val pinchos = partida.pinchos
         for (i in 0 until pinchos.cantidad) {
             val xn = partida.xDelPincho(i)
             if (xn > 1.12f || xn < -0.1f) continue
+            if (pinchos.roto(i)) continue
+            if (pinchos.esPar(i)) {
+                dibujarParDeCirculos(xn * ancho, pinchos.centro(i), pinchos.extension(i), if (pinchos.resuelto(i)) 0.35f else 1f, mm, latido, d)
+                continue
+            }
             val enElTecho = pinchos.enElTecho(i)
             val base = if (enElTecho) yTecho else ySuelo
             val signo = if (enElTecho) -1f else 1f
             val x = xn * ancho
-            val mitad = ancho * 0.017f
-            val altura = Pinchos.ALTURA * alto
+            val mitad = ancho * 0.017f * (1f + 0.12f * latido)
+            val altura = Pinchos.ALTURA * alto * (1f + 0.15f * latido)
             val atenuado = if (pinchos.resuelto(i)) 0.35f else 1f
             formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.25f * mm * atenuado)
             formas.triangle(x - mitad, base, x + mitad, base, x, base + signo * altura)
@@ -2119,8 +2138,85 @@ class JuegoGdx(
         }
     }
 
-    private fun dibujarMonigote(cx: Float, cy: Float, a: Float, d: Float) {
+    private fun dibujarParDeCirculos(x: Float, centro: Float, extension: Float, atenuado: Float, mm: Float, latido: Float, d: Float) {
+        val yBajo = ParesDeCirculos.yDelCirculoInferior(centro, extension) * alto
+        val yAlto = ParesDeCirculos.yDelCirculoSuperior(centro, extension) * alto
+        val radio = ParesDeCirculos.RADIO * alto * (1f + 0.22f * latido)
+        val a = mm * atenuado
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, (0.18f + 0.12f * latido) * a)
+        formas.circle(x, yBajo, radio, 14)
+        formas.circle(x, yAlto, radio, 14)
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.95f * a)
+        anilloLimpio(x, yBajo, radio, 2.6f * d)
+        anilloLimpio(x, yAlto, radio, 2.6f * d)
+        val trozos = PUNTOS_DE_LA_ONDA_DEL_PAR
+        val amplitud = ancho * 0.014f * (1f + 0.6f * latido)
+        val tope = barras.cantidad - 1
+        var ax = x
+        var ay = yBajo + radio
+        for (k in 1..trozos) {
+            val u = k.toFloat() / trozos
+            val nivel = barras.altura(min(tope, (u * tope).roundToInt()))
+            val ey = yBajo + radio + (yAlto - yBajo - 2f * radio) * u
+            val borde = if (k == trozos) 0f else 1f
+            val ex = x + borde * nivel * amplitud * sin(k * 2.1f + reloj * 16f)
+            formas.setColor(1f, 0.85f, 0.6f, 0.95f * a)
+            trazo(ax, ay, ex, ey, 2.2f * d)
+            ax = ex
+            ay = ey
+        }
+    }
+
+    private fun anilloLimpio(cx: Float, cy: Float, r: Float, grosor: Float) {
+        var ax = cx + r
+        var ay = cy
+        for (k in 1..PUNTOS_DEL_CIRCULO) {
+            val x = cx + cosenosDelCirculo[k] * r
+            val y = cy + senosDelCirculo[k] * r
+            formas.rectLine(ax, ay, x, y, grosor)
+            ax = x
+            ay = y
+        }
+    }
+
+    private fun dibujarLluviaDeNotas(a: Float, d: Float) {
+        val lluvia = partida.lluvia
+        val latido = ciclo.mundo.pulso
+        for (i in 0 until NotasDelMonigote.CAPACIDAD) {
+            val estado = lluvia.estado(i)
+            if (estado == NotasDelMonigote.LIBRE) continue
+            val xn = partida.xDeLaNota(i)
+            if (xn > 1.1f || xn < -0.1f) continue
+            val x = xn * ancho
+            val y = lluvia.y(i) * alto
+            val tono = lluvia.indice(i)
+            val rojo = 0.6f + 0.4f * sin(tono * 0.9f)
+            val verde = 0.6f + 0.4f * sin(tono * 0.9f + 2.094f)
+            val azul = 0.6f + 0.4f * sin(tono * 0.9f + 4.189f)
+            val r = NotasDelMonigote.RADIO * alto
+            if (estado == NotasDelMonigote.ESTALLANDO) {
+                val e = (lluvia.edad(i) / NotasDelMonigote.SEGUNDOS_DE_ESTALLIDO).coerceIn(0f, 1f)
+                formas.setColor(rojo, verde, azul, 0.9f * (1f - e) * a)
+                anilloLimpio(x, y, r * (1f + 2.6f * e), 1.8f * d)
+                continue
+            }
+            val signo = if (lluvia.haciaArriba(i)) -1f else 1f
+            val cabezaAncha = r * (1.25f + 0.25f * latido)
+            val cabezaAlta = r * (0.9f + 0.15f * latido)
+            formas.setColor(rojo, verde, azul, 0.9f * a)
+            formas.ellipse(x - cabezaAncha, y - cabezaAlta, cabezaAncha * 2f, cabezaAlta * 2f)
+            val xPalo = x + cabezaAncha * 0.85f
+            val yPunta = y + signo * r * 3.2f
+            trazo(xPalo, y, xPalo, yPunta, 1.8f * d)
+            trazo(xPalo, yPunta, xPalo + r * 1.3f, yPunta - signo * r * 1.1f, 1.8f * d)
+        }
+    }
+
+    private fun dibujarMonigote(cx0: Float, cy: Float, a: Float, d: Float) {
         val m = partida.monigote
+        val latido = ciclo.mundo.pulso
+        val embestida = partida.embestida
+        val cx = cx0 + embestida.x * ancho
         val signo = if (m.invertido) -1f else 1f
         val u = alto * 0.07f
         val fase = if (m.enSuelo) reloj * 11f else 0f
@@ -2131,7 +2227,7 @@ class JuegoGdx(
         val cabezaY = baseY + signo * u * 1.95f
         val rojo = 0.85f + 0.15f * aplastado
         val dibMonigote = Dibujos.de("stickman")
-        val altoMonigote = alto * 0.125f * (1f - 0.2f * aplastado)
+        val altoMonigote = alto * 0.125f * (1f - 0.2f * aplastado) * (1f + 0.04f * latido)
         val anchoMonigote = altoMonigote * dibMonigote.ancho / dibMonigote.alto * (1f + 0.3f * aplastado)
         val rebote = if (m.enSuelo) sin(reloj * 11f) * u * 0.05f else 0f
         val inclinacion = if (m.planeando && !m.enSuelo) 0.18f * signo else 0f
@@ -2145,7 +2241,42 @@ class JuegoGdx(
             formas.setColor(1f, 1f, 1f, 0.5f * a)
             trazo(cx - anchoMonigote * 0.9f, centroY + signo * altoMonigote * 0.55f, cx + anchoMonigote * 0.9f, centroY + signo * altoMonigote * 0.55f, 1.8f * d)
         }
-        val aura = u * 3.2f
+        val xMochila = cx - anchoMonigote * 0.4f
+        val yMochila = centroY + signo * altoMonigote * 0.1f
+        val largoMochila = altoMonigote * 0.26f
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.85f * a)
+        formas.rectLine(xMochila, yMochila - largoMochila / 2f, xMochila, yMochila + largoMochila / 2f, anchoMonigote * 0.17f)
+        formas.setColor(1f, 0.9f, 0.7f, 0.9f * a)
+        trazo(xMochila - anchoMonigote * 0.06f, yMochila - largoMochila * 0.25f, xMochila - anchoMonigote * 0.06f, yMochila + largoMochila * 0.25f, 1.4f * d)
+        if (m.propulsando) {
+            val sentido = -signo
+            val pie = yMochila + sentido * largoMochila / 2f
+            val llama = altoMonigote * (0.3f + 0.12f * latido + 0.06f * sin(reloj * 60f))
+            val ancha = anchoMonigote * 0.11f
+            formas.setColor(1f, 0.55f, 0.1f, 0.85f * a)
+            formas.triangle(xMochila - ancha, pie, xMochila + ancha, pie, xMochila, pie + sentido * llama)
+            formas.setColor(1f, 0.95f, 0.5f, 0.9f * a)
+            formas.triangle(xMochila - ancha * 0.5f, pie, xMochila + ancha * 0.5f, pie, xMochila, pie + sentido * llama * 0.6f)
+        }
+        if (m.propulsando || m.combustible < 0.995f) {
+            val x = xMochila - anchoMonigote * 0.28f
+            val y0 = yMochila - largoMochila * 0.6f
+            val y1 = yMochila + largoMochila * 0.6f
+            formas.setColor(1f, 1f, 1f, 0.25f * a)
+            trazo(x, y0, x, y1, 2.2f * d)
+            formas.setColor(if (m.combustible < 0.25f) 1f else VERDE_R, if (m.combustible < 0.25f) 0.3f else VERDE_G, if (m.combustible < 0.25f) 0.2f else VERDE_B, 0.9f * a)
+            trazo(x, y0, x, y0 + (y1 - y0) * m.combustible, 2.2f * d)
+        }
+        if (embestida.x > 0.004f) {
+            val estela = embestida.x * ancho * 0.9f
+            for (k in 0 until 3) {
+                val yk = centroY + (k - 1) * altoMonigote * 0.28f
+                formas.setColor(1f, 1f, 1f, (0.5f - 0.1f * k) * a)
+                trazo(xMochila - anchoMonigote * 0.3f - estela, yk, xMochila - anchoMonigote * 0.3f, yk, 1.8f * d)
+            }
+        }
+        dibujarLluviaDeNotas(a, d)
+        val aura = u * 3.2f * (1f + 0.2f * latido)
         encolarBrillo(false, cx - aura / 2f, centroDelAura(baseY, cabezaY) - aura / 2f, aura, aura, VERDE_R, VERDE_G, VERDE_B, 0.25f * a)
     }
 
@@ -2786,7 +2917,7 @@ class JuegoGdx(
         const val TINTA_G = 0.93f
         const val TINTA_B = 0.89f
         const val TEXTO_NIVEL = "¡Nueva tecla!"
-        const val TEXTO_MONIGOTE = "Monigote: toca para saltar y otra vez para el doble salto, mantén para planear y arrastra arriba o abajo para cambiar la gravedad"
+        const val TEXTO_MONIGOTE = "Monigote: toca para saltar y otra vez para el doble salto, mantén para subir con la mochila y soltar notas que rompen obstáculos, arrastra a la derecha y mantén para planear, desliza rápido a la derecha para embestir y desliza arriba o abajo para cambiar la gravedad"
         const val TEXTO_GIRO = "¡La gravedad se invierte!"
         const val TEXTO_NAVE = "Nave: mantén el dedo para subir y suéltalo para caer"
         const val TEXTO_OLA = "Ola: mantén el dedo para subir y suéltalo para bajar"
@@ -2798,6 +2929,7 @@ class JuegoGdx(
         const val CUERPO_SP = 24f
         const val PEQUENO_SP = 16f
         const val PUNTOS_DEL_CIRCULO = 14
+        const val PUNTOS_DE_LA_ONDA_DEL_PAR = 12
         const val SEPARACION_DE_REJILLA = 0.1f
         const val TAMANO_DEL_JUGADOR = 0.06f
         const val GANANCIA_DEL_DEDO = 1.4f
@@ -2805,7 +2937,6 @@ class JuegoGdx(
         const val CIMA = 1f
         const val NITIDEZ_DEL_BRILLO = 0.45f
         const val NITIDEZ_DEL_DESTELLO = 0.6f
-        const val UMBRAL_DEL_GESTO = 0.1f
         const val CARRILES_DEL_PIANO_FIJOS = 3
         const val RADIO_DE_NOTA = 0.085f
         const val ANILLO_SEGUNDOS = 0.35f

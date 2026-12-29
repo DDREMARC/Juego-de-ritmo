@@ -442,6 +442,7 @@ class Seguidores(semilla: Int = 0x7A3C5E91) {
 
     private var semillaPropia = if (semilla == 0) 1 else semilla
     private var refractario = 0f
+    var factorDeRefractario = 1f
 
     fun reiniciar(esperaInicial: Float) {
         for (s in lista) s.reiniciar(esperaInicial)
@@ -491,7 +492,7 @@ class Seguidores(semilla: Int = 0x7A3C5E91) {
             quedan--
             llamados++
         }
-        if (llamados > 0) refractario = REFRACTARIO_S
+        if (llamados > 0) refractario = REFRACTARIO_S * factorDeRefractario
         return llamados
     }
 

@@ -1146,6 +1146,87 @@ class PartidaTest {
         }
     }
 
+    @Test fun `en el monigote salen pares de circulos pasables y mas pinchos que antes`() {
+        val b = Banco(bpm = 140, espectro = LLENO, gravesCada = 2)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        val vidas = b.partida.vertices
+        val vistos = HashSet<Double>()
+        var pares = 0
+        var pinchos = 0
+        b.correr(120f) { banco ->
+            botDelMonigote(banco.partida)
+            val p = banco.partida
+            for (i in 0 until p.pinchos.cantidad) {
+                if (vistos.add(p.pinchos.llegada(i))) {
+                    if (p.pinchos.esPar(i)) pares++ else pinchos++
+                }
+            }
+        }
+        assertTrue("pares $pares", pares >= 5)
+        assertTrue("pinchos $pinchos", pinchos >= 25)
+        assertTrue("vidas ${b.partida.vertices} de $vidas", b.partida.vertices >= vidas - 1 && b.partida.fase == FaseDePartida.JUGANDO)
+    }
+
+    @Test fun `mantener el empuje sube al monigote y suelta notas`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.empujePedido = true
+        var maximo = 0f
+        var notas = 0
+        var tonos = HashSet<Int>()
+        b.correr(1.0f) { banco ->
+            val p = banco.partida
+            maximo = maxOf(maximo, p.monigote.alturaSobreLaSuperficie)
+            notas = maxOf(notas, p.lluvia.cantidadViva())
+            for (i in 0 until NotasDelMonigote.CAPACIDAD) if (p.lluvia.viva(i)) tonos.add(p.lluvia.indice(i))
+        }
+        assertTrue("subio $maximo", maximo > 0.15f)
+        assertTrue("notas $notas", notas >= 2)
+        assertTrue(tonos.all { it in 0 until NotasDelMonigote.CANTIDAD_DE_TONOS })
+    }
+
+    @Test fun `sin mantener no hay notas ni empuje`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.empujePedido = false
+        var notas = 0
+        b.correr(2f) { banco -> notas = maxOf(notas, banco.partida.lluvia.cantidadViva()) }
+        assertEquals(0, notas)
+    }
+
+    @Test fun `la embestida solo va en el monigote y tiene enfriamiento`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        assertFalse("fuera del modo", b.partida.embestir())
+        irAMonigote(b)
+        assertTrue(b.partida.embestir())
+        assertFalse("enfriamiento", b.partida.embestir())
+        b.correr(0.3f)
+        assertTrue(b.partida.embestida.x > 0.05f)
+        assertFalse(b.partida.embestida.puede)
+    }
+
+    @Test fun `el planeo del monigote ya no depende de sostener sino del gesto`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.sostenido = true
+        b.partida.planeoPedido = false
+        b.correr(0.1f)
+        assertFalse(b.partida.monigote.planeando)
+        b.partida.planeoPedido = true
+        b.correr(0.1f)
+        assertTrue(b.partida.monigote.planeando)
+    }
+
     @Test fun `el monigote no recibe dano si no hay pinchos en su lado y quedarse quieto si lo cuesta`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
