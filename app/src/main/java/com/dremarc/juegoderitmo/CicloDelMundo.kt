@@ -24,6 +24,7 @@ class CicloDelMundo(
     val memoria = MemoriaDeLaCancion({ puente?.memoriaDeCanciones }, ejecutar)
     val canciones = VistaDeCanciones({ puente?.memoriaDeCanciones })
     private var ritmoAplicado: RitmoGuardado? = null
+    private var claveDeLaCancion: String? = null
 
     var estado = Estado.OYENDO
         private set
@@ -63,6 +64,7 @@ class CicloDelMundo(
     fun empezarPartida() {
         partida.reiniciar()
         ritmoAplicado = null
+        claveDeLaCancion = null
         perfil.reiniciar()
         partes.reiniciar()
     }
@@ -95,6 +97,11 @@ class CicloDelMundo(
         val activo = analisis.activo
         seguimiento.avanzar(segundos, horaMs)
         val ficha = seguimiento.ficha
+        val claveDeLaFicha = if (ficha != null && ficha.esMusica) "${ficha.titulo}|${ficha.artista}|${ficha.duracionMs}" else null
+        if (claveDeLaFicha != null) {
+            if (claveDeLaCancion != null && claveDeLaFicha != claveDeLaCancion) partida.alCambiarLaCancion()
+            claveDeLaCancion = claveDeLaFicha
+        }
         val accesoALaMusica = seguimiento.accesoALaMusica
         val posicionMusical = seguimiento.posicion(horaMs)
         partida.posicionDeLaCancionMs = if (activo && ficha?.reproduciendo == true) posicionMusical else -1L

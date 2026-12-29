@@ -36,13 +36,14 @@ class TrazoDelPiano {
 
     fun cantidadDeToques(k: Int): Int = cuentaToques[k]
 
-    fun muestrear(tMs: Double, graves: Float, medios: Float, agudos: Float) {
+    fun muestrear(tMs: Double, graves: Float, medios: Float, agudos: Float, mediosAltos: Float = medios) {
         envejecer(tMs)
         if (tMs - ultimaMuestraMs < MS_ENTRE_MUESTRAS) return
         ultimaMuestraMs = tMs
         agregarSonido(0, tMs, graves)
         agregarSonido(1, tMs, medios)
         agregarSonido(2, tMs, agudos)
+        agregarSonido(3, tMs, mediosAltos)
     }
 
     private fun agregarSonido(k: Int, tMs: Double, nivel: Float) {
@@ -163,7 +164,7 @@ class TrazoDelPiano {
     }
 
     companion object {
-        const val TECLAS = 3
+        const val TECLAS = 4
         const val PENDIENTE = 0
         const val BIEN = 1
         const val MAL = 2

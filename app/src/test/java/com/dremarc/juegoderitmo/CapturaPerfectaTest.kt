@@ -42,7 +42,7 @@ class CapturaPerfectaTest {
         val n = FusionDeNotas.reforzar(t, k, v, 3, intArrayOf(2010, 5000), byteArrayOf(1, 1), intArrayOf(40, 0), 2)
         assertEquals(1, n)
         assertEquals(1000, t[0])
-        assertEquals(2004, t[1])
+        assertEquals(2008, t[1])
         assertEquals(3000, t[2])
         assertEquals(1, v[0].toInt())
         assertEquals(4, v[1].toInt())
@@ -60,14 +60,38 @@ class CapturaPerfectaTest {
         assertTrue(t[0] >= 0)
     }
 
-    @Test fun `reforzar no mueve una nota estable y limita cada toque a quince milisegundos`() {
-        val t = intArrayOf(1000, 2000)
-        val k = byteArrayOf(0, 1)
-        val v = byteArrayOf(1, FusionDeNotas.VOTOS_PARA_ESTABLE.toByte())
-        FusionDeNotas.reforzar(t, k, v, 2, intArrayOf(1070, 2070), byteArrayOf(0, 1), intArrayOf(70, 70), 2)
-        assertEquals(1000 + 8, t[0])
-        assertEquals(2000, t[1])
-        assertEquals(FusionDeNotas.VOTOS_PARA_ESTABLE + 1, v[1].toInt())
+    @Test fun `reforzar promedia con peso por votos limita cada muestra a treinta y siempre suma voto`() {
+        val t = intArrayOf(1000, 2000, 3000)
+        val k = byteArrayOf(0, 1, 2)
+        val v = byteArrayOf(1, 4, FusionDeNotas.MAX_VOTOS.toByte())
+        FusionDeNotas.reforzar(t, k, v, 3, intArrayOf(1070, 2070, 3070), byteArrayOf(0, 1, 2), intArrayOf(70, 70, 70), 3)
+        assertEquals(1015, t[0])
+        assertEquals(2006, t[1])
+        assertEquals(3002, t[2])
+        assertEquals(2, v[0].toInt())
+        assertEquals(5, v[1].toInt())
+        assertEquals(FusionDeNotas.MAX_VOTOS, v[2].toInt())
+    }
+
+    @Test fun `reforzar sin muestra del audio solo suma voto y no mueve el tiempo`() {
+        val t = intArrayOf(1000)
+        val k = byteArrayOf(0)
+        val v = byteArrayOf(2)
+        FusionDeNotas.reforzar(t, k, v, 1, intArrayOf(1040), byteArrayOf(0), intArrayOf(FusionDeNotas.SIN_OIDO), 1)
+        assertEquals(1000, t[0])
+        assertEquals(3, v[0].toInt())
+    }
+
+    @Test fun `muchas muestras iguales del audio llevan el tiempo hacia la media sin pasarse`() {
+        val t = intArrayOf(1000)
+        val k = byteArrayOf(0)
+        val v = byteArrayOf(1)
+        for (i in 0 until 40) {
+            val desvio = 1020 - t[0]
+            FusionDeNotas.reforzar(t, k, v, 1, intArrayOf(t[0]), byteArrayOf(0), intArrayOf(desvio), 1)
+        }
+        assertTrue(t[0] in 1000..1020)
+        assertTrue(t[0] >= 1015)
     }
 
     @Test fun `reforzar ignora una tecla distinta o una nota fuera del margen`() {
@@ -94,7 +118,7 @@ class CapturaPerfectaTest {
         val g = otra.abrir(7L, 10_000L, "Tema", "")!!.notas!!
         assertEquals(4, g.cantidad)
         assertEquals(1000, g.tiempos[0])
-        assertEquals(2008, g.tiempos[1])
+        assertEquals(2015, g.tiempos[1])
         assertEquals(2, g.votos!![1].toInt())
         assertEquals(1, g.votos!![0].toInt())
     }
