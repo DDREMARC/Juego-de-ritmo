@@ -891,8 +891,7 @@ class JuegoGdx(
                     val h = confirmacionDeBorrado.hash
                     val du = confirmacionDeBorrado.duracion
                     if (confirmacionDeBorrado.confirmar()) {
-                        ciclo.memoria.olvidarLoAprendido(h, du)
-                        ciclo.canciones.reiniciar(h, du)
+                        ciclo.memoria.olvidarLoAprendido(h, du) { ciclo.canciones.reiniciar(h, du) }
                     }
                 } else {
                     confirmacionDeBorrado.cancelar()
@@ -3154,13 +3153,15 @@ class JuegoGdx(
         }
         textoDeLaCajaPregunta.dibujar(lote, fuenteCuerpo, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_PREGUNTA_RECAPTURA else ConfirmacionDeBorrado.TEXTO_PREGUNTA, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, cajaYPregunta, anchoDeTexto, Align.center, false, "…")
         textoDeLaCajaAviso.dibujar(lote, fuentePequena, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_AVISO_RECAPTURA else ConfirmacionDeBorrado.TEXTO_AVISO, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, x0, cajaYAviso, anchoDeTexto, Align.center, false, "…")
+        val fuenteBoton = if (c.recapturando) fuenteCuerpo else fuentePequena
         for (i in 0 until cantidadDeBotones) {
+            val yTexto = botonY[i] + fuenteBoton.capHeight / 2f
             if (botonId[i] == B_BORRAR_SI) {
-                textoDeLaCajaBorrar.dibujar(lote, fuenteCuerpo, ConfirmacionDeBorrado.TEXTO_BORRAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], botonY[i] + fuenteCuerpo.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+                textoDeLaCajaBorrar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_BORRAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
             } else if (botonId[i] == B_RECAPTURAR) {
-                textoDeLaCajaRecapturar.dibujar(lote, fuenteCuerpo, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], botonY[i] + fuenteCuerpo.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+                textoDeLaCajaRecapturar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
             } else if (botonId[i] == B_BORRAR_NO) {
-                textoDeLaCajaCancelar.dibujar(lote, fuenteCuerpo, ConfirmacionDeBorrado.TEXTO_CANCELAR, TINTA_R, TINTA_G, TINTA_B, v, botonX[i] - botonRx[i], botonY[i] + fuenteCuerpo.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+                textoDeLaCajaCancelar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_CANCELAR, TINTA_R, TINTA_G, TINTA_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
             }
         }
     }

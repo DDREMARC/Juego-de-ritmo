@@ -348,18 +348,28 @@ class MemoriaDeCanciones(
     }
 
     @Synchronized
-    fun unirMascara(hash: Long, duracionMs: Long, titulo: String, artista: String, mascara: ByteArray): Boolean {
+    fun unirMascara(
+        hash: Long,
+        duracionMs: Long,
+        titulo: String,
+        artista: String,
+        mascara: ByteArray,
+        crear: Boolean = true,
+        unirSiTieneNotas: Boolean = true,
+    ): Boolean {
         cargar()
         if (hayOmitido && hashOmitido == hash) return false
         val t = recortar(titulo)
         if (t.isEmpty() || duracionMs <= 0L || duracionMs > RegistroDeNotas.MAX_DURACION_MS || mascara.isEmpty()) return false
         val e = buscar(hash, duracionMs)
         if (e == null) {
+            if (!crear) return false
             if (FusionDeNotas.contarBits(mascara, ((duracionMs + 999) / 1000).toInt()) < MIN_BUCKETS_PARA_ENTRADA) return false
-            anadir(Entrada(hash, t, recortar(artista), duracionMs.toInt(), reloj(), 0, VACIO, mascara.copyOf()))
+            anadir(Entrada(hash, t, recortar(artista), duracionMs.toInt(), reloj(), 0, VACIO, mascara.copyOf(), escuchas = 1))
             sucio = true
             return true
         }
+        if (e.cantidad > 0 && !unirSiTieneNotas) return false
         val nueva = unir(e.mascara, mascara)
         if (!nueva.contentEquals(e.mascara)) {
             e.mascara = nueva
@@ -368,6 +378,96 @@ class MemoriaDeCanciones(
         e.ultimoMs = reloj()
         sucio = true
         return true
+    }
+
+    @Synchronized
+    fun extender(hash: Long, duracionMs: Long, notas: NotasGuardadas, mascara: ByteArray, titulo: String, artista: String = ""): Boolean {
+        cargar()
+        if (hayOmitido && hashOmitido == hash) return false
+        val e = buscar(hash, duracionMs) ?: return false
+        if (e.cantidad == 0 || mascara.isEmpty()) return false
+        val ant = NotasGuardadas.decodificar(e.notas, e.cantidad, e.duraciones) ?: return false
+        val gV = ByteArray(ant.cantidad)
+        FusionDeNotas.desempacarVotos(e.votos, ant.cantidad, gV)
+        val tope = RegistroDeNotas.MAX_NOTAS
+        val oT = IntArray(ant.cantidad + notas.cantidad)
+        val oK = ByteArray(oT.size)
+        val oV = ByteArray(oT.size)
+        val oD = ByteArray(oT.size)
+        val aD = ant.duraciones
+        val nD = notas.duraciones
+        val viejaMascara = e.mascara
+        val buenas = IntArray(notas.cantidad)
+        var nb = 0
+        for (x in 0 until notas.cantidad) {
+            val t = notas.tiempos[x]
+            if (t < 0 || FusionDeNotas.bit(viejaMascara, t / RegistroDeNotas.BUCKET_MS.toInt())) continue
+            if (cercaDeLasViejas(ant, t, notas.teclas[x].toInt())) continue
+            buenas[nb++] = x
+        }
+        var n = 0
+        var i = 0
+        var j = 0
+        while (i < ant.cantidad || j < nb) {
+            val tomaNueva = j < nb && (i >= ant.cantidad || notas.tiempos[buenas[j]] < ant.tiempos[i])
+            if (tomaNueva) {
+                val x = buenas[j++]
+                val t = notas.tiempos[x]
+                val k = notas.teclas[x]
+                var libre = n < tope
+                var q = n - 1
+                while (libre && q >= 0 && t - oT[q] < MIN_ENTRE_NOTAS_IGUALES_MS) {
+                    if (oK[q] == k) libre = false
+                    q--
+                }
+                if (!libre) continue
+                oT[n] = t
+                oK[n] = k
+                oV[n] = 1
+                if (nD != null) oD[n] = nD[x]
+                n++
+            } else {
+                oT[n] = ant.tiempos[i]
+                oK[n] = ant.teclas[i]
+                oV[n] = gV[i]
+                if (aD != null) oD[n] = aD[i]
+                n++
+                i++
+            }
+        }
+        if (n <= e.cantidad) {
+            val nueva = unir(e.mascara, mascara)
+            if (!nueva.contentEquals(e.mascara)) {
+                e.mascara = nueva
+                sucio = true
+            }
+            return false
+        }
+        val res = NotasGuardadas(oT, oK, n, null, 0, oD)
+        e.duraciones = res.duracionesEmpacadas()
+        e.notas = res.codificar()
+        e.cantidad = n
+        e.votos = FusionDeNotas.empacarVotos(oV, n)
+        e.mascara = unir(e.mascara, mascara)
+        e.ultimoMs = reloj()
+        ponerNombre(e, recortar(titulo), recortar(artista))
+        sucio = true
+        return true
+    }
+
+    private fun cercaDeLasViejas(ant: NotasGuardadas, t: Int, k: Int): Boolean {
+        var lo = 0
+        var hi = ant.cantidad
+        while (lo < hi) {
+            val m = (lo + hi) ushr 1
+            if (ant.tiempos[m] < t - MIN_ENTRE_NOTAS_IGUALES_MS) lo = m + 1 else hi = m
+        }
+        var x = lo
+        while (x < ant.cantidad && ant.tiempos[x] < t + MIN_ENTRE_NOTAS_IGUALES_MS) {
+            if (ant.teclas[x].toInt() == k) return true
+            x++
+        }
+        return false
     }
 
     @Synchronized
@@ -560,6 +660,7 @@ class MemoriaDeCanciones(
         const val ESCUCHAS_PARA_FILTRAR = 3
         const val VOTOS_MINIMOS = 2
         const val MIN_BUCKETS_PARA_ENTRADA = 30
+        const val MIN_ENTRE_NOTAS_IGUALES_MS = 70
         private val VACIO = ByteArray(0)
 
         fun recortar(s: String): String {

@@ -30,6 +30,8 @@ class CapturaLinealTest {
         sinNotasEntre: LongRange = LongRange.EMPTY,
         musica: Boolean = true,
         semilla: Long = 5,
+        ritmo: Boolean = false,
+        probabilidad: Double = 0.04,
     ) {
         val rnd = Random(semilla)
         val golpes = BooleanArray(RegistroDeNotas.TECLAS)
@@ -37,9 +39,10 @@ class CapturaLinealTest {
         var hora = 1000.0 + desdeMs
         while (t < hastaMs) {
             java.util.Arrays.fill(golpes, false)
-            val hay = t !in sinNotasEntre && rnd.nextDouble() < 0.04
+            val hay = t !in sinNotasEntre && rnd.nextDouble() < probabilidad
             if (hay) golpes[rnd.nextInt(3)] = true
             m.avanzar(ficha(t, musica), t, true, true, 0f, golpes, hay, hora)
+            if (ritmo) m.muestrearRitmo(500.0, -t.toDouble(), 0.8f, t.toDouble(), hora)
             t += pasoMs
             hora += pasoMs
         }
@@ -61,11 +64,11 @@ class CapturaLinealTest {
         escuchar(m, 0, 37_000)
         m.alPausar()
         assertTrue(porcentajeGuardado(mem) in 30..40)
-        escuchar(m, 0, 70_000, semilla = 9)
+        escuchar(m, 0, 70_000)
         m.alPausar()
         val p2 = porcentajeGuardado(mem)
         assertTrue("p2=$p2", p2 >= 68)
-        escuchar(m, 0, duracion, semilla = 11)
+        escuchar(m, 0, duracion)
         m.alPausar()
         assertEquals(100, porcentajeGuardado(mem))
     }
@@ -81,7 +84,7 @@ class CapturaLinealTest {
     @Test fun `una escucha corta sin notas suficientes aun guarda lo oido y se completa despues`() {
         val almacen = AlmacenLineal()
         val (m, mem) = nueva(almacen)
-        escuchar(m, 0, 35_000, sinNotasEntre = 0L..35_000L)
+        escuchar(m, 0, 35_000, sinNotasEntre = 0L..35_000L, ritmo = true)
         m.alPausar()
         assertEquals(35, porcentajeGuardado(mem))
         escuchar(m, 35_000, duracion)
@@ -89,16 +92,98 @@ class CapturaLinealTest {
         assertEquals(100, porcentajeGuardado(mem))
     }
 
-    @Test fun `la segunda escucha sin alinear aun une la mascara`() {
+    @Test fun `una segunda escucha sin alinear de una cancion con notas no toca la mascara guardada`() {
         val almacen = AlmacenLineal()
         val (m, mem) = nueva(almacen)
         escuchar(m, 0, 40_000)
         m.alPausar()
         val antes = porcentajeGuardado(mem)
+        val notasAntes = mem.get(hash, duracion)!!.cantidad
         escuchar(m, 40_000, duracion, semilla = 77)
         m.alPausar()
-        assertTrue(porcentajeGuardado(mem) > antes)
-        assertTrue(porcentajeGuardado(mem) >= 95)
+        assertEquals(antes, porcentajeGuardado(mem))
+        assertEquals(notasAntes, mem.get(hash, duracion)!!.cantidad)
+        escuchar(m, 0, 40_000, semilla = 5)
+        m.alPausar()
+        assertTrue(porcentajeGuardado(mem) >= antes)
+    }
+
+    @Test fun `alineada al principio y sin alinear despues extiende con notas nuevas`() {
+        val almacen = AlmacenLineal()
+        val (m, mem) = nueva(almacen)
+        escuchar(m, 0, 37_000)
+        m.alPausar()
+        val antes = mem.get(hash, duracion)!!
+        val notasAntes = antes.cantidad
+        escuchar(m, 0, duracion, semilla = 5)
+        m.alPausar()
+        assertEquals(100, porcentajeGuardado(mem))
+        val g = mem.get(hash, duracion)!!
+        assertTrue(g.cantidad > notasAntes)
+        var nuevas = 0
+        for (i in 0 until g.cantidad) if (g.tiempos[i] >= 40_000) nuevas++
+        assertTrue("nuevas=$nuevas", nuevas >= 20)
+        for (i in 1 until g.cantidad) assertTrue(g.tiempos[i] >= g.tiempos[i - 1])
+        assertTrue(g.cantidad <= RegistroDeNotas.MAX_NOTAS)
+        escuchar(m, 0, duracion, semilla = 5)
+        m.alPausar()
+        assertEquals(100, porcentajeGuardado(mem))
+    }
+
+    @Test fun `una escucha nunca alineada deja el archivo igual`() {
+        val almacen = AlmacenLineal()
+        val (m, mem) = nueva(almacen)
+        escuchar(m, 0, 37_000)
+        m.alPausar()
+        val antes = mem.get(hash, duracion)!!
+        val pAntes = porcentajeGuardado(mem)
+        escuchar(m, 0, duracion, semilla = 77)
+        m.alPausar()
+        val despues = mem.get(hash, duracion)!!
+        assertEquals(pAntes, porcentajeGuardado(mem))
+        assertEquals(antes.cantidad, despues.cantidad)
+        assertEquals(antes.tiempos.take(antes.cantidad), despues.tiempos.take(despues.cantidad))
+    }
+
+    @Test fun `una escucha sin notas ni ritmo no crea entrada`() {
+        val almacen = AlmacenLineal()
+        val (m, mem) = nueva(almacen)
+        escuchar(m, 0, 50_000, sinNotasEntre = 0L..50_000L)
+        m.alPausar()
+        assertEquals(0, mem.instantanea().cantidad)
+        assertEquals(null, almacen.datos)
+    }
+
+    @Test fun `una entrada solo de mascara nace con una escucha`() {
+        val almacen = AlmacenLineal()
+        val (m, mem) = nueva(almacen)
+        escuchar(m, 0, 50_000, sinNotasEntre = 0L..50_000L, ritmo = true)
+        m.alPausar()
+        val s = mem.instantanea()
+        assertEquals(1, s.cantidad)
+        assertEquals(1, s.escuchas[0])
+    }
+
+    @Test fun `un cierre en cola no vuelve a unir la mascara tras recapturar`() {
+        val almacen = AlmacenLineal()
+        val (m0, mem) = nueva(almacen)
+        escuchar(m0, 0, 40_000)
+        m0.alPausar()
+        val cola = ArrayDeque<Runnable>()
+        val m = MemoriaDeLaCancion({ mem }, { cola.addLast(it) })
+        escuchar(m, 0, 20_000)
+        m.alPausar()
+        var reinicioCorrido = false
+        m.olvidarLoAprendido(hash, duracion.toInt()) {
+            mem.reiniciarCancion(hash, duracion.toInt())
+            mem.save()
+            reinicioCorrido = true
+        }
+        assertFalse(reinicioCorrido)
+        while (cola.isNotEmpty()) cola.removeFirst().run()
+        assertTrue(reinicioCorrido)
+        assertEquals(-1, porcentajeGuardado(mem))
+        assertEquals(0, mem.get(hash, duracion)!!.cantidad)
     }
 
     @Test fun `el porcentaje en vivo de una cancion conocida sube mientras suena`() {
@@ -127,7 +212,7 @@ class CapturaLinealTest {
     @Test fun `un hueco de lecturas corto se rellena`() {
         val almacen = AlmacenLineal()
         val (m, mem) = nueva(almacen)
-        escuchar(m, 0, 40_000, pasoMs = 1500)
+        escuchar(m, 0, 40_000, pasoMs = 1500, probabilidad = 0.5)
         m.alPausar()
         assertTrue(porcentajeGuardado(mem) in 38..40)
     }
