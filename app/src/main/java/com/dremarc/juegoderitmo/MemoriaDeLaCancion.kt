@@ -102,7 +102,7 @@ class MemoriaDeLaCancion(
     private val proveedor: () -> MemoriaDeCanciones?,
     private val ejecutar: (Runnable) -> Unit = EJECUTOR_POR_DEFECTO,
 ) : FuenteDeNotasGuardadas {
-    private class Carga(val generacion: Int, val notas: NotasGuardadas?, val ritmo: RitmoGuardado?)
+    private class Carga(val generacion: Int, val notas: NotasGuardadas?, val ritmo: RitmoGuardado?, val mascara: ByteArray?)
 
     private val registro = RegistroDeNotas()
     private val alineador = AlineadorDeNotas()
@@ -126,6 +126,7 @@ class MemoriaDeLaCancion(
     private var alineadaEstaEscucha = false
     private var caidaTrasAlinear = false
     private var porcentajeGuardado = -1
+    @Volatile private var mascaraGuardada: ByteArray? = null
     private val confirmadasT = IntArray(MAX_CONFIRMADAS)
     private val confirmadasK = ByteArray(MAX_CONFIRMADAS)
     private val confirmadasD = IntArray(MAX_CONFIRMADAS)
@@ -168,7 +169,7 @@ class MemoriaDeLaCancion(
         @Synchronized get() = confirmadas
 
     val porcentajeCapturado: Int
-        @Synchronized get() = if (guardadas != null) porcentajeGuardado else if (cancionActiva) registro.porcentaje() else -1
+        @Synchronized get() = if (!cancionActiva) -1 else if (guardadas != null) maxOf(porcentajeGuardado, registro.porcentajeCon(mascaraGuardada)) else registro.porcentajeCon(mascaraGuardada)
 
     val grabando: Boolean
         @Synchronized get() = cancionActiva
@@ -286,8 +287,11 @@ class MemoriaDeLaCancion(
         oyendoAhora = ficha.reproduciendo && activo && !sinMusica
         aplicacionActual = ficha.aplicacion
         recogerCarga()
-        if (!ficha.reproduciendo || !activo) return
-        if (!sinMusica) registro.alPosicion(posicionMs)
+        if (!ficha.reproduciendo || !activo) {
+            registro.cortar()
+            return
+        }
+        if (!sinMusica) registro.alPosicion(posicionMs) else registro.cortar()
         val g = guardadas
         if (g != null) alineador.alPosicion(posicionMs)
         val pos = posicionMs - edadMs.toLong()
@@ -316,6 +320,26 @@ class MemoriaDeLaCancion(
     }
 
     @Synchronized
+    fun olvidarLoAprendido(hash: Long, duracion: Int) {
+        if (!cancionActiva || clave != hash || Math.abs(duracionMs - duracion) > MemoriaDeCanciones.TOLERANCIA_MS) return
+        captura.reiniciar()
+        ritmoGuardado = null
+        registro.iniciar(duracionMs)
+        alineador.reiniciar()
+        alineadaEstaEscucha = false
+        caidaTrasAlinear = false
+        guardadas = null
+        porcentajeGuardado = -1
+        mascaraGuardada = null
+        confirmadas = 0
+        oidas = 0
+        java.util.Arrays.fill(golpeHoraMs, Double.NaN)
+        java.util.Arrays.fill(golpeUsado, false)
+        carga = null
+        generacion++
+    }
+
+    @Synchronized
     fun alPausar() {
         terminarCancion(false)
     }
@@ -341,6 +365,7 @@ class MemoriaDeLaCancion(
         java.util.Arrays.fill(golpeUsado, false)
         oyendoAhora = false
         carga = null
+        mascaraGuardada = null
         val gen = ++generacion
         ejecutar(
             Runnable {
@@ -349,7 +374,7 @@ class MemoriaDeLaCancion(
                 } catch (e: RuntimeException) {
                     null
                 }
-                carga = Carga(gen, recuerdo?.notas, recuerdo?.ritmo)
+                carga = Carga(gen, recuerdo?.notas, recuerdo?.ritmo, recuerdo?.mascara)
             },
         )
     }
@@ -366,6 +391,7 @@ class MemoriaDeLaCancion(
             caidaTrasAlinear = false
         }
         ritmoGuardado = c.ritmo
+        mascaraGuardada = c.mascara
     }
 
     private fun terminarCancion(sincrono: Boolean) {
@@ -377,6 +403,7 @@ class MemoriaDeLaCancion(
         guardadas = null
         carga = null
         ritmoGuardado = null
+        mascaraGuardada = null
         generacion++
         alineador.reiniciar()
         val nConfirmadas = confirmadas
@@ -411,6 +438,8 @@ class MemoriaDeLaCancion(
         porcentajeGuardado = -1
         val notas = if (!conNotas) null else if (alineada) desplazar(registro.aNotas(), desfase) else registro.aNotas()
         val mascara = if (!conNotas) null else if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
+        val vivaCubierta = registro.bucketsCubiertos > 0
+        val mascaraViva = if (!vivaCubierta) null else if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
         val ritmo = captura.aRitmo()
         captura.reiniciar()
         val k = clave
@@ -425,6 +454,7 @@ class MemoriaDeLaCancion(
                         if (notas != null && mascara != null) m.put(k, dur, notas, mascara, alineada, titulo, artista, confianzaDeAlineacion)
                         if (refuerzoT != null && refuerzoK != null && refuerzoD != null) m.reforzar(k, dur, refuerzoT, refuerzoK, refuerzoD, refuerzoT.size)
                         if (oidaT != null && oidaK != null) m.reforzarOidas(k, dur, oidaT, oidaK, oidaT.size)
+                        if (mascaraViva != null) m.unirMascara(k, dur, titulo, artista, mascaraViva)
                         if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo, if (alineada) desfase else 0)
                         m.save()
                     }

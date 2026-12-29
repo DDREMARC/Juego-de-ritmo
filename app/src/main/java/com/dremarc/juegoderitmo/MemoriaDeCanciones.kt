@@ -72,7 +72,7 @@ class AlmacenEnArchivo(private val archivo: File) : AlmacenDeBytes {
 
 class RitmoGuardado(val periodoMs: Double, val faseMs: Double, val confianza: Float)
 
-class Recuerdo(val notas: NotasGuardadas?, val ritmo: RitmoGuardado?)
+class Recuerdo(val notas: NotasGuardadas?, val ritmo: RitmoGuardado?, val mascara: ByteArray? = null)
 
 class MemoriaDeCanciones(
     private val almacen: AlmacenDeBytes,
@@ -206,7 +206,7 @@ class MemoriaDeCanciones(
             sucio = true
             ponerNombre(e, recortar(titulo), recortar(artista))
             val notas = if (e.cantidad > 0) notasDe(e) else null
-            res = Recuerdo(notas, ritmoDe(e))
+            res = Recuerdo(notas, ritmoDe(e), if (e.mascara.isEmpty()) null else e.mascara.copyOf())
         }
         aplicarCaducidad()
         return res
@@ -299,7 +299,7 @@ class MemoriaDeCanciones(
             viejo.cantidad = notas.cantidad
             viejo.votos = VACIO
             viejo.duraciones = notas.duracionesEmpacadas()
-            viejo.mascara = mascara.copyOf()
+            viejo.mascara = unir(viejo.mascara, mascara)
             viejo.escuchas = maxOf(viejo.escuchas, 1)
             return true
         }
@@ -338,6 +338,55 @@ class MemoriaDeCanciones(
             reindexar()
         }
         viejo.escuchas = minOf(viejo.escuchas + 1, CodecDeCanciones.MAX_ESCUCHAS)
+        return true
+    }
+
+    private fun unir(a: ByteArray, b: ByteArray): ByteArray {
+        val o = ByteArray(maxOf(a.size, b.size))
+        FusionDeNotas.unirMascaras(a, b, o)
+        return o
+    }
+
+    @Synchronized
+    fun unirMascara(hash: Long, duracionMs: Long, titulo: String, artista: String, mascara: ByteArray): Boolean {
+        cargar()
+        if (hayOmitido && hashOmitido == hash) return false
+        val t = recortar(titulo)
+        if (t.isEmpty() || duracionMs <= 0L || duracionMs > RegistroDeNotas.MAX_DURACION_MS || mascara.isEmpty()) return false
+        val e = buscar(hash, duracionMs)
+        if (e == null) {
+            if (FusionDeNotas.contarBits(mascara, ((duracionMs + 999) / 1000).toInt()) < MIN_BUCKETS_PARA_ENTRADA) return false
+            anadir(Entrada(hash, t, recortar(artista), duracionMs.toInt(), reloj(), 0, VACIO, mascara.copyOf()))
+            sucio = true
+            return true
+        }
+        val nueva = unir(e.mascara, mascara)
+        if (!nueva.contentEquals(e.mascara)) {
+            e.mascara = nueva
+            sucio = true
+        }
+        e.ultimoMs = reloj()
+        sucio = true
+        return true
+    }
+
+    @Synchronized
+    fun reiniciarCancion(hash: Long, duracionMs: Int): Boolean {
+        cargar()
+        val p = indice.buscar(hash, duracionMs.toLong(), 0L)
+        if (p < 0 || p >= entradas.size) return false
+        val e = entradas[p]
+        if (e.hash != hash || e.duracionMs != duracionMs) return false
+        e.cantidad = 0
+        e.notas = VACIO
+        e.mascara = VACIO
+        e.votos = VACIO
+        e.duraciones = VACIO
+        e.periodo = 0f
+        e.fase = 0f
+        e.confianza = 0
+        e.escuchas = 0
+        sucio = true
         return true
     }
 
@@ -510,6 +559,7 @@ class MemoriaDeCanciones(
         const val PERIODO_MAXIMO_MS = 2000.0
         const val ESCUCHAS_PARA_FILTRAR = 3
         const val VOTOS_MINIMOS = 2
+        const val MIN_BUCKETS_PARA_ENTRADA = 30
         private val VACIO = ByteArray(0)
 
         fun recortar(s: String): String {

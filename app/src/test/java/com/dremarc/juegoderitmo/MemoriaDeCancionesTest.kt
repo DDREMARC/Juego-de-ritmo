@@ -313,13 +313,13 @@ class MemoriaDeCancionesTest {
     }
 
     @Test
-    fun registroDejaDeMarcarTrasElTope() {
+    fun registroSigueMarcandoTrasElTope() {
         val r = RegistroDeNotas(5)
         r.iniciar(100000)
         for (i in 0 until 5) r.onHit(i * 100L, 0)
         val antes = r.cobertura
         r.alPosicion(50000)
-        assertEquals(antes, r.cobertura, 0f)
+        assertTrue(r.cobertura > antes)
     }
 
     @Test

@@ -381,7 +381,8 @@ class NotasQueCaenTest {
         pocas.tocando = false
         pocas.correr(58f)
         pocas.memoria.alPausar()
-        assertEquals(0, almacen.escrituras)
+        assertTrue(almacen.escrituras <= 1)
+        assertEquals(0, MemoriaDeCanciones(almacen).instantanea().escuchas.sum())
     }
 
     @Test fun `sin acceso a la musica no se graba ni se reconoce`() {
