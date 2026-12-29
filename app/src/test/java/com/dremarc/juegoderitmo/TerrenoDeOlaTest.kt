@@ -148,7 +148,7 @@ class TerrenoDeOlaTest {
                         ola.avanzar(CUADRO, ola.y < objetivo, velocidad)
                         val suelo = m.perfil.sueloEn(MundoLateral.X_JUGADOR)
                         val techo = m.perfil.techoEn(MundoLateral.X_JUGADOR)
-                        if (cuadros > 120 && (ola.y - Ola.RADIO < suelo || ola.y + Ola.RADIO > techo)) choques++
+                        if (cuadros > 120 && (ola.y - Ola.RADIO_GRANDE < suelo || ola.y + Ola.RADIO_GRANDE > techo)) choques++
                     }
                     cuadros++
                 }
@@ -177,7 +177,7 @@ class TerrenoDeOlaTest {
                         ola.avanzar(CUADRO, (ola.y < objetivo) != ola.invertida, velocidad)
                         val suelo = m.perfil.sueloEn(MundoLateral.X_JUGADOR)
                         val techo = m.perfil.techoEn(MundoLateral.X_JUGADOR)
-                        if (cuadros > 120 && (ola.y - Ola.RADIO < suelo || ola.y + Ola.RADIO > techo)) choques++
+                        if (cuadros > 120 && (ola.y - Ola.RADIO_GRANDE < suelo || ola.y + Ola.RADIO_GRANDE > techo)) choques++
                     }
                     cuadros++
                 }

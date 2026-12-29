@@ -689,6 +689,7 @@ class JuegoGdx(
                     Zona.MUSICA -> puente.controlDeMusica(ruta.botonDe(dedo))
                     Zona.NOTA -> tocarUnaNota(ruta.carrilDe(dedo), milisegundosDelToque(dedo))
                     Zona.ARRASTRE -> {
+                        if (enJuego && modo.enOla && !menu.aceptaToques) partida.tocarEnLaOla(milisegundosDelToque(dedo))
                         if (menu.aceptaToques) {
                             tocarBoton(xPantalla, y)
                         } else if (enJuego && modo.enMonigote) {
@@ -1704,7 +1705,7 @@ class JuegoGdx(
     }
 
     private fun dibujarTriangulo(cx: Float, cy: Float, a: Float, d: Float) {
-        val tam = alto * 0.04f
+        val tam = alto * 0.04f * partida.ola.tamano.escala
         val subiendo = partida.ola.subiendo
         val vertical = if (partida.nave) partida.ola.velocidadVertical else (if (subiendo) 1f else -1f) * partida.velocidadDeLaOla
         val angulo = atan2(vertical * alto, ciclo.mundo.velocidad * ancho)

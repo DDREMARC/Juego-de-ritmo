@@ -16,6 +16,7 @@ class Partida(
     val ola: Ola = Ola(),
     val notas: JuegoDeNotas = JuegoDeNotas(),
     val velocidadCancion: VelocidadDeLaCancion = VelocidadDeLaCancion(),
+    val ritmoDeLaOla: RitmoDeLaOla = RitmoDeLaOla(),
     val monigote: Monigote = Monigote(),
     val pinchos: Pinchos = Pinchos(),
 ) {
@@ -207,7 +208,7 @@ class Partida(
         }
 
     val velocidadDeLaOla: Float
-        get() = mundo.velocidad * aspecto
+        get() = mundo.velocidad * aspecto * ritmoDeLaOla.factor
 
     val invulnerable: Boolean
         get() = tiempoMs < invulnerableHastaMs
@@ -243,6 +244,8 @@ class Partida(
     private var inicioDeVentanaDeCuracionMs = Double.NEGATIVE_INFINITY
     private var curadoEnLaVentana = 0f
     private var edadActual = 0f
+    private var ultimoGolpeDeAudioMs = Double.NEGATIVE_INFINITY
+    private var ultimoAciertoDeOlaMs = Double.NEGATIVE_INFINITY
     private var ultimoGolpeGraveMs = Double.NEGATIVE_INFINITY
     private val segundosSinGolpe = FloatArray(3)
     private val segundosSostenida = FloatArray(3)
@@ -339,6 +342,11 @@ class Partida(
         modo.quedarseAqui()
         seguidores.reiniciar(1.5f)
         velocidadCancion.reiniciar()
+        ritmoDeLaOla.reiniciar()
+        mundo.pasillo.reiniciar()
+        ola.reiniciar()
+        ultimoGolpeDeAudioMs = Double.NEGATIVE_INFINITY
+        ultimoAciertoDeOlaMs = Double.NEGATIVE_INFINITY
         ola.y = 0.5f
         sostenido = false
         notas.reiniciar()
@@ -383,6 +391,26 @@ class Partida(
         segundosDesdeElPortal = PORTAL_ESPACIO_MINIMO
         parteAnterior = PartesDeLaCancion.Parte.CALMA
         restoDeBeats = 0f
+    }
+
+    private fun cancionReconocida(): Boolean =
+        (predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0) || fuenteGuardadaLista() != null
+
+    fun tocarEnLaOla(tapMs: Double = Double.NaN): Acierto {
+        if (!juegoActivo || !modo.enOla || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
+        val t = if (tapMs.isNaN()) tiempoMs else tapMs.coerceIn(tiempoMs - MS_MAXIMOS_DE_TOQUE_ATRASADO, tiempoMs + MS_MAXIMOS_DE_TOQUE_ADELANTADO)
+        if (tiempoMs - ultimoAciertoDeOlaMs < MS_ENTRE_ACIERTOS_EN_OLA) return Acierto.NADA
+        val tAudio = t - edadActual
+        val cercaDeLaPrediccion = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0 &&
+            abs(tAudio - predictor.golpeMasCercano(tAudio)) <= JuegoDeNotas.VENTANA_BIEN_MS
+        val cercaDeUnGolpe = abs(tAudio - ultimoGolpeDeAudioMs) <= JuegoDeNotas.VENTANA_BIEN_MS
+        if (!cercaDeLaPrediccion && !cercaDeUnGolpe) return Acierto.NADA
+        ultimoAciertoDeOlaMs = tiempoMs
+        puntos += PUNTOS_BIEN
+        acierroPendiente = Acierto.BIEN
+        carrilPendiente = 1
+        deOidoPendiente = false
+        return Acierto.BIEN
     }
 
     fun tocarNota(carril: Int, tapMs: Double = Double.NaN): Acierto {
@@ -590,10 +618,13 @@ class Partida(
         segundosJugados += segundos
         val tiempoDelAudio = max(0.0, tiempoMs - edadDelAudioMs.coerceIn(0f, 80f))
         predictor.agregar(subida, tiempoDelAudio)
+        if (golpe) ultimoGolpeDeAudioMs = tiempoDelAudio
         intensidad.avanzar(segundos, tiempoMs, golpe, espectro, predictor.bpm)
         mundo.intensidad = intensidad.valor
         velocidadCancion.avanzar(segundos, predictor.bpm, intensidad.valor)
         mundo.factorDeVelocidad = velocidadCancion.factor
+        ritmoDeLaOla.avanzar(segundos, cancionReconocida(), predictor.bpm, intensidad.valor)
+        ola.tamano.avanzar(segundos, intensidad.valor)
         mundo.aspecto = aspecto
         val suavizado = 1f - exp(-segundos / SEGUNDOS_DE_NIVEL)
         nivelGraves += (mundo.alturaGraves - nivelGraves) * suavizado
@@ -785,8 +816,8 @@ class Partida(
         yDelPortal = if (modo.enMonigote) {
             0.5f
         } else if (modo.enOla && mundo.perfil.cantidad > 1) {
-            val suelo = mundo.perfil.sueloEn(x) + Ola.RADIO + MARGEN_DEL_PORTAL_EN_OLA
-            val techo = mundo.perfil.techoEn(x) - Ola.RADIO - MARGEN_DEL_PORTAL_EN_OLA
+            val suelo = mundo.perfil.sueloEn(x) + Ola.RADIO_GRANDE + MARGEN_DEL_PORTAL_EN_OLA
+            val techo = mundo.perfil.techoEn(x) - Ola.RADIO_GRANDE - MARGEN_DEL_PORTAL_EN_OLA
             val medio = (suelo + techo) / 2f
             (if (techo > suelo) (if (azar() < 0.5f) suelo else techo) else medio).coerceIn(MARGEN_Y, 1f - MARGEN_Y)
         } else {
@@ -918,7 +949,7 @@ class Partida(
         ola.avanzar(segundos, sostenido, velocidadDeLaOla)
         val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
         val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
-        val choca = mundo.perfil.cantidad > 1 && (ola.y - Ola.RADIO < suelo || ola.y + Ola.RADIO > techo)
+        val choca = mundo.perfil.cantidad > 1 && (ola.y - ola.radio < suelo || ola.y + ola.radio > techo)
         if (choca) {
             segundosSinMuro = 0f
             if (!invulnerable) {
@@ -2166,6 +2197,7 @@ class Partida(
         const val LEAD_DURO_MS = 1000.0
         const val MS_ENTRE_ONDAS = 300.0
         private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
+        private const val MS_ENTRE_ACIERTOS_EN_OLA = 200.0
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3

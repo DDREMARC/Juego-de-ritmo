@@ -10,10 +10,15 @@ class Ola {
     var invertida = false
     var velocidadVertical = 0f
         private set
+    val tamano = TamanoDeLaOla()
+
+    val radio: Float
+        get() = tamano.radio
 
     fun reiniciar() {
         velocidadVertical = 0f
         invertida = false
+        tamano.reiniciar()
     }
 
     fun avanzar(segundos: Float, sostenido: Boolean, velocidad: Float) {
@@ -32,6 +37,7 @@ class Ola {
 
     companion object {
         const val RADIO = 0.03f
+        const val RADIO_GRANDE = RADIO * TamanoDeLaOla.RELACION_GRANDE
         const val SEGUNDOS_DE_INERCIA = 0.12f
     }
 }

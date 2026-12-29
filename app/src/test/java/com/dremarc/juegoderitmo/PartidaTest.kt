@@ -694,6 +694,49 @@ class PartidaTest {
         assertEquals(FaseDePartida.TERMINADA, b.partida.fase)
     }
 
+    @Test fun `en la ola un toque sobre un golpe da Great y suma puntos sin tocar la vida`() {
+        val b = Banco(bpm = 120, conRitmo = false)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        seguirElPasillo(b)
+        b.cuadro(golpeExtra = true)
+        val vidas = b.partida.vertices
+        val puntos = b.partida.puntos
+        assertEquals(Acierto.BIEN, b.partida.tocarEnLaOla())
+        seguirElPasillo(b)
+        b.cuadro()
+        assertEquals(Acierto.BIEN, b.partida.aciertoDeNotaAhora)
+        assertTrue(b.partida.puntos > puntos)
+        assertEquals(vidas, b.partida.vertices)
+    }
+
+    @Test fun `en la ola un toque lejos del ritmo no da nada y no cuesta vida`() {
+        val b = Banco(bpm = 120, conRitmo = false)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        seguirElPasillo(b)
+        b.cuadro(golpeExtra = true)
+        repeat(30) {
+            seguirElPasillo(b)
+            b.cuadro()
+        }
+        val vidas = b.partida.vertices
+        val puntos = b.partida.puntos
+        assertEquals(Acierto.NADA, b.partida.tocarEnLaOla())
+        seguirElPasillo(b)
+        b.cuadro()
+        assertEquals(Acierto.NADA, b.partida.aciertoDeNotaAhora)
+        assertEquals(puntos, b.partida.puntos)
+        assertEquals(vidas, b.partida.vertices)
+    }
+
+    @Test fun `fuera de la ola tocarEnLaOla no hace nada`() {
+        val b = Banco(bpm = 120, conRitmo = false)
+        jugarHastaEstarJugando(b)
+        b.cuadro(golpeExtra = true)
+        if (!b.partida.modo.enOla) assertEquals(Acierto.NADA, b.partida.tocarEnLaOla())
+    }
+
     @Test fun `en la ola los choques se olvidan tras seis segundos sin tocar el muro`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
