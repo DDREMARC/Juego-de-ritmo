@@ -4,6 +4,10 @@ class Pinchos {
     private val llegadas = DoubleArray(CAPACIDAD)
     private val arriba = BooleanArray(CAPACIDAD)
     private val resueltos = BooleanArray(CAPACIDAD)
+    private val pares = BooleanArray(CAPACIDAD)
+    private val rotos = BooleanArray(CAPACIDAD)
+    private val centros = FloatArray(CAPACIDAD)
+    private val extensiones = FloatArray(CAPACIDAD)
 
     var cantidad = 0
         private set
@@ -14,6 +18,14 @@ class Pinchos {
 
     fun resuelto(i: Int) = resueltos[i]
 
+    fun esPar(i: Int) = pares[i]
+
+    fun roto(i: Int) = rotos[i]
+
+    fun centro(i: Int) = centros[i]
+
+    fun extension(i: Int) = extensiones[i]
+
     fun reiniciar() {
         cantidad = 0
     }
@@ -23,8 +35,24 @@ class Pinchos {
         llegadas[cantidad] = llegadaMs
         arriba[cantidad] = enElTecho
         resueltos[cantidad] = false
+        pares[cantidad] = false
+        rotos[cantidad] = false
         cantidad++
         return true
+    }
+
+    fun agregarPar(llegadaMs: Double, centro: Float, extension: Float): Boolean {
+        if (cantidad >= CAPACIDAD) return false
+        centros[cantidad] = centro
+        extensiones[cantidad] = extension
+        if (!agregar(llegadaMs, false)) return false
+        pares[cantidad - 1] = true
+        return true
+    }
+
+    fun romper(i: Int) {
+        rotos[i] = true
+        resueltos[i] = true
     }
 
     fun marcarResuelto(i: Int) {
@@ -50,6 +78,10 @@ class Pinchos {
                 llegadas[escritos] = llegadas[i]
                 arriba[escritos] = arriba[i]
                 resueltos[escritos] = resueltos[i]
+                pares[escritos] = pares[i]
+                rotos[escritos] = rotos[i]
+                centros[escritos] = centros[i]
+                extensiones[escritos] = extensiones[i]
             }
             escritos++
         }
@@ -57,7 +89,7 @@ class Pinchos {
     }
 
     companion object {
-        const val CAPACIDAD = 12
+        const val CAPACIDAD = 16
         const val ALTURA = 0.10f
         const val MEDIO_ANCHO_MS = 110.0
         const val MS_VISIBLE_DESPUES = 500.0

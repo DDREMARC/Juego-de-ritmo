@@ -47,13 +47,13 @@ class PrecisionDeToqueTest {
         assertEquals(1, n.aciertos)
     }
 
-    @Test fun `una caida de memoria que cambia de lider igual se puede fallar`() {
+    @Test fun `una caida de memoria que cambia de lider no cuesta vida`() {
         val n = JuegoDeNotas()
         n.carrilLiderAhora = 0
         n.agregarCaida(0, 1000.0, 1.0, deMemoria = true)
         n.carrilLiderAhora = 2
         n.avanzar(1300.0)
-        assertEquals(1, n.fallos)
+        assertEquals(0, n.fallos)
     }
 
     private class Cuenta(var perfectos: Int = 0, var greats: Int = 0, var malos: Int = 0)

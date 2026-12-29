@@ -2,6 +2,7 @@ package com.dremarc.juegoderitmo
 
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -15,7 +16,10 @@ private val RALO = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO) { if (it == 3
 
 private class Banco(val bpm: Int = 120, conRitmo: Boolean = true, val espectro: FloatArray = PLANO, val gravesCada: Int = 1, val bandasDeLosGolpes: IntArray = intArrayOf(0, 2), val todasLasBandas: Boolean = false, val generador: ((Double) -> BooleanArray)? = null) {
     val mundo = MundoLateral()
-    val partida = Partida(mundo).also { it.conPortal = false }
+    val partida = Partida(mundo).also {
+        it.conPortal = false
+        it.orbes.habilitados = false
+    }
     val periodo = 60000.0 / bpm
     private val ritmo = conRitmo
     private var proximoPulso = 0.0
@@ -202,11 +206,23 @@ private fun esquivador(b: Banco) {
     p.mover(objetivoDelBot(p, p.jugadorY, 1.2f))
 }
 
-private fun seguirElPasillo(b: Banco) {
+private fun seguirElCentro(b: Banco) {
     val p = b.partida
     val xMira = MundoLateral.X_JUGADOR + 0.03f
     val objetivo = (b.mundo.perfil.sueloEn(xMira) + b.mundo.perfil.techoEn(xMira)) / 2f
     p.sostenido = (p.ola.y < objetivo) != p.ola.invertida
+}
+
+private fun seguirElPasillo(b: Banco) {
+    val p = b.partida
+    val xMira = MundoLateral.X_JUGADOR + 0.03f
+    val delCentro = (b.mundo.perfil.sueloEn(xMira) + b.mundo.perfil.techoEn(xMira)) / 2f
+    val delHueco = p.balas.objetivoY(MundoLateral.X_JUGADOR)
+    val bajo = max(b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR), b.mundo.perfil.sueloEn(xMira + 0.03f)) + Ola.RADIO_GRANDE + 0.015f
+    val alto = min(b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR), b.mundo.perfil.techoEn(xMira + 0.03f)) - Ola.RADIO_GRANDE - 0.015f
+    val objetivo = if (delHueco.isNaN()) delCentro else if (alto > bajo) delHueco.coerceIn(bajo, alto) else delCentro
+    val proyectada = p.ola.y + p.ola.velocidadVertical * 0.12f
+    p.sostenido = (proyectada < objetivo) != p.ola.invertida
 }
 
 class PartidaTest {
@@ -694,6 +710,49 @@ class PartidaTest {
         assertEquals(FaseDePartida.TERMINADA, b.partida.fase)
     }
 
+    @Test fun `en la ola un toque sobre un golpe da Great y suma puntos sin tocar la vida`() {
+        val b = Banco(bpm = 120, conRitmo = false)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        seguirElPasillo(b)
+        b.cuadro(golpeExtra = true)
+        val vidas = b.partida.vertices
+        val puntos = b.partida.puntos
+        assertEquals(Acierto.BIEN, b.partida.tocarEnLaOla())
+        seguirElPasillo(b)
+        b.cuadro()
+        assertEquals(Acierto.BIEN, b.partida.aciertoDeNotaAhora)
+        assertTrue(b.partida.puntos > puntos)
+        assertEquals(vidas, b.partida.vertices)
+    }
+
+    @Test fun `en la ola un toque lejos del ritmo no da nada y no cuesta vida`() {
+        val b = Banco(bpm = 120, conRitmo = false)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        seguirElCentro(b)
+        b.cuadro(golpeExtra = true)
+        repeat(30) {
+            seguirElCentro(b)
+            b.cuadro()
+        }
+        val vidas = b.partida.vertices
+        val puntos = b.partida.puntos
+        assertEquals(Acierto.NADA, b.partida.tocarEnLaOla())
+        seguirElCentro(b)
+        b.cuadro()
+        assertEquals(Acierto.NADA, b.partida.aciertoDeNotaAhora)
+        assertEquals(puntos, b.partida.puntos)
+        assertEquals(vidas, b.partida.vertices)
+    }
+
+    @Test fun `fuera de la ola tocarEnLaOla no hace nada`() {
+        val b = Banco(bpm = 120, conRitmo = false)
+        jugarHastaEstarJugando(b)
+        b.cuadro(golpeExtra = true)
+        if (!b.partida.modo.enOla) assertEquals(Acierto.NADA, b.partida.tocarEnLaOla())
+    }
+
     @Test fun `en la ola los choques se olvidan tras seis segundos sin tocar el muro`() {
         val b = Banco(bpm = 120)
         jugarHastaEstarJugando(b)
@@ -717,6 +776,34 @@ class PartidaTest {
         }
         assertEquals(0, b.partida.golpesDeMuro)
         assertTrue(libres >= 60 * 5)
+    }
+
+    @Test fun `al crecer la ola pegada al muro se mete dentro del pasillo`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        repeat(60 * 2) {
+            seguirElPasillo(b)
+            b.cuadro()
+        }
+        val suelo = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
+        val techo = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+        assertTrue(techo - suelo > 2f * Ola.RADIO_GRANDE)
+        b.partida.ola.tamano.avanzar(10f, 1f)
+        val chico = b.partida.ola.radio
+        b.partida.ola.y = techo - chico
+        b.partida.sostenido = false
+        b.cuadro()
+        b.partida.ola.tamano.avanzar(10f, 0f)
+        b.partida.ola.y = techo - chico
+        val vidas = b.partida.vertices
+        b.cuadro()
+        val s2 = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
+        val t2 = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
+        val r = b.partida.ola.radio
+        assertTrue(b.partida.ola.y - r >= s2 - 0.0001f)
+        assertTrue(b.partida.ola.y + r <= t2 + 0.0001f)
+        assertEquals(vidas, b.partida.vertices)
     }
 
     @Test fun `al entrar a la ola la ola nace dentro del pasillo y hay un momento de gracia`() {
@@ -1096,6 +1183,76 @@ class PartidaTest {
         assertEquals(2, vistas.size)
     }
 
+    private fun entrarEnLaNave(b: Banco) {
+        var intentos = 0
+        while (!(b.partida.modo.escena == Escena.OLA && b.partida.nave) && intentos < 20) {
+            if (b.partida.modo.escena == Escena.OLA) irAEscena(b, Escena.ORBE)
+            irAEscena(b, Escena.OLA)
+            intentos++
+        }
+        assertTrue(b.partida.nave)
+    }
+
+    @Test fun `la nave recibe compuertas de balas al ritmo y se pasan sin dano siguiendo el hueco`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        entrarEnLaNave(b)
+        val vidas = b.partida.vertices
+        val esquivadasAntes = b.partida.esquivadas
+        val llegadas = ArrayList<Double>()
+        var ultimaId = -1
+        var c = 0
+        while (c < 60 * 70 && b.partida.modo.escena == Escena.OLA && b.partida.nave) {
+            b.cuadro()
+            esquivador(b)
+            val balas = b.partida.balas
+            for (i in 0 until balas.cantidad) {
+                if (balas.id(i) > ultimaId) {
+                    ultimaId = balas.id(i)
+                    llegadas.add(balas.llegada(i))
+                }
+            }
+            c++
+        }
+        assertTrue("colocadas ${b.partida.balas.colocadas}", b.partida.balas.colocadas >= 5)
+        assertEquals(vidas, b.partida.vertices)
+        assertTrue(b.partida.esquivadas - esquivadasAntes >= 3)
+        var alRitmo = 0
+        for (k in 1 until llegadas.size) {
+            val pasos = (llegadas[k] - llegadas[k - 1]) / b.periodo
+            if (abs(pasos - Math.round(pasos)) * b.periodo < 45.0) alRitmo++
+        }
+        assertTrue("al ritmo $alRitmo de ${llegadas.size - 1}", llegadas.size >= 4 && alRitmo >= (llegadas.size - 1) * 0.7)
+    }
+
+    @Test fun `la nave y la ola no llevan balas fuera de la nave ni al cambiar de escena`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        entrarEnLaNave(b)
+        b.correr(30f) { esquivador(it) }
+        irAEscena(b, Escena.ORBE)
+        assertEquals(0, b.partida.balas.cantidad)
+    }
+
+    @Test fun `en el orbe los orbes atacantes aparecen con sus tres ataques y respetan los topes`() {
+        val b = Banco(bpm = 120, espectro = LLENO, todasLasBandas = true)
+        b.partida.orbes.habilitados = true
+        jugarHastaEstarJugando(b)
+        val tipos = HashSet<Int>()
+        var maxOrbes = 0
+        b.correr(150f) { banco ->
+            esquivador(banco)
+            val o = banco.partida.orbes
+            maxOrbes = max(maxOrbes, o.cantidadDeOrbes)
+            for (i in 0 until o.cantidadDeOrbes) tipos.add(o.tipoDelOrbe(i))
+            assertTrue(o.cantidadDeDisparos <= OrbesAtacantes.CAPACIDAD_DE_DISPAROS)
+            if (banco.partida.modo.escena != Escena.ORBE) assertEquals(0, o.cantidadDeOrbes)
+        }
+        assertTrue("disparos ${b.partida.orbes.disparosTotales}", b.partida.orbes.disparosTotales > 0)
+        assertTrue(maxOrbes in 1..OrbesAtacantes.MAXIMO_DE_ORBES)
+        assertTrue(tipos.size >= 2)
+    }
+
     private fun irAMonigote(b: Banco) {
         b.partida.modo.pedirCambio(Escena.MONIGOTE)
         var c = 0
@@ -1144,6 +1301,87 @@ class PartidaTest {
             if (bpm == 174) assertTrue("vueltas $vueltas", vueltas >= 1)
             if (bpm == 174) assertTrue("pares $pares", pares > 0)
         }
+    }
+
+    @Test fun `en el monigote salen pares de circulos pasables y mas pinchos que antes`() {
+        val b = Banco(bpm = 140, espectro = LLENO, gravesCada = 2)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        val vidas = b.partida.vertices
+        val vistos = HashSet<Double>()
+        var pares = 0
+        var pinchos = 0
+        b.correr(120f) { banco ->
+            botDelMonigote(banco.partida)
+            val p = banco.partida
+            for (i in 0 until p.pinchos.cantidad) {
+                if (vistos.add(p.pinchos.llegada(i))) {
+                    if (p.pinchos.esPar(i)) pares++ else pinchos++
+                }
+            }
+        }
+        assertTrue("pares $pares", pares >= 5)
+        assertTrue("pinchos $pinchos", pinchos >= 25)
+        assertTrue("vidas ${b.partida.vertices} de $vidas", b.partida.vertices >= vidas - 1 && b.partida.fase == FaseDePartida.JUGANDO)
+    }
+
+    @Test fun `mantener el empuje sube al monigote y suelta notas`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.empujePedido = true
+        var maximo = 0f
+        var notas = 0
+        var tonos = HashSet<Int>()
+        b.correr(1.0f) { banco ->
+            val p = banco.partida
+            maximo = maxOf(maximo, p.monigote.alturaSobreLaSuperficie)
+            notas = maxOf(notas, p.lluvia.cantidadViva())
+            for (i in 0 until NotasDelMonigote.CAPACIDAD) if (p.lluvia.viva(i)) tonos.add(p.lluvia.indice(i))
+        }
+        assertTrue("subio $maximo", maximo > 0.15f)
+        assertTrue("notas $notas", notas >= 2)
+        assertTrue(tonos.all { it in 0 until NotasDelMonigote.CANTIDAD_DE_TONOS })
+    }
+
+    @Test fun `sin mantener no hay notas ni empuje`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.empujePedido = false
+        var notas = 0
+        b.correr(2f) { banco -> notas = maxOf(notas, banco.partida.lluvia.cantidadViva()) }
+        assertEquals(0, notas)
+    }
+
+    @Test fun `la embestida solo va en el monigote y tiene enfriamiento`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        assertFalse("fuera del modo", b.partida.embestir())
+        irAMonigote(b)
+        assertTrue(b.partida.embestir())
+        assertFalse("enfriamiento", b.partida.embestir())
+        b.correr(0.3f)
+        assertTrue(b.partida.embestida.x > 0.05f)
+        assertFalse(b.partida.embestida.puede)
+    }
+
+    @Test fun `el planeo del monigote ya no depende de sostener sino del gesto`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = false
+        jugarHastaEstarJugando(b)
+        irAMonigote(b)
+        b.partida.sostenido = true
+        b.partida.planeoPedido = false
+        b.correr(0.1f)
+        assertFalse(b.partida.monigote.planeando)
+        b.partida.planeoPedido = true
+        b.correr(0.1f)
+        assertTrue(b.partida.monigote.planeando)
     }
 
     @Test fun `el monigote no recibe dano si no hay pinchos en su lado y quedarse quieto si lo cuesta`() {

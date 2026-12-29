@@ -100,6 +100,10 @@ class MemoriaDeCanciones(
     private val indice = IndiceDeHashes()
     private val ritmoTmp = DoubleArray(3)
     private var sucio = false
+    private var hashAbierto = 0L
+    private var hayAbierto = false
+    private var hashOmitido = 0L
+    private var hayOmitido = false
     private var cargado = false
 
     val tamano: Int
@@ -192,6 +196,9 @@ class MemoriaDeCanciones(
     @Synchronized
     fun abrir(hash: Long, duracionMs: Long, titulo: String, artista: String): Recuerdo? {
         cargar()
+        hashAbierto = hash
+        hayAbierto = true
+        hayOmitido = false
         val e = buscar(hash, duracionMs)
         var res: Recuerdo? = null
         if (e != null) {
@@ -237,6 +244,7 @@ class MemoriaDeCanciones(
     @Synchronized
     fun ponerRitmo(hash: Long, duracionMs: Long, titulo: String, artista: String, ritmo: RitmoGuardado, desfaseMs: Int = 0): Boolean {
         cargar()
+        if (hayOmitido && hashOmitido == hash) return false
         val t = recortar(titulo)
         if (t.isEmpty() || duracionMs <= 0L || duracionMs > RegistroDeNotas.MAX_DURACION_MS) return false
         if (!(ritmo.periodoMs in PERIODO_MINIMO_MS..PERIODO_MAXIMO_MS) || !(ritmo.faseMs >= 0.0 && ritmo.faseMs < ritmo.periodoMs)) return false
@@ -272,6 +280,7 @@ class MemoriaDeCanciones(
         confianza: Float = 1f,
     ): Boolean {
         cargar()
+        if (hayOmitido && hashOmitido == hash) return false
         val t = recortar(titulo)
         val a = recortar(artista)
         if (t.isEmpty() || duracionMs <= 0L || duracionMs > RegistroDeNotas.MAX_DURACION_MS || notas.cantidad == 0) return false
@@ -418,6 +427,23 @@ class MemoriaDeCanciones(
     }
 
     @Synchronized
+    fun borrar(hash: Long, duracionMs: Int): Boolean {
+        cargar()
+        val p = indice.buscar(hash, duracionMs.toLong(), 0L)
+        if (p < 0 || p >= entradas.size) return false
+        val e = entradas[p]
+        if (e.hash != hash || e.duracionMs != duracionMs) return false
+        entradas.removeAt(p)
+        sucio = true
+        reindexar()
+        if (hayAbierto && hashAbierto == hash) {
+            hashOmitido = hash
+            hayOmitido = true
+        }
+        return true
+    }
+
+    @Synchronized
     fun contarCaducadas(dias: Int): Int {
         cargar()
         if (dias <= 0) return 0
@@ -438,7 +464,9 @@ class MemoriaDeCanciones(
         val fechas = LongArray(n) { ordenadas[it].ultimoMs }
         val porcentajes = IntArray(n) { FusionDeNotas.porcentaje(ordenadas[it].mascara, ordenadas[it].duracionMs) }
         val veces = IntArray(n) { ordenadas[it].escuchas }
-        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces)
+        val hashes = LongArray(n) { ordenadas[it].hash }
+        val duraciones = IntArray(n) { ordenadas[it].duracionMs }
+        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces, hashes, duraciones)
     }
 
     @Synchronized

@@ -459,6 +459,32 @@ class CancionesCapturadasTest {
         assertEquals("Artista", snap.artistas[0])
     }
 
+    @Test
+    fun appNoPermitidaOMusicaFalsaNoDejaRastroEnElArchivo() {
+        for (variante in 0..1) {
+            val almacen = AlmacenEnMemoria()
+            val previa = memoria(almacen)
+            val r = RegistroDeNotas()
+            r.iniciar(100_000L)
+            for (t in 0 until 90_000 step 500) {
+                r.alPosicion(t.toLong())
+                r.onHit(t.toLong(), (t / 500) % 3)
+            }
+            assertTrue(previa.put(5L, 100_000L, r, "Otra", "X"))
+            assertTrue(previa.save())
+            val antes = almacen.datos!!.copyOf()
+            val escriturasAntes = almacen.escrituras
+            val mem = MemoriaDeLaCancion({ memoria(almacen) }, { it.run() })
+            val base = ficha("Video", 0L)
+            val f = if (variante == 0) base.copy(appDeMusica = false) else base.copy(esMusica = false)
+            correrCancion(mem, f, 12, 500.0, 123.0, 0.9f)
+            mem.alPausar()
+            assertEquals(escriturasAntes, almacen.escrituras)
+            assertTrue(antes.contentEquals(almacen.datos!!))
+            assertEquals(1, memoria(almacen).tamano)
+        }
+    }
+
     private fun MemoriaDeLaCancion.cobertura(): Float = coberturaGrabada
 
     @Test

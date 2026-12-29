@@ -96,4 +96,124 @@ class MonigoteTest {
         assertTrue(m.vy > antes)
         assertTrue(m.vy < 0f)
     }
+
+    @Test fun `mantener el empuje sube desde el suelo y despega`() {
+        val m = Monigote()
+        m.empujando = true
+        repeat(20) { m.avanzar(CUADRO) }
+        assertTrue(m.propulsando)
+        assertFalse(m.enSuelo)
+        assertTrue("y ${m.y}", m.y > Monigote.SUELO_Y + 0.05f)
+        assertTrue(m.vy > 0f)
+        assertEquals("tras despegar queda un salto", 1, m.saltos)
+    }
+
+    @Test fun `el empuje esta limitado en velocidad y no sale de la pista`() {
+        val m = Monigote()
+        m.empujando = true
+        var maximo = 0f
+        repeat(400) {
+            m.avanzar(CUADRO)
+            maximo = maxOf(maximo, m.vy)
+            assertTrue(m.y <= Monigote.TECHO_Y - Monigote.CABEZA + 1e-4f)
+        }
+        assertTrue("vy $maximo", maximo <= Monigote.VELOCIDAD_MAXIMA_DE_EMPUJE + 1e-4f)
+    }
+
+    @Test fun `el combustible se acaba y el monigote vuelve a caer`() {
+        val m = Monigote()
+        m.empujando = true
+        var cuadros = 0
+        while (m.combustible > 0f && cuadros < 600) {
+            m.avanzar(CUADRO)
+            cuadros++
+        }
+        val segundos = cuadros * CUADRO
+        assertTrue("segundos $segundos", segundos in 1.0f..2.0f)
+        m.avanzar(CUADRO)
+        assertFalse(m.propulsando)
+        repeat(15) {
+            m.avanzar(CUADRO)
+            assertFalse("sigue apagado aunque se mantenga", m.propulsando)
+        }
+        m.empujando = false
+        repeat(300) { m.avanzar(CUADRO) }
+        assertTrue(m.enSuelo)
+    }
+
+    @Test fun `el combustible se recarga en el suelo mucho mas rapido que en el aire`() {
+        val aire = Monigote()
+        aire.saltar()
+        aire.empujando = true
+        repeat(40) { aire.avanzar(CUADRO) }
+        aire.empujando = false
+        val antesAire = aire.combustible
+        repeat(5) { aire.avanzar(CUADRO) }
+        val ganoAire = aire.combustible - antesAire
+        val suelo = Monigote()
+        suelo.empujando = true
+        repeat(40) { suelo.avanzar(CUADRO) }
+        suelo.empujando = false
+        var cuadros = 0
+        while (!suelo.enSuelo && cuadros < 600) { suelo.avanzar(CUADRO); cuadros++ }
+        val antesSuelo = suelo.combustible
+        repeat(30) { suelo.avanzar(CUADRO) }
+        assertTrue("aire $ganoAire", ganoAire < 0.02f)
+        assertTrue("suelo ${suelo.combustible - antesSuelo}", suelo.combustible - antesSuelo > 0.4f)
+    }
+
+    @Test fun `con la gravedad invertida el empuje va hacia el suelo`() {
+        val m = Monigote()
+        m.invertir()
+        while (m.cayendoAlOtroLado) m.avanzar(CUADRO)
+        assertTrue(m.invertido)
+        m.empujando = true
+        repeat(20) { m.avanzar(CUADRO) }
+        assertTrue(m.propulsando)
+        assertTrue("vy ${m.vy}", m.vy < 0f)
+        assertTrue("y ${m.y}", m.y < Monigote.TECHO_Y - 0.05f)
+    }
+
+    @Test fun `el empuje es simetrico entre las dos gravedades`() {
+        val normal = Monigote()
+        normal.empujando = true
+        repeat(30) { normal.avanzar(CUADRO) }
+        val invertido = Monigote()
+        invertido.invertir()
+        while (invertido.cayendoAlOtroLado) invertido.avanzar(CUADRO)
+        invertido.empujando = true
+        repeat(30) { invertido.avanzar(CUADRO) }
+        assertEquals(normal.alturaSobreLaSuperficie, invertido.alturaSobreLaSuperficie, 1e-3f)
+    }
+
+    @Test fun `no se empuja mientras cae al otro lado`() {
+        val m = Monigote()
+        m.empujando = true
+        m.avanzar(CUADRO)
+        m.invertir()
+        m.avanzar(CUADRO)
+        assertFalse(m.propulsando)
+    }
+
+    @Test fun `empujar y planear a la vez no frena la subida`() {
+        val m = Monigote()
+        m.saltar()
+        repeat(40) { m.avanzar(CUADRO) }
+        m.planeando = true
+        m.empujando = true
+        val antes = m.vy
+        m.avanzar(CUADRO)
+        assertTrue(m.vy > antes)
+    }
+
+    @Test fun `copiarDe copia el estado del empuje`() {
+        val a = Monigote()
+        a.empujando = true
+        repeat(10) { a.avanzar(CUADRO) }
+        val b = Monigote()
+        b.copiarDe(a)
+        assertEquals(a.combustible, b.combustible, 0f)
+        assertEquals(a.propulsando, b.propulsando)
+        assertEquals(a.empujando, b.empujando)
+    }
 }

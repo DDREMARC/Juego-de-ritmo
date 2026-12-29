@@ -130,16 +130,29 @@ class MusicaSonando(private val contexto: Context) {
         if (sonando.isEmpty()) {
             rachaDeExceso = 0
             val elegida = sesiones.firstOrNull { it.metadata != null } ?: return null
-            return fichaDe(elegida, ahora)
+            val pausada = fichaDe(elegida, ahora) ?: return null
+            return if (pausada.appDeMusica) pausada else pausada.copy(esMusica = false)
         }
         if (sonando.size == 1 && sonando[0].metadata == null) return null
         val fichas = ArrayList<FichaDeMusica>(sonando.size)
         for (c in sonando) {
-            fichas.add(fichaDe(c, ahora) ?: FichaDeMusica("", "", nombres.de(c.packageName), 0L, 0L, true))
+            fichas.add(fichaDe(c, ahora) ?: sinDatos(c))
         }
         val configs = vigia.leerConfiguraciones()
         rachaDeExceso = if (DecisionDeMusica.hayExceso(configs, fichas)) rachaDeExceso + 1 else 0
         return DecisionDeMusica.evaluar(configs, fichas, vigia.msDesdeSonidoAjeno(ahora), rachaDeExceso).ficha
+    }
+
+    private fun appPermitida(c: MediaController): Boolean {
+        val paquete: String? = c.packageName
+        if (paquete.isNullOrBlank()) return false
+        return ListaDeAppsDeMusica.permitida(paquete, nombres.de(paquete))
+    }
+
+    private fun sinDatos(c: MediaController): FichaDeMusica {
+        val paquete: String? = c.packageName
+        val nombre = if (paquete.isNullOrBlank()) "" else nombres.de(paquete)
+        return FichaDeMusica("", "", nombre, 0L, 0L, true, appDeMusica = appPermitida(c))
     }
 
     private fun fichaDe(elegida: MediaController, ahora: Long): FichaDeMusica? {
@@ -164,6 +177,7 @@ class MusicaSonando(private val contexto: Context) {
             duracionMs = duracion,
             posicionMs = posicion,
             reproduciendo = suena,
+            appDeMusica = appPermitida(elegida),
         )
     }
 

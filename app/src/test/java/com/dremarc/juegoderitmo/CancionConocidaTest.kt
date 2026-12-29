@@ -33,14 +33,15 @@ class CancionConocidaTest {
         }
         val g = BooleanArray(3)
         var pos = 0.0
+        var espectro = ESPECTRO
         val vistas = HashMap<Long, Int>()
         val teclasVistas = BooleanArray(3)
 
         fun cuadro() {
             pos += 1000.0 * DT
-            mundo.avanzar(DT, true, 40f, ESPECTRO[0], ESPECTRO[ESPECTRO.size - 1], ESPECTRO, false, 0.7f)
+            mundo.avanzar(DT, true, 40f, espectro[0], espectro[espectro.size - 1], espectro, false, 0.7f)
             partida.posicionDeLaCancionMs = pos.toLong()
-            partida.avanzar(DT, true, 0f, false, ESPECTRO, 0f, false, g)
+            partida.avanzar(DT, true, 0f, false, espectro, 0f, false, g)
             val p = partida
             for (i in 0 until p.cantidadDeNotasCayendo) {
                 val k = p.teclaDeNotaCayendo(i)
@@ -55,7 +56,7 @@ class CancionConocidaTest {
         var t = 2000
         var i = 0
         while (t < segundos * 1000) {
-            val k = ((t / LiderDeMemoria.SEGMENTO_MS) % 3).let { if (i % 5 == 0) (it + 1) % 3 else it }
+            val k = ((t / TeclasDeMemoria.SEGMENTO_MS) % 3).let { if (i % 5 == 0) (it + 1) % 3 else it }
             notas.add(Triple(t, k, 0))
             t += pasoMs
             i++
@@ -195,6 +196,84 @@ class CancionConocidaTest {
         assertTrue("retiradas ${b.partida.caidasRetiradas}", b.partida.caidasRetiradas > 0)
         b.partida.reiniciar()
         assertEquals(0, b.partida.caidasRetiradas)
+    }
+
+    private fun intensa(segundos: Int, pasoMs: Int): List<Triple<Int, Int, Int>> {
+        val notas = ArrayList<Triple<Int, Int, Int>>()
+        var t = 2000
+        while (t < segundos * 1000) {
+            for (k in 0 until 3) notas.add(Triple(t + k * 10, k, 0))
+            t += pasoMs
+        }
+        return notas
+    }
+
+    @Test fun `una seccion intensa deja caer notas de varias teclas a la vez`() {
+        val b = Banco(FuenteFalsa(intensa(60, 500)))
+        var maxTeclas = 0
+        repeat(60 * 40) {
+            b.cuadro()
+            val p = b.partida
+            if (p.fase == FaseDePartida.JUGANDO) {
+                val k = HashSet<Int>()
+                for (i in 0 until p.cantidadDeNotasCayendo) k.add(p.teclaDeNotaCayendo(i))
+                if (k.size > maxTeclas) maxTeclas = k.size
+            }
+        }
+        println("SIM maximo de teclas con notas a la vez $maxTeclas")
+        assertTrue("teclas $maxTeclas", maxTeclas >= 2)
+    }
+
+    @Test fun `dos notas de teclas distintas a la vez se juzgan cada una en su carril y dan una palabra por carril`() {
+        val b = Banco(FuenteFalsa(intensa(60, 500)))
+        var verificado = false
+        for (c in 0 until 60 * 40) {
+            b.cuadro()
+            val p = b.partida
+            if (p.fase != FaseDePartida.JUGANDO || verificado) continue
+            var a = -1
+            var z = -1
+            for (i in 0 until p.cantidadDeNotasCayendo) {
+                if (p.estadoDeNotaCayendo(i) == Partida.TOCADA) continue
+                for (j in 0 until p.cantidadDeNotasCayendo) {
+                    if (i == j || p.estadoDeNotaCayendo(j) == Partida.TOCADA) continue
+                    if (p.teclaDeNotaCayendo(i) < p.teclaDeNotaCayendo(j) && kotlin.math.abs(p.objetivoDeNotaCayendoMs(i) - p.objetivoDeNotaCayendoMs(j)) < 40.0 && kotlin.math.abs(p.objetivoDeNotaCayendoMs(i) - p.tiempoMs) < 20.0) {
+                        a = p.teclaDeNotaCayendo(i)
+                        z = p.teclaDeNotaCayendo(j)
+                    }
+                }
+            }
+            if (a < 0) continue
+            val ra = p.tocarNota(a)
+            val rz = p.tocarNota(z)
+            assertTrue(ra != Acierto.NADA)
+            assertTrue(rz != Acierto.NADA)
+            b.cuadro()
+            assertTrue(p.aciertoDelCarrilAhora[a] != Acierto.NADA)
+            assertTrue(p.aciertoDelCarrilAhora[z] != Acierto.NADA)
+            val otra = 3 - a - z
+            assertEquals(Acierto.NADA, p.aciertoDelCarrilAhora[otra])
+            assertEquals(2, p.aciertoDelCarrilAhora.count { it != Acierto.NADA })
+            verificado = true
+        }
+        assertTrue(verificado)
+    }
+
+    @Test fun `un toque en una tecla sin nota cae como huerfano y marca fallo solo en su carril`() {
+        val b = Banco(FuenteFalsa(listOf(Triple(10_000, 2, 0))))
+        b.espectro = FloatArray(ESPECTRO.size)
+        repeat(60 * 3) { b.cuadro() }
+        b.partida.tocarNota(0)
+        var falloEn0 = false
+        var falloEnOtra = false
+        repeat(60) {
+            b.cuadro()
+            if (b.partida.falloDelCarrilAhora[0]) falloEn0 = true
+            if (b.partida.falloDelCarrilAhora[1] || b.partida.falloDelCarrilAhora[2]) falloEnOtra = true
+            assertEquals(0, b.partida.aciertoDelCarrilAhora.count { it != Acierto.NADA })
+        }
+        assertTrue(falloEn0)
+        assertFalse(falloEnOtra)
     }
 
     @Test fun `las ventanas en milisegundos`() {

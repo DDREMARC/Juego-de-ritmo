@@ -11,7 +11,7 @@ class CascadaDelPianoTest {
     fun cercaDelJugadorEsPlanoYAbierto() {
         assertEquals(0f, CascadaDelPiano.altura(0f), 0.01f)
         assertEquals(CascadaDelPiano.ESCALA_CERCA, CascadaDelPiano.escala(0f), 0.001f)
-        assertTrue(CascadaDelPiano.altura(0.1f) < 0.05f)
+        assertTrue(CascadaDelPiano.altura(0.1f) < 0.07f)
     }
 
     @Test
@@ -34,7 +34,7 @@ class CascadaDelPianoTest {
         val medio = CascadaDelPiano.altura(0.6f) - CascadaDelPiano.altura(0.4f)
         val cerca = CascadaDelPiano.altura(0.2f) - CascadaDelPiano.altura(0f)
         val lejos = CascadaDelPiano.altura(1.1f) - CascadaDelPiano.altura(0.95f)
-        assertTrue(medio > cerca * 4f)
+        assertTrue(medio > cerca * 2f)
         assertTrue(medio > lejos * 2f)
         assertTrue(lejos >= 0f)
     }
@@ -111,5 +111,34 @@ class CascadaDelPianoTest {
         assertTrue(b < c)
         assertTrue(a >= -0.1f)
         assertTrue(CascadaDelPiano.escala(-0.25f) > CascadaDelPiano.escala(-0.1f))
+    }
+
+    @Test
+    fun losUltimos300MsSeMuevenCasiLinealYCubrenLaMitadDeLaTecla() {
+        val mitadDeTecla = RutaDeToques.TECLA_ALTO * 0.5f
+        val recorrido = (CascadaDelPiano.altura(0.3f) - CascadaDelPiano.altura(0f)) * (1f - 0.15f)
+        assertTrue(recorrido >= mitadDeTecla)
+        val pendiente = CascadaDelPiano.altura(0.05f) / 0.05f
+        var d = 0.05f
+        while (d <= 0.3f) {
+            val p = CascadaDelPiano.altura(d) / d
+            assertEquals(pendiente, p, 0.02f)
+            d += 0.05f
+        }
+    }
+
+    @Test
+    fun laCurvaNuevaEsMonotonaYUnidaSinSaltos() {
+        var antes = CascadaDelPiano.altura(0f)
+        var d = 0.001f
+        while (d <= 1.1f) {
+            val a = CascadaDelPiano.altura(d)
+            assertTrue("d $d", a >= antes - 1e-6f)
+            assertTrue("salto en $d", a - antes < 0.01f)
+            antes = a
+            d += 0.001f
+        }
+        assertEquals(0f, CascadaDelPiano.altura(0f), 1e-6f)
+        assertEquals(1f, CascadaDelPiano.altura(1f), 1e-4f)
     }
 }

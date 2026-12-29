@@ -16,6 +16,7 @@ class Partida(
     val ola: Ola = Ola(),
     val notas: JuegoDeNotas = JuegoDeNotas(),
     val velocidadCancion: VelocidadDeLaCancion = VelocidadDeLaCancion(),
+    val ritmoDeLaOla: RitmoDeLaOla = RitmoDeLaOla(),
     val monigote: Monigote = Monigote(),
     val pinchos: Pinchos = Pinchos(),
 ) {
@@ -55,12 +56,33 @@ class Partida(
         private set
     var aciertoDeOidoAhora = false
         private set
+    var aciertoSecundarioAhora = Acierto.NADA
+        private set
+    var carrilDelSecundarioAhora = -1
+        private set
+    var secundarioDeOidoAhora = false
+        private set
     var neutroDeNotaAhora = false
         private set
     var carrilDelNeutroAhora = -1
         private set
     var aspecto = 2.2f
     var sostenido = false
+    var empujePedido = false
+    var planeoPedido = false
+    val embestida = EmbestidaDelMonigote()
+    val balas = BalasDeLaNave()
+    val orbes = OrbesAtacantes()
+    private var llegadaPlaneadaDeBalaMs = Double.NaN
+    private var ultimaLlegadaDeBalaMs = Double.NEGATIVE_INFINITY
+    private var segundosDeNave = 0f
+    val lluvia = NotasDelMonigote()
+    var indiceDeNota = 0
+        private set
+    var notasRotas = 0
+        private set
+    var embestidaAhora = false
+        private set
     var retrasoMs = 0.0
     var conPortal = true
     var carrilDelAciertoAhora = -1
@@ -74,8 +96,8 @@ class Partida(
     var posicionDeLaCancionMs = -1L
     var puente: PuenteConLaApp? = null
     val calibrador = CalibradorDeSincronia()
-    val bonoDeReflejoAhora = IntArray(3)
-    private val bonoDeReflejoPendiente = IntArray(3)
+    val bonoDeReflejoAhora = IntArray(CARRILES_DEL_JUEGO)
+    private val bonoDeReflejoPendiente = IntArray(CARRILES_DEL_JUEGO)
     var nivelGraves = 0f
         private set
     var nivelAgudos = 0f
@@ -197,7 +219,7 @@ class Partida(
         }
 
     val velocidadDeLaOla: Float
-        get() = mundo.velocidad * aspecto
+        get() = mundo.velocidad * aspecto * ritmoDeLaOla.factor
 
     val invulnerable: Boolean
         get() = tiempoMs < invulnerableHastaMs
@@ -216,6 +238,9 @@ class Partida(
     private var escenaAnterior = Escena.ORBE
     private var olaActiva = false
     private var acierroPendiente = Acierto.NADA
+    private var secundarioPendiente = Acierto.NADA
+    private var carrilSecundarioPendiente = -1
+    private var secundarioDeOidoPendiente = false
     private var deOidoPendiente = false
     private var neutroPendiente = false
     private var carrilNeutroPendiente = -1
@@ -225,14 +250,17 @@ class Partida(
     private var graciaHastaMs = 0.0
     private var pianoPreparado = false
     private var ultimoCastigoPorTocarMs = Double.NEGATIVE_INFINITY
-    private val teclasAbajo = BooleanArray(3)
-    private val tapHuerfano = DoubleArray(3) { Double.NEGATIVE_INFINITY }
-    private val tapHuerfanoEnRafaga = BooleanArray(3)
-    private val ultimoToquePorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
-    private val ultimoMaloPorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private val teclasAbajo = BooleanArray(CARRILES_DEL_JUEGO)
+    private val tapHuerfano = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
+    private val tapHuerfanoEnRafaga = BooleanArray(CARRILES_DEL_JUEGO)
+    private val ultimoToquePorCarrilMs = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
+    private val ultimoMaloPorCarrilMs = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
+    private val ultimoAciertoPorCarrilMs = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
     private var inicioDeVentanaDeCuracionMs = Double.NEGATIVE_INFINITY
     private var curadoEnLaVentana = 0f
     private var edadActual = 0f
+    private var ultimoGolpeDeAudioMs = Double.NEGATIVE_INFINITY
+    private var ultimoAciertoDeOlaMs = Double.NEGATIVE_INFINITY
     private var ultimoGolpeGraveMs = Double.NEGATIVE_INFINITY
     private val segundosSinGolpe = FloatArray(3)
     private val segundosSostenida = FloatArray(3)
@@ -242,19 +270,51 @@ class Partida(
     private var ultimaNotaMs = Double.NEGATIVE_INFINITY
     private var carrilDeLaUltimaNota = -1
     private var horaDeLaUltimaNota = Double.NEGATIVE_INFINITY
-    private val ultimaNotaPorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
-    private val ultimoGolpeOidoPorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
-    private val silencioHastaPorCarrilMs = DoubleArray(3)
-    private val ultimoFinDeSostenidoMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private val ultimaNotaPorCarrilMs = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
+    private val ultimoGolpeOidoPorCarrilMs = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
+    private val silencioHastaPorCarrilMs = DoubleArray(CARRILES_DEL_JUEGO)
+    private val ultimoFinDeSostenidoMs = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
     var pistaDelPiano = 0
         private set
     val trazo = TrazoDelPiano()
     private val lider = LiderDeBanda()
-    private val liderDeMemoria = LiderDeMemoria()
+    private val liderDeMemoria = TeclasDeMemoria()
+    val teclas = NivelDeTeclas()
+    private val divisionDeMedios = DivisionDeMedios()
+    private val sostenidaPorCompletar = BooleanArray(CARRILES_DEL_JUEGO)
+    private val sostenidaTomadaPerfecta = BooleanArray(CARRILES_DEL_JUEGO)
+    private var restoDeMultiplicador = 0f
+    private var preguntaPorSilenciaHecha = false
+    private var mascaraDeMemoria = 0
     private val nivelesDelLider = FloatArray(3)
     private var ultimoGolpeDelLiderMs = Double.NEGATIVE_INFINITY
     val bandaLider: Int
         get() = lider.banda
+
+    val hayCuatroTeclas: Boolean
+        get() = teclas.hayCuatro && carrilesActivos >= 3
+
+    val divisionDeTeclas: Float
+        get() = if (carrilesActivos >= 3) teclas.division else 0f
+
+    val multiplicadorDePuntos: Float
+        get() = teclas.multiplicador
+
+    fun alCambiarLaCancion() {
+        teclas.cancionTermino()
+    }
+
+    fun carrilEnFoco(carril: Int): Boolean {
+        val banda = NivelDeTeclas.bandaDeCarril(carril)
+        return if (usandoGuardadas && mascaraDeMemoria != 0) (mascaraDeMemoria shr banda) and 1 == 1 else banda == lider.banda
+    }
+
+    val aciertoDelCarrilAhora = Array(CARRILES_DEL_JUEGO) { Acierto.NADA }
+    val aciertoDeOidoDelCarrilAhora = BooleanArray(CARRILES_DEL_JUEGO)
+    val falloDelCarrilAhora = BooleanArray(CARRILES_DEL_JUEGO)
+    private val aciertoPendientePorCarril = Array(CARRILES_DEL_JUEGO) { Acierto.NADA }
+    private val deOidoPendientePorCarril = BooleanArray(CARRILES_DEL_JUEGO)
+    private val falloPendientePorCarril = BooleanArray(CARRILES_DEL_JUEGO)
     private var segundosDeLaPista = 0f
 
     private val ys = FloatArray(MAXIMO_DE_OBSTACULOS)
@@ -329,6 +389,13 @@ class Partida(
         modo.quedarseAqui()
         seguidores.reiniciar(1.5f)
         velocidadCancion.reiniciar()
+        ritmoDeLaOla.reiniciar()
+        mundo.pasillo.reiniciar()
+        ola.reiniciar()
+        reiniciarLasBalas()
+        orbes.despejar()
+        ultimoGolpeDeAudioMs = Double.NEGATIVE_INFINITY
+        ultimoAciertoDeOlaMs = Double.NEGATIVE_INFINITY
         ola.y = 0.5f
         sostenido = false
         notas.reiniciar()
@@ -338,6 +405,8 @@ class Partida(
         grietas = 0
         curacionParcial = 0f
         acierroPendiente = Acierto.NADA
+        secundarioPendiente = Acierto.NADA
+        limpiarPorCarril()
         deOidoPendiente = false
         neutroPendiente = false
         escenaAnterior = centinela(modo.escena)
@@ -346,6 +415,7 @@ class Partida(
         nivelAgudos = 0f
         monigote.reiniciar()
         pinchos.reiniciar()
+        reiniciarLaMochila()
         saltoPendiente = false
         ultimoVuelcoMs = Double.NEGATIVE_INFINITY
         puntos = 0
@@ -362,6 +432,9 @@ class Partida(
         seguidoresLlamados = 0
         ultimaCuracionMs = Double.NEGATIVE_INFINITY
         limpiarElPiano()
+        teclas.reiniciar()
+        restoDeMultiplicador = 0f
+        preguntaPorSilenciaHecha = false
         sobreElRastro = false
         vozActivaAntes = false
         rastro.reiniciar()
@@ -374,6 +447,26 @@ class Partida(
         restoDeBeats = 0f
     }
 
+    private fun cancionReconocida(): Boolean =
+        (predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0) || fuenteGuardadaLista() != null
+
+    fun tocarEnLaOla(tapMs: Double = Double.NaN): Acierto {
+        if (!juegoActivo || !modo.enOla || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
+        val t = if (tapMs.isNaN()) tiempoMs else tapMs.coerceIn(tiempoMs - MS_MAXIMOS_DE_TOQUE_ATRASADO, tiempoMs + MS_MAXIMOS_DE_TOQUE_ADELANTADO)
+        if (tiempoMs - ultimoAciertoDeOlaMs < MS_ENTRE_ACIERTOS_EN_OLA) return Acierto.NADA
+        val tAudio = t - edadActual
+        val cercaDeLaPrediccion = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0 &&
+            abs(tAudio - predictor.golpeMasCercano(tAudio)) <= JuegoDeNotas.VENTANA_BIEN_MS
+        val cercaDeUnGolpe = abs(tAudio - ultimoGolpeDeAudioMs) <= JuegoDeNotas.VENTANA_BIEN_MS
+        if (!cercaDeLaPrediccion && !cercaDeUnGolpe) return Acierto.NADA
+        ultimoAciertoDeOlaMs = tiempoMs
+        puntos += PUNTOS_BIEN
+        acierroPendiente = Acierto.BIEN
+        carrilPendiente = 1
+        deOidoPendiente = false
+        return Acierto.BIEN
+    }
+
     fun tocarNota(carril: Int, tapMs: Double = Double.NaN): Acierto {
         if (calibrando) {
             tocarCalibracion()
@@ -381,32 +474,43 @@ class Partida(
         }
         if (!juegoActivo) return Acierto.NADA
         if (!modo.enPrimeraPersona || modo.transitando || fase != FaseDePartida.JUGANDO) return Acierto.NADA
-        if (carril !in 0 until 3 || (carril == 1 && carrilesActivos < 3)) return Acierto.NADA
+        if (carril !in 0 until CARRILES_DEL_JUEGO || (carril == 1 && carrilesActivos < 3) || (carril == NivelDeTeclas.CARRIL_DIVIDIDO && !teclas.hayCuatro)) return Acierto.NADA
         val t = if (tapMs.isNaN()) tiempoMs else tapMs.coerceIn(tiempoMs - MS_MAXIMOS_DE_TOQUE_ATRASADO, tiempoMs + MS_MAXIMOS_DE_TOQUE_ADELANTADO)
         trazo.tocar(carril, tiempoMs)
         val enRafaga = tiempoMs - ultimoToquePorCarrilMs[carril] < MS_DE_TOQUE_DOBLE || tiempoMs - ultimoMaloPorCarrilMs[carril] < MS_ANTIMACHACAR
         ultimoToquePorCarrilMs[carril] = tiempoMs
+        val banda = NivelDeTeclas.bandaDeCarril(carril)
         var resultado = notas.tocar(carril, t, ventanaCompletaDeCaidaMs())
+        val tomaPerfecta = resultado == Acierto.PERFECTO
         val deMemoria = resultado == Acierto.PERFECTO && notas.caidaDelAcierto && esCaidaGuardada(carril, notas.claveDelAcierto)
-        if (resultado == Acierto.PERFECTO && !deMemoria) resultado = Acierto.BIEN
+        val sostenidaDeMemoria = resultado != Acierto.NADA && notas.caidaDelAcierto && esSostenidaGuardada(carril, notas.claveDelAcierto)
+        if (resultado == Acierto.PERFECTO && (!deMemoria || sostenidaDeMemoria)) resultado = Acierto.BIEN
         if (resultado != Acierto.NADA) {
+            ultimoAciertoPorCarrilMs[carril] = tiempoMs
             trazo.calificar(carril, true, tiempoMs)
-            puntos += if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN
+            sumarPuntos(if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN)
+            guardarAcierroAnterior()
             acierroPendiente = resultado
             carrilPendiente = carril
+            aciertoPendientePorCarril[carril] = resultado
             if (notas.caidaDelAcierto) {
                 retirarCaidaTocada(carril, notas.claveDelAcierto)
+                sostenidaPorCompletar[carril] = sostenidaDeMemoria
+                sostenidaTomadaPerfecta[carril] = sostenidaDeMemoria && tomaPerfecta
                 deOidoPendiente = false
-                if (deMemoria) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), carril, Math.round(notas.desvioDelAcierto).toInt())
+                if (deMemoria) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), banda, correccionDeOido(carril, notas.claveDelAcierto))
                 if (!enRafaga) curarPorAcierto(false, resultado == Acierto.PERFECTO)
             } else {
                 val bono = reflejo.registrar(t - notas.aparicionDelAcierto)
-                puntos += bono
+                sumarPuntos(bono)
                 if (bono > 0) bonoDeReflejoPendiente[carril] = bono
                 deOidoPendiente = true
-                guardadas?.confirmarDeOido(carril)
+                guardadas?.confirmarDeOido(banda)
                 if (!enRafaga) curarPorAcierto(true, resultado == Acierto.PERFECTO)
             }
+            deOidoPendientePorCarril[carril] = deOidoPendiente
+        } else if (tiempoMs - ultimoAciertoPorCarrilMs[carril] < MS_DE_TOQUE_REPETIDO_IGNORADO) {
+            trazo.perdonar(carril, tiempoMs)
         } else if (abs(tiempoMs - objetivoRetiradoPorCarrilMs[carril]) <= JuegoDeNotas.VENTANA_BIEN_MS) {
             ultimoMaloPorCarrilMs[carril] = tiempoMs
             trazo.perdonar(carril, tiempoMs)
@@ -414,7 +518,7 @@ class Partida(
                 neutroPendiente = true
                 carrilNeutroPendiente = carril
             }
-        } else if (segundosSostenida[carril] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
+        } else if (segundosSostenida[banda] <= 0f && tiempoMs - ultimoGolpeOidoPorCarrilMs[carril] > MS_DE_TOQUE_SOBRE_GOLPE_IGNORADO + retrasoMs) {
             if (tapHuerfano[carril] == Double.NEGATIVE_INFINITY) {
                 tapHuerfano[carril] = tiempoMs
                 tapHuerfanoEnRafaga[carril] = enRafaga
@@ -425,12 +529,80 @@ class Partida(
         } else {
             ultimoMaloPorCarrilMs[carril] = tiempoMs
             trazo.perdonar(carril, tiempoMs)
-            if (usandoGuardadas && segundosSostenida[carril] <= 0f) avisarMal(carril)
+            if (usandoGuardadas && segundosSostenida[banda] <= 0f) avisarMal(carril)
         }
+        if (resultado == Acierto.NADA && carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) registrarGestoDeLasTresTeclas(carril)
         return resultado
     }
 
+    private fun registrarGestoDeLasTresTeclas(carril: Int) {
+        if (!teclas.registrarToque(carril, tiempoMs, hayNotasCercaDeLasTresTeclas())) return
+        for (k in 0 until NivelDeTeclas.TECLAS_DE_LA_SENAL) {
+            tapHuerfano[k] = Double.NEGATIVE_INFINITY
+            tapHuerfanoEnRafaga[k] = false
+            ultimoMaloPorCarrilMs[k] = Double.NEGATIVE_INFINITY
+            falloPendientePorCarril[k] = false
+            trazo.perdonar(k, trazo.inicioDelUltimo(k))
+        }
+        if (carrilDelFalloPendiente in 0 until NivelDeTeclas.TECLAS_DE_LA_SENAL) {
+            falloDeTocarPendiente = false
+            carrilDelFalloPendiente = -1
+        }
+    }
+
+    private fun hayNotasCercaDeLasTresTeclas(): Boolean {
+        for (i in 0 until notas.cantidad) {
+            if (notas.estado(i) != JuegoDeNotas.PENDIENTE || notas.carril(i) !in 0 until NivelDeTeclas.TECLAS_DE_LA_SENAL) continue
+            val faltan = notas.tiempo(i) - tiempoMs
+            if (faltan >= -JuegoDeNotas.VENTANA_BIEN_MS && faltan <= MS_SIN_NOTAS_PARA_EL_GESTO) return true
+        }
+        return false
+    }
+
+    private fun sumarPuntos(base: Int) {
+        puntos += base
+        val extra = base * (teclas.multiplicador - 1f)
+        if (extra == 0f) return
+        restoDeMultiplicador += extra
+        val enteros = restoDeMultiplicador.toInt()
+        puntos += enteros
+        restoDeMultiplicador -= enteros
+    }
+
+    private fun completarSostenida(carril: Int) {
+        sostenidaPorCompletar[carril] = false
+        trazo.calificarSostenida(carril, true, trazo.inicioDelUltimo(carril))
+        if (!sostenidaTomadaPerfecta[carril]) return
+        guardarAcierroAnterior()
+        acierroPendiente = Acierto.PERFECTO
+        carrilPendiente = carril
+        aciertoPendientePorCarril[carril] = Acierto.PERFECTO
+        deOidoPendientePorCarril[carril] = false
+        deOidoPendiente = false
+        sumarPuntos(PUNTOS_PERFECTO - PUNTOS_BIEN)
+        curar(CURACION_PERFECTO - CURACION_POR_ACIERTO, false)
+    }
+
+    private fun guardarAcierroAnterior() {
+        if (acierroPendiente == Acierto.NADA || carrilPendiente !in 0 until CARRILES_DEL_JUEGO) return
+        secundarioPendiente = acierroPendiente
+        carrilSecundarioPendiente = carrilPendiente
+        secundarioDeOidoPendiente = deOidoPendiente
+    }
+
+    private fun limpiarPorCarril() {
+        for (c in 0 until CARRILES_DEL_JUEGO) {
+            aciertoPendientePorCarril[c] = Acierto.NADA
+            deOidoPendientePorCarril[c] = false
+            falloPendientePorCarril[c] = false
+            aciertoDelCarrilAhora[c] = Acierto.NADA
+            aciertoDeOidoDelCarrilAhora[c] = false
+            falloDelCarrilAhora[c] = false
+        }
+    }
+
     private fun avisarMal(carril: Int) {
+        falloPendientePorCarril[carril] = true
         falloDeTocarPendiente = true
         carrilDelFalloPendiente = carril
     }
@@ -438,6 +610,23 @@ class Partida(
     val ventanaGreatMs: Double get() = JuegoDeNotas.VENTANA_BIEN_MS
 
     fun ventanaCompletaDeCaidaMs(): Double = FRACCION_DE_PRECISION_DE_CAIDA * caidas.duracionDeCaidaS * 1000.0
+
+    private fun correccionDeOido(carril: Int, clave: Double): Int {
+        for (i in 0 until CAPACIDAD_DE_CAIDAS) {
+            if (cViva[i] && cGuardada[i] && cTecla[i] == carril && cClave[i] == clave) {
+                val c = cCorreccion[i]
+                return if (c.isNaN()) FusionDeNotas.SIN_OIDO else Math.round(c).toInt()
+            }
+        }
+        return FusionDeNotas.SIN_OIDO
+    }
+
+    private fun esSostenidaGuardada(carril: Int, clave: Double): Boolean {
+        for (i in 0 until CAPACIDAD_DE_CAIDAS) {
+            if (cViva[i] && cGuardada[i] && cTecla[i] == carril && cClave[i] == clave) return cDuracion[i] > 0.0
+        }
+        return false
+    }
 
     private fun esCaidaGuardada(carril: Int, clave: Double): Boolean {
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
@@ -501,6 +690,23 @@ class Partida(
         return salto
     }
 
+    private fun reiniciarLaMochila() {
+        embestida.reiniciar()
+        lluvia.reiniciar()
+        empujePedido = false
+        planeoPedido = false
+        indiceDeNota = 0
+        notasRotas = 0
+        embestidaAhora = false
+    }
+
+    fun embestir(): Boolean {
+        if (!modo.enMonigote || modo.transitando || !sinPeligroActivo) return false
+        if (!embestida.iniciar()) return false
+        embestidaAhora = true
+        return true
+    }
+
     fun animarVista(segundos: Float) {
         modo.animar(segundos)
     }
@@ -528,15 +734,29 @@ class Partida(
         subioDeNivelAhora = false
         saltoAhora = saltoPendiente
         saltoPendiente = false
+        embestidaAhora = false
+        for (c in 0 until CARRILES_DEL_JUEGO) {
+            aciertoDelCarrilAhora[c] = aciertoPendientePorCarril[c]
+            aciertoDeOidoDelCarrilAhora[c] = deOidoPendientePorCarril[c] && aciertoPendientePorCarril[c] != Acierto.NADA
+            falloDelCarrilAhora[c] = falloPendientePorCarril[c]
+            aciertoPendientePorCarril[c] = Acierto.NADA
+            deOidoPendientePorCarril[c] = false
+            falloPendientePorCarril[c] = false
+        }
         aciertoDeNotaAhora = acierroPendiente
         carrilDelAciertoAhora = if (acierroPendiente != Acierto.NADA) carrilPendiente else -1
         acierroPendiente = Acierto.NADA
         aciertoDeOidoAhora = deOidoPendiente && aciertoDeNotaAhora != Acierto.NADA
         deOidoPendiente = false
+        aciertoSecundarioAhora = secundarioPendiente
+        carrilDelSecundarioAhora = if (secundarioPendiente != Acierto.NADA) carrilSecundarioPendiente else -1
+        secundarioDeOidoAhora = secundarioDeOidoPendiente && secundarioPendiente != Acierto.NADA
+        secundarioPendiente = Acierto.NADA
+        secundarioDeOidoPendiente = false
         neutroDeNotaAhora = neutroPendiente
         carrilDelNeutroAhora = if (neutroPendiente) carrilNeutroPendiente else -1
         neutroPendiente = false
-        for (c in 0 until 3) {
+        for (c in 0 until CARRILES_DEL_JUEGO) {
             bonoDeReflejoAhora[c] = bonoDeReflejoPendiente[c]
             bonoDeReflejoPendiente[c] = 0
         }
@@ -551,9 +771,14 @@ class Partida(
             moverSinPeligro(segundos)
             segundosInactiva += segundos
             if (segundosInactiva >= SEGUNDOS_INACTIVA_PARA_OLVIDAR && !caidasOlvidadas) olvidarLasCaidas()
+            if (segundosInactiva >= SEGUNDOS_SIN_AUDIO_PARA_PREGUNTAR && !preguntaPorSilenciaHecha) {
+                preguntaPorSilenciaHecha = true
+                teclas.cancionTermino()
+            }
             return
         }
         segundosInactiva = 0f
+        preguntaPorSilenciaHecha = false
         caidasOlvidadas = false
         if (segundos <= 0f) return
 
@@ -561,10 +786,13 @@ class Partida(
         segundosJugados += segundos
         val tiempoDelAudio = max(0.0, tiempoMs - edadDelAudioMs.coerceIn(0f, 80f))
         predictor.agregar(subida, tiempoDelAudio)
+        if (golpe) ultimoGolpeDeAudioMs = tiempoDelAudio
         intensidad.avanzar(segundos, tiempoMs, golpe, espectro, predictor.bpm)
         mundo.intensidad = intensidad.valor
         velocidadCancion.avanzar(segundos, predictor.bpm, intensidad.valor)
         mundo.factorDeVelocidad = velocidadCancion.factor
+        ritmoDeLaOla.avanzar(segundos, cancionReconocida(), predictor.bpm, intensidad.valor)
+        ola.tamano.avanzar(segundos, intensidad.valor)
         mundo.aspecto = aspecto
         val suavizado = 1f - exp(-segundos / SEGUNDOS_DE_NIVEL)
         nivelGraves += (mundo.alturaGraves - nivelGraves) * suavizado
@@ -600,7 +828,7 @@ class Partida(
             return
         }
         if (modo.enOla && !modo.transitando) {
-            avanzarLaOla(segundos)
+            avanzarLaOla(segundos, golpe)
             return
         }
 
@@ -610,6 +838,8 @@ class Partida(
         resolver()
         if (fase == FaseDePartida.TERMINADA) return
         avanzarElSeguidor(segundos, golpeDeGraves)
+        if (fase == FaseDePartida.TERMINADA) return
+        avanzarLosOrbes(segundos, golpesDeBanda)
         if (fase == FaseDePartida.TERMINADA) return
         if (modo.pendiente && sinObstaculosSinResolver() && seguidores.todosAusentes()) modo.comenzarCambio()
         limpiar()
@@ -625,8 +855,10 @@ class Partida(
         despedirYAvanzarSalientes(segundos)
         if (modo.transitando) return
         if (modo.enMonigote) {
-            monigote.planeando = sostenido
+            monigote.planeando = planeoPedido
+            monigote.empujando = empujePedido
             monigote.avanzar(segundos)
+            embestida.avanzar(segundos)
         } else if (modo.enOla) {
             ola.avanzar(segundos, sostenido, velocidadDeLaOla)
             jugadorY = ola.y
@@ -754,8 +986,8 @@ class Partida(
         yDelPortal = if (modo.enMonigote) {
             0.5f
         } else if (modo.enOla && mundo.perfil.cantidad > 1) {
-            val suelo = mundo.perfil.sueloEn(x) + Ola.RADIO + MARGEN_DEL_PORTAL_EN_OLA
-            val techo = mundo.perfil.techoEn(x) - Ola.RADIO - MARGEN_DEL_PORTAL_EN_OLA
+            val suelo = mundo.perfil.sueloEn(x) + Ola.RADIO_GRANDE + MARGEN_DEL_PORTAL_EN_OLA
+            val techo = mundo.perfil.techoEn(x) - Ola.RADIO_GRANDE - MARGEN_DEL_PORTAL_EN_OLA
             val medio = (suelo + techo) / 2f
             (if (techo > suelo) (if (azar() < 0.5f) suelo else techo) else medio).coerceIn(MARGEN_Y, 1f - MARGEN_Y)
         } else {
@@ -790,6 +1022,8 @@ class Partida(
             if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(jugadorY)
             return
         }
+        reiniciarLasBalas()
+        orbes.despejar()
         if (escena == Escena.OLA) {
             if (!reentrada) nave = decidirLaNave()
             golpesDeMuro = 0
@@ -805,11 +1039,13 @@ class Partida(
         if (escena == Escena.MONIGOTE) {
             monigote.reiniciar()
             pinchos.reiniciar()
+            reiniciarLaMochila()
             ultimoVuelcoMs = Double.NEGATIVE_INFINITY
         } else if (escenaAnterior == Escena.MONIGOTE) {
             jugadorY = monigote.y.coerceIn(MARGEN_Y, 1f - MARGEN_Y)
             objetivoY = jugadorY
             pinchos.reiniciar()
+            reiniciarLaMochila()
         }
         if (escena != Escena.PRIMERA_PERSONA) notas.limpiar()
         limpiarElPiano()
@@ -841,6 +1077,7 @@ class Partida(
         ola.reiniciar()
         ola.inercia = nave
         ola.y = y
+        reiniciarLasBalas()
         modo.quedarseAqui()
         segundosParaElGiro = PRIMER_GIRO_MIN + PRIMER_GIRO_EXTRA * azar()
         golpesDeMuro = 0
@@ -868,10 +1105,13 @@ class Partida(
         return if (techo > suelo) y.coerceIn(suelo, techo) else y
     }
 
-    private fun avanzarLaOla(segundos: Float) {
+    private var radioPrevioDeLaOla = 0f
+
+    private fun avanzarLaOla(segundos: Float, golpe: Boolean) {
         despedirYAvanzarSalientes(segundos)
         if (!olaActiva) {
             olaActiva = true
+            radioPrevioDeLaOla = ola.radio
             invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + MS_DE_GRACIA_AL_ENTRAR_EN_OLA)
         }
         if (!modo.transitando) {
@@ -885,7 +1125,12 @@ class Partida(
         ola.avanzar(segundos, sostenido, velocidadDeLaOla)
         val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
         val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
-        val choca = mundo.perfil.cantidad > 1 && (ola.y - Ola.RADIO < suelo || ola.y + Ola.RADIO > techo)
+        val radioAhora = ola.radio
+        if (radioAhora > radioPrevioDeLaOla && mundo.perfil.cantidad > 1 && suelo + radioAhora <= techo - radioAhora) {
+            ola.y = ola.y.coerceIn(suelo + radioAhora, techo - radioAhora)
+        }
+        radioPrevioDeLaOla = radioAhora
+        val choca = mundo.perfil.cantidad > 1 && (ola.y - ola.radio < suelo || ola.y + ola.radio > techo)
         if (choca) {
             segundosSinMuro = 0f
             if (!invulnerable) {
@@ -899,14 +1144,76 @@ class Partida(
         }
         jugadorY = ola.y
         objetivoY = ola.y
+        if (nave) {
+            avanzarLasBalas(segundos, golpe)
+            if (fase == FaseDePartida.TERMINADA) return
+        }
         if (modo.pendiente) modo.comenzarCambio()
         cantidadDeObstaculos = 0
         notas.limpiar()
     }
 
+    private fun reiniciarLasBalas() {
+        balas.reiniciar()
+        llegadaPlaneadaDeBalaMs = Double.NaN
+        ultimaLlegadaDeBalaMs = Double.NEGATIVE_INFINITY
+        segundosDeNave = 0f
+    }
+
+    private fun avanzarLasBalas(segundos: Float, golpe: Boolean) {
+        segundosDeNave += segundos
+        balas.avanzar(mundo.desplazamiento, MundoLateral.X_JUGADOR, ola.y, ola.radio, aspecto)
+        if (balas.golpeAhora && !invulnerable && !modo.transitando) {
+            recibirDano()
+            if (fase == FaseDePartida.TERMINADA) return
+        }
+        if (balas.esquivadasAhora > 0 && !modo.transitando) {
+            for (k in 0 until balas.esquivadasAhora) {
+                esquivadas++
+                rachaActual++
+                mejorRacha = max(mejorRacha, rachaActual)
+                puntos += PUNTOS_POR_ESQUIVAR * (1 + min(rachaActual, 20) / 5)
+            }
+            esquivaAhora = true
+        }
+        if (modo.pendiente || modo.transitando || segundosDeNave < SEGUNDOS_SIN_BALAS_AL_ENTRAR || mundo.perfil.cantidad < PERFIL_MINIMO_PARA_BALAS) return
+        crearBalas(golpe)
+    }
+
+    private fun crearBalas(golpe: Boolean) {
+        val velocidad = mundo.velocidad
+        if (velocidad <= 0f) return
+        val adelanto = (BALAS_X_DE_NACIMIENTO - MundoLateral.X_JUGADOR) / velocidad * 1000.0
+        val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
+        val llegada: Double
+        if (confiable) {
+            if (llegadaPlaneadaDeBalaMs.isNaN()) {
+                val periodo = predictor.periodoMs
+                val separacion = max(BalasDeLaNave.MS_MINIMOS_ENTRE_COMPUERTAS, BALAS_BEATS_ENTRE_COMPUERTAS * periodo)
+                val desde = max(tiempoMs + adelanto, ultimaLlegadaDeBalaMs + separacion)
+                llegadaPlaneadaDeBalaMs = predictor.proximoGolpe(desde - retrasoMs) + retrasoMs
+            }
+            if (llegadaPlaneadaDeBalaMs.isNaN() || tiempoMs + adelanto < llegadaPlaneadaDeBalaMs) return
+            llegada = llegadaPlaneadaDeBalaMs
+            llegadaPlaneadaDeBalaMs = Double.NaN
+        } else {
+            if (!golpe || tiempoMs + adelanto - ultimaLlegadaDeBalaMs < BALAS_MS_SIN_RITMO) return
+            llegada = tiempoMs + adelanto
+        }
+        ultimaLlegadaDeBalaMs = llegada
+        if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
+        balas.colocar(
+            mundo.perfil, mundo.desplazamiento, velocidad, MundoLateral.X_JUGADOR,
+            llegada, tiempoMs, ola.y, velocidadDeLaOla, nivelAgudos,
+        )
+    }
+
     private fun avanzarElMonigote(segundos: Float, golpe: Boolean, golpeDeGraves: Boolean) {
-        monigote.planeando = sostenido
+        monigote.planeando = planeoPedido
+        monigote.empujando = empujePedido
         monigote.avanzar(segundos)
+        embestida.avanzar(segundos)
+        avanzarLaLluviaDeNotas(segundos, golpe)
         val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
         if (!monigote.cayendoAlOtroLado && !modo.pendiente) crearPinchos(confiable, golpe)
         resolverPinchos()
@@ -917,6 +1224,21 @@ class Partida(
         cantidadDeObstaculos = 0
         notas.limpiar()
         pinchos.limpiar(tiempoMs)
+    }
+
+    private fun avanzarLaLluviaDeNotas(segundos: Float, golpe: Boolean) {
+        if (golpe) indiceDeNota = (indiceDeNota + 1) % NotasDelMonigote.CANTIDAD_DE_TONOS
+        val signo = if (monigote.invertido) -1f else 1f
+        lluvia.alimentar(
+            segundos, monigote.propulsando && !modo.pendiente, tiempoMs,
+            monigote.y + signo * DESPLAZAMIENTO_DE_LA_MOCHILA, monigote.invertido, indiceDeNota,
+        )
+        lluvia.avanzar(segundos)
+        val rotos = lluvia.romperPinchos(pinchos) + lluvia.romperSeguidores(seguidores, tiempoMs, mundo.velocidad, aspecto, nivelGraves)
+        if (rotos > 0) {
+            notasRotas += rotos
+            puntos += PUNTOS_POR_ROMPER * rotos
+        }
     }
 
     val puedeVoltear: Boolean
@@ -957,6 +1279,11 @@ class Partida(
         if (!ultima.isNaN() && llegada - ultima < grupo) return
         if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
         if (hayCruceCerca(llegada)) return
+        if (azar() < PROBABILIDAD_DE_PAR_DE_CIRCULOS) {
+            val extension = ParesDeCirculos.extension(azar())
+            pinchos.agregarPar(llegada, ParesDeCirculos.centro(azar(), extension), extension)
+            return
+        }
         val enElTecho = azar() < 0.5f
         pinchos.agregar(llegada, enElTecho)
         if (azar() < nivelAgudos * PROBABILIDAD_DE_PAR_MAXIMA) {
@@ -971,7 +1298,7 @@ class Partida(
     private fun resolverPinchos() {
         for (i in 0 until pinchos.cantidad) {
             if (pinchos.resuelto(i)) continue
-            val dt = tiempoMs - pinchos.llegada(i)
+            val dt = tiempoMs - pinchos.llegada(i) + embestida.desplazamientoEnMs(mundo.velocidad)
             if (dt > Pinchos.MEDIO_ANCHO_MS) {
                 pinchos.marcarResuelto(i)
                 ultimaResolucionMs = tiempoMs
@@ -983,8 +1310,13 @@ class Partida(
                 continue
             }
             if (dt < -Pinchos.MEDIO_ANCHO_MS) continue
-            val alturaSobreElPincho = if (pinchos.enElTecho(i)) Monigote.TECHO_Y - monigote.y else monigote.y - Monigote.SUELO_Y
-            if (alturaSobreElPincho < Pinchos.ALTURA * ALTURA_UTIL_DEL_PINCHO) {
+            val golpeado = if (pinchos.esPar(i)) {
+                ParesDeCirculos.toca(pinchos.centro(i), pinchos.extension(i), monigote.y, monigote.invertido)
+            } else {
+                val alturaSobreElPincho = if (pinchos.enElTecho(i)) Monigote.TECHO_Y - monigote.y else monigote.y - Monigote.SUELO_Y
+                alturaSobreElPincho < Pinchos.ALTURA * ALTURA_UTIL_DEL_PINCHO
+            }
+            if (golpeado) {
                 pinchos.marcarResuelto(i)
                 ultimaResolucionMs = tiempoMs
                 if (!invulnerable) {
@@ -997,6 +1329,8 @@ class Partida(
 
     fun xDelPincho(i: Int): Float = MundoLateral.X_JUGADOR + ((pinchos.llegada(i) - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
 
+    fun xDeLaNota(i: Int): Float = MundoLateral.X_JUGADOR + ((lluvia.llegada(i) - tiempoMs) / 1000.0).toFloat() * mundo.velocidad
+
     private fun despedirYAvanzarSalientes(segundos: Float) {
         seguidores.despedirTodos(nivelGraves)
         for (s in seguidores.lista) {
@@ -1008,6 +1342,7 @@ class Partida(
         val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && !modo.enOla
         seguidores.avanzarTiempo(segundos)
         if (puede) atenderUnGolpeDeGraves(segundos, golpeDeGraves) else seguidores.cancelarPendientes()
+        seguidores.factorDeRefractario = if (modo.enMonigote) FACTOR_DE_REFRACTARIO_EN_MONIGOTE else 1f
         val atras = nivelGraves >= 0.55f || azar() < PROBABILIDAD_DE_ATRAS
         val coseno = if (modo.enMonigote) COSENO_MINIMO_EN_MONIGOTE else Seguidor.COSENO_MINIMO_PARA_FIJAR
         for (s in seguidores.lista) {
@@ -1018,12 +1353,19 @@ class Partida(
                 factorDeVelocidad = velocidadCancion.factor,
             )
             if (modo.transitando) s.pedirSalida(nivelGraves)
-            if (s.golpeo(MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)) {
+            val xDelMonigote = if (modo.enMonigote) MundoLateral.X_JUGADOR + embestida.x else MundoLateral.X_JUGADOR
+            if (s.golpeo(xDelMonigote, yDelJugador, aspecto, R_JUGADOR)) {
                 s.deshacerse(nivelGraves)
                 if (!invulnerable && !modo.transitando) recibirDano()
                 if (fase == FaseDePartida.TERMINADA) return
             }
         }
+    }
+
+    private fun avanzarLosOrbes(segundos: Float, golpesDeBanda: BooleanArray) {
+        val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && modo.escena == Escena.ORBE
+        orbes.avanzar(segundos, puede, golpesDeBanda, intensidad.valor, MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)
+        if (orbes.golpeAhora && !invulnerable) recibirDano()
     }
 
     private fun cruceDelSeguidorMs(s: Seguidor): Double {
@@ -1088,6 +1430,10 @@ class Partida(
 
     private fun limpiarElPiano() {
         pianoPreparado = false
+        teclas.reiniciar()
+        divisionDeMedios.reiniciar()
+        sostenidaPorCompletar.fill(false)
+        sostenidaTomadaPerfecta.fill(false)
         carrilesActivos = CARRILES_AL_EMPEZAR
         graciaHastaMs = 0.0
         pistaDelPiano = 0
@@ -1095,6 +1441,7 @@ class Partida(
         trazo.reiniciar()
         reflejo.reiniciar()
         limpiarCaidas()
+        ultimoAciertoPorCarrilMs.fill(Double.NEGATIVE_INFINITY)
         bonoDeReflejoPendiente.fill(0)
         bonoDeReflejoAhora.fill(0)
         deOidoPendiente = false
@@ -1108,7 +1455,7 @@ class Partida(
         ultimaNotaMs = Double.NEGATIVE_INFINITY
         carrilDeLaUltimaNota = -1
         horaDeLaUltimaNota = Double.NEGATIVE_INFINITY
-        for (k in 0 until 3) {
+        for (k in 0 until CARRILES_DEL_JUEGO) {
             ultimaNotaPorCarrilMs[k] = Double.NEGATIVE_INFINITY
             ultimoGolpeOidoPorCarrilMs[k] = Double.NEGATIVE_INFINITY
             silencioHastaPorCarrilMs[k] = 0.0
@@ -1119,6 +1466,8 @@ class Partida(
             tapHuerfanoEnRafaga[k] = false
             ultimoToquePorCarrilMs[k] = Double.NEGATIVE_INFINITY
             ultimoMaloPorCarrilMs[k] = Double.NEGATIVE_INFINITY
+        }
+        for (k in 0 until 3) {
             segundosSinGolpe[k] = 0f
             segundosSostenida[k] = 0f
             retencionConfirmada[k] = false
@@ -1139,7 +1488,7 @@ class Partida(
 
     private fun carrilDeBanda(banda: Int): Int = if (banda == 1 && carrilesActivos < 3) -1 else banda
 
-    private fun bandaDeCarril(carril: Int): Int = if (carril == 1 && carrilesActivos < 3) -1 else carril
+    private fun bandaDeCarril(carril: Int): Int = if (carril == 1 && carrilesActivos < 3) -1 else NivelDeTeclas.bandaDeCarril(carril)
 
     private fun elegirBanda(golpesDeBanda: BooleanArray, soloGuia: Boolean): Int {
         if (golpesDeBanda[0]) ultimoGolpeGraveMs = tiempoMs
@@ -1187,6 +1536,7 @@ class Partida(
             if (segundosDeLaPista >= SEGUNDOS_DE_LA_PISTA) pistaDelPiano = 0
         }
         val fuenteConocida = fuenteGuardadaLista()
+        if (fuenteConocida != null && !usandoGuardadas && pianoPreparado) graciaHastaMs = max(graciaHastaMs, tiempoMs + MS_DE_GRACIA_TRAS_SALTO)
         usandoGuardadas = fuenteConocida != null
         if (!pianoPreparado) {
             pianoPreparado = true
@@ -1208,60 +1558,58 @@ class Partida(
             segundosDeLaPista = 0f
             notas.limpiar()
             limpiarCaidas()
-            for (k in 0 until 3) ultimoGolpeOidoPorCarrilMs[k] = tiempoMs
+            for (k in 0 until CARRILES_DEL_JUEGO) ultimoGolpeOidoPorCarrilMs[k] = tiempoMs
         }
+        teclas.avanzar(segundos)
+        if (teclas.llegoACuatroAhora) alLlegarACuatro()
+        liderDeMemoria.topeDeNotasPorSegundo = if (teclas.hayCuatro) TOPE_DE_NOTAS_CON_CUATRO else TeclasDeMemoria.MAX_NOTAS_POR_SEGUNDO
+        if (fuenteConocida != null && carrilesActivos >= 3 && fase == FaseDePartida.JUGANDO && teclas.puedeOfrecer() &&
+            modo.segundosEnElModo >= SEGUNDOS_MINIMOS_PARA_CUATRO && notas.racha >= RACHA_PARA_CUATRO && !hayNotasCercaDeLasTresTeclas()
+        ) teclas.armar()
         for (b in 0 until 3) nivelesDelLider[b] = alturaDeBanda(b)
         lider.avanzar(segundos, golpesDeBanda, nivelesDelLider, carrilesActivos >= 3)
         if (fuenteConocida != null) {
-            val delMomento = liderDeMemoria.teclaEn(fuenteConocida, (relojDeLaCancion + tiempoMs - retrasoMs).toLong())
-            if (delMomento in 0 until 3) lider.ceder(delMomento)
+            val ahoraCancion = (relojDeLaCancion + tiempoMs - retrasoMs).toLong()
+            mascaraDeMemoria = liderDeMemoria.mascaraEn(fuenteConocida, ahoraCancion)
+            if (mascaraDeMemoria != 0 && (mascaraDeMemoria shr lider.banda) and 1 == 0) {
+                val principal = liderDeMemoria.principalEn(fuenteConocida, ahoraCancion)
+                if (principal in 0 until 3) lider.ceder(principal)
+            }
         } else {
+            mascaraDeMemoria = 0
             liderDeMemoria.reiniciar()
         }
         notas.carrilLiderAhora = carrilDeBanda(lider.banda)
-        trazo.muestrear(tiempoMs, nivelesDelLider[0], nivelesDelLider[1], nivelesDelLider[2])
+        trazo.muestrear(tiempoMs, nivelesDelLider[0], nivelesDelLider[1], nivelesDelLider[2], nivelesDelLider[1])
         sincronizarCaidas(golpesDeBanda, fuenteConocida)
         val bandaOida = elegirBanda(golpesDeBanda, fuenteConocida != null)
-        val carrilOido = if (bandaOida >= 0) carrilDeBanda(bandaOida) else -1
+        var oidas = if (bandaOida >= 0) 1 shl bandaOida else 0
+        if (fuenteConocida != null && mascaraDeMemoria != 0) {
+            oidas = 0
+            for (b in 0 until 3) if (golpesDeBanda[b] && (mascaraDeMemoria shr b) and 1 == 1) oidas = oidas or (1 shl b)
+        }
         for (banda in 0 until 3) {
             if (!golpesDeBanda[banda]) continue
             val carril = carrilDeBanda(banda)
             if (carril < 0) continue
-            if (banda != bandaOida || tiempoMs < silencioHastaPorCarrilMs[carril]) ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
+            if ((oidas shr banda) and 1 == 0 || tiempoMs < silencioHastaPorCarrilMs[carril]) marcarGolpeOido(carril)
         }
-        if (carrilOido >= 0 && tiempoMs >= silencioHastaPorCarrilMs[carrilOido]) {
-            val tapAbierto = tiempoMs - tapHuerfano[carrilOido] <= MS_DE_TOQUE_ADELANTADO
-            if (notasQueCaen && confirmadoAhora[carrilOido]) {
-                ultimoGolpeOidoPorCarrilMs[carrilOido] = tiempoMs
-                if (tapAbierto) {
-                    trazo.perdonar(carrilOido, tapHuerfano[carrilOido])
-                    tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
-                }
-            } else if (tapAbierto) {
-                val enRafaga = tapHuerfanoEnRafaga[carrilOido]
-                trazo.calificar(carrilOido, true, tapHuerfano[carrilOido])
-                tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
-                ultimoMaloPorCarrilMs[carrilOido] = Double.NEGATIVE_INFINITY
-                notas.acertarSinNota()
-                puntos += PUNTOS_BIEN
-                acierroPendiente = Acierto.BIEN
-                carrilPendiente = carrilOido
-                deOidoPendiente = true
-                guardadas?.confirmarDeOido(carrilOido)
-                if (!enRafaga) curarPorAcierto(true, false)
-            } else {
-                pedirNota(carrilOido)
-            }
+        for (banda in 0 until 3) {
+            if ((oidas shr banda) and 1 == 0) continue
+            val carrilOido = carrilDeBanda(banda)
+            if (carrilOido >= 0 && tiempoMs >= silencioHastaPorCarrilMs[carrilOido]) oirGolpe(carrilOido)
         }
+        if (hayCuatroTeclas && (oidas shr 1) and 1 == 1 && tiempoMs >= silencioHastaPorCarrilMs[NivelDeTeclas.CARRIL_DIVIDIDO]) oirGolpe(NivelDeTeclas.CARRIL_DIVIDIDO, false)
         notas.avanzar(tiempoMs)
         val enGracia = tiempoMs < graciaHastaMs
-        for (k in 0 until 3) {
-            if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < MS_DE_TOQUE_ADELANTADO) continue
+        for (k in 0 until CARRILES_DEL_JUEGO) {
+            if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < msParaMadurarHuerfano(k)) continue
             trazo.calificar(k, false, tapHuerfano[k])
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
             ultimoMaloPorCarrilMs[k] = tiempoMs
             falloDeNotaAhora = true
             carrilDelFalloAhora = k
+            falloDelCarrilAhora[k] = true
             carrilPendiente = k
             notas.romperRacha()
             if (!enGracia && tiempoMs - ultimoCastigoPorTocarMs >= MS_ENTRE_CASTIGOS_POR_TOCAR) {
@@ -1272,6 +1620,7 @@ class Partida(
         if (notas.falloAhora) {
             falloDeNotaAhora = true
             carrilDelFalloAhora = notas.carrilDelFallo
+            for (c in 0 until CARRILES_DEL_JUEGO) if (notas.falloDelCarrilAhora[c]) falloDelCarrilAhora[c] = true
             if (!enGracia) agrietar()
         }
         for (banda in 0 until 3) {
@@ -1290,15 +1639,18 @@ class Partida(
             segundosSostenida[banda] += segundos
             if (segundosSostenida[banda] < SEGUNDOS_PARA_RETENER) continue
             if (teclasAbajo[carril]) {
-                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos
+                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * teclas.multiplicador
                 val enteros = puntosPendientes.toInt()
                 puntos += enteros
                 puntosPendientes -= enteros
                 if (!retencionConfirmada[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                     retencionConfirmada[banda] = true
                     trazo.calificarSostenida(carril, true, trazo.inicioDelUltimo(carril))
+                    guardarAcierroAnterior()
                     acierroPendiente = if (fuenteDeLasCaidas == FUENTE_GUARDADAS) Acierto.PERFECTO else Acierto.BIEN
                     carrilPendiente = carril
+                    aciertoPendientePorCarril[carril] = acierroPendiente
+                    deOidoPendientePorCarril[carril] = false
                     deOidoPendiente = false
                 }
             } else if (!retencionConfirmada[banda] && !retencionFallida[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
@@ -1306,17 +1658,20 @@ class Partida(
                 trazo.calificar(carril, false, trazo.inicioDelUltimo(carril))
                 falloDeNotaAhora = true
                 carrilDelFalloAhora = carril
+                falloDelCarrilAhora[carril] = true
                 if (!enGracia) agrietar()
             }
         }
-        for (k in 0 until 3) {
+        for (k in 0 until CARRILES_DEL_JUEGO) {
             val hasta = sostenidaGuardadaHasta[k]
             if (hasta == Double.NEGATIVE_INFINITY) continue
             val bandaDelCarril = bandaDeCarril(k)
+            if (sostenidaPorCompletar[k] && teclasAbajo[k] && tiempoMs >= hasta - MS_DE_TOLERANCIA_AL_SOLTAR_SOSTENIDA) completarSostenida(k)
             if (tiempoMs >= hasta || !teclasAbajo[k]) {
                 sostenidaGuardadaHasta[k] = Double.NEGATIVE_INFINITY
+                sostenidaPorCompletar[k] = false
             } else if (bandaDelCarril < 0 || segundosSostenida[bandaDelCarril] < SEGUNDOS_PARA_RETENER) {
-                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos
+                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * teclas.multiplicador
                 val enteros = puntosPendientes.toInt()
                 puntos += enteros
                 puntosPendientes -= enteros
@@ -1324,6 +1679,50 @@ class Partida(
         }
         if (modo.segundosEnElModo >= SEGUNDOS_DEL_PIANO && !modo.pendiente) modo.pedirCambio(otroModo())
         if (modo.pendiente) modo.comenzarCambio()
+    }
+
+    private fun marcarGolpeOido(carril: Int) {
+        ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
+        if (carril == NivelDeTeclas.CARRIL_DE_LOS_MEDIOS && hayCuatroTeclas) ultimoGolpeOidoPorCarrilMs[NivelDeTeclas.CARRIL_DIVIDIDO] = tiempoMs
+    }
+
+    private fun alLlegarACuatro() {
+        graciaHastaMs = max(graciaHastaMs, tiempoMs + MS_DE_GRACIA_AL_SUBIR)
+        notas.limpiar()
+        limpiarCaidas()
+        divisionDeMedios.reiniciar()
+        for (k in 0 until CARRILES_DEL_JUEGO) ultimoGolpeOidoPorCarrilMs[k] = tiempoMs
+    }
+
+    private fun msParaMadurarHuerfano(carril: Int): Double =
+        if (carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) MS_DE_TOQUE_ADELANTADO_ARMADO else MS_DE_TOQUE_ADELANTADO
+
+    private fun oirGolpe(carrilOido: Int, pedir: Boolean = true) {
+        val tapAbierto = tiempoMs - tapHuerfano[carrilOido] <= msParaMadurarHuerfano(carrilOido)
+        if (notasQueCaen && confirmadoAhora[carrilOido]) {
+            ultimoGolpeOidoPorCarrilMs[carrilOido] = tiempoMs
+            if (tapAbierto) {
+                trazo.perdonar(carrilOido, tapHuerfano[carrilOido])
+                tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
+            }
+        } else if (tapAbierto) {
+            val enRafaga = tapHuerfanoEnRafaga[carrilOido]
+            trazo.calificar(carrilOido, true, tapHuerfano[carrilOido])
+            tapHuerfano[carrilOido] = Double.NEGATIVE_INFINITY
+            ultimoMaloPorCarrilMs[carrilOido] = Double.NEGATIVE_INFINITY
+            notas.acertarSinNota()
+            sumarPuntos(PUNTOS_BIEN)
+            guardarAcierroAnterior()
+            acierroPendiente = Acierto.BIEN
+            carrilPendiente = carrilOido
+            aciertoPendientePorCarril[carrilOido] = Acierto.BIEN
+            deOidoPendientePorCarril[carrilOido] = true
+            deOidoPendiente = true
+            guardadas?.confirmarDeOido(NivelDeTeclas.bandaDeCarril(carrilOido))
+            if (!enRafaga) curarPorAcierto(true, false)
+        } else if (pedir) {
+            pedirNota(carrilOido)
+        }
     }
 
     private fun hayCaidaPendienteEnElCarril(carril: Int): Boolean {
@@ -1348,7 +1747,7 @@ class Partida(
             ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
             return
         }
-        if (hayCaidaPendienteEnElCarril(carril)) {
+        if (hayCaidaPendienteEnElCarril(carril) || (carril == NivelDeTeclas.CARRIL_DE_LOS_MEDIOS && hayCuatroTeclas && hayCaidaPendienteEnElCarril(NivelDeTeclas.CARRIL_DIVIDIDO))) {
             ultimoGolpeOidoPorCarrilMs[carril] = tiempoMs
             return
         }
@@ -1596,13 +1995,13 @@ class Partida(
         cantidadDeObstaculos = escritos
     }
 
-    private val confirmadoAhora = BooleanArray(3)
+    private val confirmadoAhora = BooleanArray(CARRILES_DEL_JUEGO)
     private var segundosInactiva = 0f
     private var caidasOlvidadas = false
     private val oTecla = IntArray(CAPACIDAD_DE_OMITIDAS)
     private val oClave = DoubleArray(CAPACIDAD_DE_OMITIDAS)
     private val oHasta = DoubleArray(CAPACIDAD_DE_OMITIDAS) { Double.NEGATIVE_INFINITY }
-    private val objetivoRetiradoPorCarrilMs = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private val objetivoRetiradoPorCarrilMs = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
     private val cViva = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val cTecla = IntArray(CAPACIDAD_DE_CAIDAS)
     private val cClave = DoubleArray(CAPACIDAD_DE_CAIDAS)
@@ -1612,7 +2011,8 @@ class Partida(
     private val cEstado = IntArray(CAPACIDAD_DE_CAIDAS)
     private val cGuardada = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val cDuracion = DoubleArray(CAPACIDAD_DE_CAIDAS)
-    private val sostenidaGuardadaHasta = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    private val cCorreccion = DoubleArray(CAPACIDAD_DE_CAIDAS) { Double.NaN }
+    private val sostenidaGuardadaHasta = DoubleArray(CARRILES_DEL_JUEGO) { Double.NEGATIVE_INFINITY }
     private val cDestello = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val cVisto = BooleanArray(CAPACIDAD_DE_CAIDAS)
     private val visibles = IntArray(CAPACIDAD_DE_CAIDAS)
@@ -1827,6 +2227,7 @@ class Partida(
         cEstado[libre] = NotaPredicha.PENDIENTE
         cGuardada[libre] = guardada
         cDuracion[libre] = duracionMs
+        cCorreccion[libre] = Double.NaN
         cDestello[libre] = false
         cVisto[libre] = true
         if (objetivo > ultimaCaidaMs) ultimaCaidaMs = objetivo
@@ -1846,7 +2247,7 @@ class Partida(
     }
 
     private fun recordarRetirada(tecla: Int, objetivo: Double) {
-        if (tecla in 0 until 3) objetivoRetiradoPorCarrilMs[tecla] = objetivo
+        if (tecla in 0 until CARRILES_DEL_JUEGO) objetivoRetiradoPorCarrilMs[tecla] = objetivo
     }
 
     private fun olvidarLasCaidas() {
@@ -1910,6 +2311,7 @@ class Partida(
         if (t < relojDeCaida && relojDeCaida - t < MS_DE_TEMBLOR_DEL_RELOJ) t = relojDeCaida
         relojDeCaida = t
         reloj.avanzar(posicionDeLaCancionMs, tiempoMs)
+        if (reloj.salto) graciaHastaMs = max(graciaHastaMs, tiempoMs + MS_DE_GRACIA_TRAS_SALTO)
         for (b in 0 until 3) nivelesDeCaida[b] = alturaDeBanda(b)
         caidas.avanzar(t, golpes, nivelesDeCaida, lider.banda, capturaNuevaAhora)
     }
@@ -1924,7 +2326,7 @@ class Partida(
         val usarGuardadas = fuente != null
         fuenteDeLasCaidas = if (usarGuardadas) FUENTE_GUARDADAS else FUENTE_PREDICHAS
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
-            if (cViva[i] && cEstado[i] == NotaPredicha.PENDIENTE && cGuardada[i] != usarGuardadas) quitarCaida(i)
+            if (cViva[i] && cEstado[i] == NotaPredicha.PENDIENTE && (cGuardada[i] != usarGuardadas || (cTecla[i] == NivelDeTeclas.CARRIL_DIVIDIDO && !hayCuatroTeclas))) quitarCaida(i)
             cVisto[i] = false
         }
         if (fuente != null) {
@@ -1968,9 +2370,10 @@ class Partida(
         val n = fuente.entre(desde, (dur + MS_DE_VENTANA_PASADA).toLong(), bufferDeTiempos, bufferDeTeclas, bufferDeDuraciones)
         val desfase = fuente.desfaseMs
         for (j in 0 until n) {
-            val lead = bufferDeTeclas[j].toInt()
-            if (lead !in 0 until 3 || (lead == 1 && carrilesActivos < 3)) continue
-            if (liderDeMemoria.teclaEn(fuente, bufferDeTiempos[j].toLong()) != lead) continue
+            val banda = bufferDeTeclas[j].toInt()
+            if (banda !in 0 until 3 || (banda == 1 && carrilesActivos < 3)) continue
+            if (!liderDeMemoria.admite(fuente, bufferDeTiempos[j].toLong(), banda)) continue
+            val lead = if (banda == NivelDeTeclas.CARRIL_DE_LOS_MEDIOS && hayCuatroTeclas) divisionDeMedios.carrilDe(fuente, bufferDeTiempos[j].toLong()) else banda
             val h = bufferDeTiempos[j] - q + retrasoMs
             val clave = (bufferDeTiempos[j] - desfase).toDouble()
             val largo = ((bufferDeDuraciones[j].toInt() and 0xFF) * NotasGuardadas.UNIDAD_DE_DURACION_MS).toDouble()
@@ -1984,7 +2387,7 @@ class Partida(
                     cAparece[i] = h - dur
                     notas.moverCaida(lead, clave, h)
                 }
-            } else if (h - tiempoMs <= dur && tiempoMs - h <= MS_DE_GRACIA_DE_GUARDADA) {
+            } else if (h - dur >= tiempoMs - MS_DE_APARICION_TARDIA && h - tiempoMs <= dur) {
                 crearCaida(lead, clave, h - dur, h, true, sostenida)
             }
         }
@@ -1993,36 +2396,43 @@ class Partida(
 
     private fun confirmarGuardada(fuente: FuenteDeNotasGuardadas, lead: Int, n: Int, q: Double) {
         var mejor = -1
-        var md = NotasPredichas.TOLERANCIA_DE_NOTA_MS
+        var md = MS_DE_AJUSTE_AL_OIDO
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
-            if (!cViva[i] || !cGuardada[i] || cTecla[i] != lead || cEstado[i] != NotaPredicha.PENDIENTE) continue
+            if (!cViva[i] || !cGuardada[i] || NivelDeTeclas.bandaDeCarril(cTecla[i]) != lead || cEstado[i] != NotaPredicha.PENDIENTE) continue
             val dd = abs(cObjetivo[i] - relojDeCaida)
-            if (dd <= md) {
+            if (dd <= md && (mejor < 0 || dd < md)) {
                 md = dd
                 mejor = i
             }
         }
         if (mejor < 0) {
             if (hayGuardadaTocadaCerca(lead)) {
-                confirmadoAhora[lead] = true
+                confirmarOido(lead, true)
                 return
             }
             for (j in 0 until n) {
                 if (bufferDeTeclas[j].toInt() != lead) continue
-                if (liderDeMemoria.teclaEn(fuente, bufferDeTiempos[j].toLong()) != lead) continue
-                if (abs(bufferDeTiempos[j] - q + retrasoMs - relojDeCaida) <= NotasPredichas.TOLERANCIA_DE_NOTA_MS) confirmadoAhora[lead] = true
+                if (!liderDeMemoria.admite(fuente, bufferDeTiempos[j].toLong(), lead)) continue
+                if (abs(bufferDeTiempos[j] - q + retrasoMs - relojDeCaida) <= NotasPredichas.TOLERANCIA_DE_NOTA_MS) confirmarOido(lead, true)
             }
             return
         }
         cEstado[mejor] = NotaPredicha.CONFIRMADA
+        cCorreccion[mejor] = relojDeCaida - cObjetivo[mejor]
         cObjetivo[mejor] = relojDeCaida
-        notas.confirmarCaida(lead, cClave[mejor], relojDeCaida)
+        notas.confirmarCaida(cTecla[mejor], cClave[mejor], relojDeCaida)
         confirmadoAhora[lead] = true
+        confirmadoAhora[cTecla[mejor]] = true
+    }
+
+    private fun confirmarOido(banda: Int, ambosCarriles: Boolean) {
+        confirmadoAhora[banda] = true
+        if (ambosCarriles && banda == NivelDeTeclas.CARRIL_DE_LOS_MEDIOS && hayCuatroTeclas) confirmadoAhora[NivelDeTeclas.CARRIL_DIVIDIDO] = true
     }
 
     private fun hayGuardadaTocadaCerca(tecla: Int): Boolean {
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
-            if (!cViva[i] || !cGuardada[i] || cTecla[i] != tecla || cEstado[i] != TOCADA) continue
+            if (!cViva[i] || !cGuardada[i] || NivelDeTeclas.bandaDeCarril(cTecla[i]) != tecla || cEstado[i] != TOCADA) continue
             if (abs(cObjetivo[i] - relojDeCaida) <= NotasPredichas.TOLERANCIA_DE_NOTA_MS) return true
         }
         return false
@@ -2038,7 +2448,13 @@ class Partida(
                     val perdida = !cVisto[i] && (if (cGuardada[i]) guardadasActivas else cTecla[i] == lead)
                     if (vencida || perdida) quitarCaida(i)
                 }
-                NotaPredicha.CONFIRMADA -> if (tiempoMs > cObjetivo[i] + MS_DE_PERMANENCIA_CONFIRMADA) cViva[i] = false
+                NotaPredicha.CONFIRMADA -> {
+                    val permanencia = if (cGuardada[i]) JuegoDeNotas.VENTANA_BIEN_MS else MS_DE_PERMANENCIA_CONFIRMADA
+                    if (tiempoMs > cObjetivo[i] + permanencia) {
+                        if (cGuardada[i]) notas.quitarCaida(cTecla[i], cClave[i])
+                        cViva[i] = false
+                    }
+                }
                 NotaPredicha.FALLIDA -> if (tiempoMs > cFin[i] + MS_DE_DESVANECER) cViva[i] = false
                 else -> if (tiempoMs > cObjetivo[i] + MS_DE_PERMANENCIA_TOCADA) cViva[i] = false
             }
@@ -2080,7 +2496,10 @@ class Partida(
         private const val SEGUNDOS_DE_EDAD_SUAVE = 0.3f
         private const val MS_DE_TEMBLOR_DEL_RELOJ = 40.0
         private const val MS_DE_VENTANA_PASADA = 300.0
-        private const val MS_DE_GRACIA_DE_GUARDADA = 110.0
+        const val MS_DE_TOQUE_REPETIDO_IGNORADO = 120.0
+        private const val MS_DE_GRACIA_TRAS_SALTO = 1500.0
+        const val MS_DE_APARICION_TARDIA = 40.0
+        const val MS_DE_AJUSTE_AL_OIDO = 50.0
         private const val MS_MINIMOS_ENTRE_CAIDAS = 300.0
         private const val MS_DE_DESVANECER = 400.0
         private const val MS_DE_PERMANENCIA_CONFIRMADA = 250.0
@@ -2101,11 +2520,13 @@ class Partida(
         const val LEAD_DURO_MS = 1000.0
         const val MS_ENTRE_ONDAS = 300.0
         private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
+        private const val MS_ENTRE_ACIERTOS_EN_OLA = 200.0
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3
         const val GRIETAS_DE_VIDA_COMPLETA = (MAXIMO_DE_VERTICES - VERTICES_PARA_PERDER) * GRIETAS_POR_VERTICE
         const val CARRILES_AL_EMPEZAR = 2
+        const val CARRILES_DEL_JUEGO = NivelDeTeclas.CARRILES
         const val SEGUNDOS_DE_AVISO_DEL_GIRO = 1.6f
         private const val PRIMER_GIRO_MIN = 12f
         private const val PRIMER_GIRO_EXTRA = 8f
@@ -2124,7 +2545,11 @@ class Partida(
         private const val SEGUNDOS_DE_VIDA_DE_UN_GOLPE = 1.6f
         private const val MS_ENTRE_VUELCOS = 700.0
         private const val LEAD_DE_PINCHOS_MS = 1600.0
-        private const val MS_MINIMOS_ENTRE_GRUPOS = 800.0
+        private const val MS_MINIMOS_ENTRE_GRUPOS = 560.0
+        private const val PROBABILIDAD_DE_PAR_DE_CIRCULOS = 0.28f
+        private const val FACTOR_DE_REFRACTARIO_EN_MONIGOTE = 0.5f
+        private const val DESPLAZAMIENTO_DE_LA_MOCHILA = 0.05f
+        const val PUNTOS_POR_ROMPER = 15
         private const val MS_ENTRE_PINCHOS_DEL_PAR = 650.0
         private const val PROBABILIDAD_DE_PAR_MAXIMA = 0.8f
         private const val ALTURA_UTIL_DEL_PINCHO = 0.85f
@@ -2136,6 +2561,7 @@ class Partida(
         private const val MS_DE_REACCION = 110.0
         private const val MAXIMO_RETRASO_DE_REFLEJO_MS = 600.0
         private const val MS_DE_TOQUE_ADELANTADO = 160.0
+        private const val MS_DE_TOQUE_ADELANTADO_ARMADO = 200.0
         private const val MS_SIN_OTROS_TRAS_UN_BOMBO = 80.0
         private const val MS_DE_GRACIA_DEL_PIANO = 7000.0
         private const val MS_ENTRE_NOTAS_DEL_PIANO = 450.0
@@ -2153,6 +2579,13 @@ class Partida(
         private const val MS_ENTRE_CASTIGOS_POR_TOCAR = 600.0
         private const val SEGUNDOS_DEL_PIANO = 50f
         private const val SEGUNDOS_MINIMOS_PARA_TECLA_NUEVA = 14f
+        private const val SEGUNDOS_MINIMOS_PARA_CUATRO = 25f
+        private const val RACHA_PARA_CUATRO = 15
+        private const val SEGUNDOS_SIN_AUDIO_PARA_PREGUNTAR = 20f
+        private const val MS_SIN_NOTAS_PARA_EL_GESTO = 800.0
+        private const val MS_DE_GRACIA_AL_SUBIR = 3000.0
+        private const val MS_DE_TOLERANCIA_AL_SOLTAR_SOSTENIDA = 120.0
+        const val TOPE_DE_NOTAS_CON_CUATRO = 12f
         private const val RACHA_PARA_TECLA_NUEVA = 8
         private const val SEGUNDOS_DE_LA_PISTA = 7f
         private const val UMBRAL_DE_SOSTENIDO = 0.5f
@@ -2193,6 +2626,11 @@ class Partida(
         private const val PORTAL_SEPARACION_MS = 700.0
         private const val SEGUNDOS_DE_NIVEL = 1.2f
         private const val MAXIMO_DE_OBSTACULOS = 32
+        const val BALAS_X_DE_NACIMIENTO = 0.97f
+        const val BALAS_BEATS_ENTRE_COMPUERTAS = 2.0
+        const val BALAS_MS_SIN_RITMO = 2200.0
+        const val SEGUNDOS_SIN_BALAS_AL_ENTRAR = 3.5f
+        const val PERFIL_MINIMO_PARA_BALAS = 12
         private const val SEGUNDOS_DE_SEGUIMIENTO = 0.05f
         private const val CALMA_MINIMA = 4f
         private const val CALMA_MAXIMA = 12f

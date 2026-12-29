@@ -54,8 +54,11 @@ object FusionDeNotas {
         return (cubiertos * 100L / buckets).toInt().coerceIn(1, 99)
     }
 
-    const val MAX_NUDGE_MS = 15
-    const val VOTOS_PARA_ESTABLE = 4
+    const val MAX_NUDGE_MS = 30
+    const val SIN_OIDO = Int.MIN_VALUE
+
+    fun pasoDeMedia(muestraMs: Int, votos: Int): Int =
+        Math.round(muestraMs.coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (maxOf(votos, 1) + 1)).toInt()
 
     fun reforzar(
         gT: IntArray,
@@ -86,8 +89,8 @@ object FusionDeNotas {
             if (mejor < 0) continue
             tocada[mejor] = true
             val p = maxOf(gV[mejor].toInt(), 1)
-            if (p < VOTOS_PARA_ESTABLE) {
-                val paso = Math.round(cD[c].coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
+            if (cD[c] != SIN_OIDO) {
+                val paso = pasoDeMedia(cD[c], p)
                 val minimo = if (mejor > 0) gT[mejor - 1] else 0
                 val maximo = if (mejor + 1 < gN) gT[mejor + 1] else Int.MAX_VALUE
                 gT[mejor] = (gT[mejor] + paso).coerceIn(minimo, maximo)
@@ -134,12 +137,10 @@ object FusionDeNotas {
                 if (marca[j]) continue
                 marca[j] = true
                 val p = outV[j].toInt()
-                if (p < VOTOS_PARA_ESTABLE) {
-                    val paso = Math.round((t - outT[j]).coerceIn(-MAX_NUDGE_MS, MAX_NUDGE_MS).toDouble() / (p + 1)).toInt()
-                    val minimo = if (j > 0) outT[j - 1] else 0
-                    val maximo = if (j + 1 < n) outT[j + 1] else Int.MAX_VALUE
-                    outT[j] = (outT[j] + paso).coerceIn(minimo, maximo)
-                }
+                val paso = pasoDeMedia(t - outT[j], p)
+                val minimo = if (j > 0) outT[j - 1] else 0
+                val maximo = if (j + 1 < n) outT[j + 1] else Int.MAX_VALUE
+                outT[j] = (outT[j] + paso).coerceIn(minimo, maximo)
                 outV[j] = minOf(MAX_VOTOS, p + 1).toByte()
                 reforzadas++
             } else if (n < maxNotas) {

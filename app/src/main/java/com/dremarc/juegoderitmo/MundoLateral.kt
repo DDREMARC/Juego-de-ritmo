@@ -11,6 +11,7 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
     val superior = Hilo()
     val medio = Hilo()
     val perfil = Perfil()
+    val pasillo = DesplazamientoDelPasillo()
 
     var aspecto = 2.2f
     var intensidad = 0f
@@ -91,6 +92,7 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         medio.mover(avance)
         perfil.mover(avance)
         desplazamiento += avance
+        pasillo.avanzar(segundos, velocidad * aspecto, golpe, intensidad)
 
         segundosDesdeVertice += segundos
         if (golpe || segundosDesdeVertice >= SEGUNDOS_ENTRE_VERTICES) {
@@ -110,7 +112,8 @@ class MundoLateral(private val puntos: Int = DetectorDeGolpes.PUNTOS_DE_ESPECTRO
         val paso = pendiente * segundos
         centroDelTerreno += ((deseado - centroDelTerreno) * (1f - exp(-segundos / SEGUNDOS_DEL_CENTRO))).coerceIn(-paso, paso)
         centroDelTerreno = centroDelTerreno.coerceIn(mitad + 0.06f, 0.94f - mitad)
-        perfil.agregar(1f, centroDelTerreno - mitad, centroDelTerreno + mitad, false, false)
+        val centro = (centroDelTerreno + pasillo.valor).coerceIn(mitad + 0.06f, 0.94f - mitad)
+        perfil.agregar(1f, centro - mitad, centro + mitad, false, false)
     }
 
     companion object {

@@ -29,6 +29,13 @@ class EstadoDeMenu {
         return true
     }
 
+    fun salirDelJuego(): Boolean {
+        if (pantalla != Pantalla.JUEGO) return false
+        pantalla = Pantalla.MENU
+        visibilidad = 0f
+        return true
+    }
+
     fun avanzar(segundos: Float, fase: FaseDePartida) {
         when (pantalla) {
             Pantalla.MENU -> visibilidad = min(1f, visibilidad + segundos / SEGUNDOS_DE_ENTRADA)

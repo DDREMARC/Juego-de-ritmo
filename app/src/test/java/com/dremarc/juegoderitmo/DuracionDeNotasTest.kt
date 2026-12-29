@@ -371,11 +371,12 @@ class DuracionDeNotasTest {
     }
 
     @Test fun `mantener la tecla en una sostenida guardada da puntos y en un toque no`() {
-        fun jugar(sostenida: Boolean): Int {
+        fun jugar(cuadrosSosteniendo: Int): Int {
             val almacen = AlmacenEnMemoria()
             val m = MemoriaDeCanciones(almacen)
-            val u = if (sostenida) 20 else 0
-            val notas = cancion(100, 2000, 1, u)
+            val u = 20
+            val base = cancion(100, 2000, 1, u)
+            val notas = NotasGuardadas(IntArray(100) { 3000 + it * 2000 }, base.teclas, 100, null, 0, base.duraciones)
             repeat(3) { m.put(HASH, DUR, notas, mascaraLlena(), true, "Cancion", "Artista") }
             m.save()
             val e = Escena2(almacen = almacen)
@@ -394,7 +395,7 @@ class DuracionDeNotasTest {
                         if (antes < 0) antes = p.puntos
                         p.teclaAbajo(p.teclaDeNotaCayendo(i), true)
                         p.tocarNota(p.teclaDeNotaCayendo(i))
-                        sosteniendo = 40
+                        sosteniendo = cuadrosSosteniendo
                     }
                 }
                 if (sosteniendo > 0) {
@@ -404,8 +405,8 @@ class DuracionDeNotasTest {
             }
             return e.partida.puntos - maxOf(antes, 0)
         }
-        val conSostenida = jugar(true)
-        val soloToques = jugar(false)
+        val conSostenida = jugar(80)
+        val soloToques = jugar(2)
         assertTrue("sostenida $conSostenida toques $soloToques", conSostenida > soloToques)
     }
 }
