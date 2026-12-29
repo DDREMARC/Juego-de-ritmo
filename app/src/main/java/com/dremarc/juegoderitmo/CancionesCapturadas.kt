@@ -153,35 +153,41 @@ class SelectorDeCaducidad(indiceInicial: Int, private val aplicar: (Int) -> Unit
     }
 }
 
-class BorradoDeCancion(private val msDeEspera: Long = MS_DE_ESPERA) {
-    private var hash = 0L
-    private var duracion = 0
-    private var hasta = 0L
-    private var armado = false
+class ConfirmacionDeBorrado {
+    var abierta = false
+        private set
+    var hash = 0L
+        private set
+    var duracion = 0
+        private set
+    var titulo = ""
+        private set
+    var artista = ""
+        private set
 
-    fun estaArmada(hashFila: Long, duracionFila: Int, ahoraMs: Long): Boolean =
-        armado && ahoraMs < hasta && hash == hashFila && duracion == duracionFila
-
-    fun tocar(hashFila: Long, duracionFila: Int, ahoraMs: Long): Boolean {
-        if (estaArmada(hashFila, duracionFila, ahoraMs)) {
-            armado = false
-            return true
-        }
+    fun preguntar(hashFila: Long, duracionFila: Int, tituloFila: String, artistaFila: String) {
         hash = hashFila
         duracion = duracionFila
-        hasta = ahoraMs + msDeEspera
-        armado = true
-        return false
+        titulo = tituloFila
+        artista = artistaFila
+        abierta = true
+    }
+
+    fun confirmar(): Boolean {
+        if (!abierta) return false
+        abierta = false
+        return true
     }
 
     fun cancelar() {
-        armado = false
+        abierta = false
     }
 
     companion object {
-        const val MS_DE_ESPERA = 3000L
-        const val TEXTO_BORRAR = "¿Borrar?"
-        const val TEXTO_CONFIRMAR = "Toca otra vez"
+        const val TEXTO_PREGUNTA = "¿Borrar esta canción?"
+        const val TEXTO_AVISO = "Se pierde su ritmo guardado."
+        const val TEXTO_BORRAR = "Borrar"
+        const val TEXTO_CANCELAR = "Cancelar"
     }
 }
 

@@ -6,6 +6,22 @@ class MarcadorDeCaptura {
     @Volatile var titulo = ""
         private set
     @Volatile private var ultimaMs = Double.NEGATIVE_INFINITY
+    @Volatile var claveSonando = 0L
+        private set
+    @Volatile var duracionSonando = 0
+        private set
+    @Volatile var aplicacionSonando = ""
+        private set
+    @Volatile private var ultimaAppMs = Double.NEGATIVE_INFINITY
+
+    fun publicarApp(clave: Long, duracionMs: Int, aplicacion: String, ahoraMs: Double) {
+        claveSonando = clave
+        duracionSonando = duracionMs
+        aplicacionSonando = aplicacion
+        ultimaAppMs = ahoraMs
+    }
+
+    fun appVigente(ahoraMs: Double): Boolean = aplicacionSonando.isNotEmpty() && ahoraMs - ultimaAppMs <= VIGENCIA_MS
 
     fun publicar(titulo: String, porcentaje: Int, ahoraMs: Double) {
         this.titulo = titulo
@@ -17,6 +33,10 @@ class MarcadorDeCaptura {
         porcentaje = -1
         titulo = ""
         ultimaMs = Double.NEGATIVE_INFINITY
+        aplicacionSonando = ""
+        claveSonando = 0L
+        duracionSonando = 0
+        ultimaAppMs = Double.NEGATIVE_INFINITY
     }
 
     fun vigente(ahoraMs: Double): Boolean = porcentaje >= 0 && ahoraMs - ultimaMs <= VIGENCIA_MS
@@ -55,6 +75,34 @@ class LineaDeCaptura {
     companion object {
         const val SEPARADOR = "  \u00b7  "
     }
+}
+
+class AppDeLaFila {
+    private var clave = 0L
+    private var duracion = 0
+    private var aplicacion = ""
+
+    fun actualizarDesde(
+        juegoEscucha: Boolean,
+        claveDelJuego: Long,
+        duracionDelJuego: Int,
+        aplicacionDelJuego: String,
+        servicio: MarcadorDeCaptura,
+        ahoraMs: Double,
+    ) {
+        if (!juegoEscucha && servicio.appVigente(ahoraMs)) {
+            clave = servicio.claveSonando
+            duracion = servicio.duracionSonando
+            aplicacion = servicio.aplicacionSonando
+        } else {
+            clave = claveDelJuego
+            duracion = duracionDelJuego
+            aplicacion = aplicacionDelJuego
+        }
+    }
+
+    fun deLaFila(hash: Long, duracionMs: Int): String =
+        if (aplicacion.isEmpty() || hash != clave || Math.abs(duracionMs - duracion) > MemoriaDeCanciones.TOLERANCIA_MS) "" else aplicacion
 }
 
 class RitmoDeMuestreo(private val periodoSegundos: Float) {

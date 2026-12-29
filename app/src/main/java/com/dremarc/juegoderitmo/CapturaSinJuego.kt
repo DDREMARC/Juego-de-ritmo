@@ -42,7 +42,10 @@ class CapturaSinJuego(
         val posicion = seguimiento.posicion(horaMs)
         memoria.avanzar(ficha, posicion, seguimiento.accesoALaMusica, activo, analisis.edadMs.toFloat(), analisis.golpesDeBandaAhora, analisis.procesada, horaMs, analisis.alturasDeBanda)
         val clave = if (ficha == null) "" else ficha.titulo + "\u0000" + ficha.artista + "\u0000" + ficha.duracionMs
-        if (ritmoDeAviso.toca(segundos)) marcador.publicar(memoria.tituloDeLaCancion, memoria.porcentajeCapturado, horaMs)
+        if (ritmoDeAviso.toca(segundos)) {
+            marcador.publicar(memoria.tituloDeLaCancion, memoria.porcentajeCapturado, horaMs)
+            marcador.publicarApp(memoria.claveSonando, memoria.duracionSonando, memoria.aplicacionSonando, horaMs)
+        }
         if (clave != claveDeLaCancion) {
             claveDeLaCancion = clave
             reiniciarElRitmo()

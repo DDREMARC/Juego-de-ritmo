@@ -139,6 +139,7 @@ class MemoriaDeLaCancion(
     private var ultimaHoraMs = Double.NaN
     private var oyendoAhora = false
     private var sinMusica = false
+    private var aplicacionActual = ""
 
     @Synchronized
     override fun confirmarPerfecto(tiempoGuardadoMs: Int, tecla: Int, desvioMs: Int) {
@@ -174,6 +175,15 @@ class MemoriaDeLaCancion(
 
     val tituloDeLaCancion: String
         @Synchronized get() = if (cancionActiva) tituloActual else ""
+
+    val aplicacionSonando: String
+        @Synchronized get() = if (cancionActiva && oyendoAhora) aplicacionActual else ""
+
+    val claveSonando: Long
+        @Synchronized get() = clave
+
+    val duracionSonando: Int
+        @Synchronized get() = duracionMs.toInt()
 
     val cancionConocida: Boolean
         get() = guardadas != null
@@ -274,6 +284,7 @@ class MemoriaDeLaCancion(
         ultimaHoraMs = horaMs
         sinMusica = !aprendible
         oyendoAhora = ficha.reproduciendo && activo && !sinMusica
+        aplicacionActual = ficha.aplicacion
         recogerCarga()
         if (!ficha.reproduciendo || !activo) return
         if (!sinMusica) registro.alPosicion(posicionMs)
