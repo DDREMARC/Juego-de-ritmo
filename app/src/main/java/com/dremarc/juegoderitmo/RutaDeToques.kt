@@ -136,5 +136,26 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
             ancho * (0.5f + ((i + 0.5f) / carriles - 0.5f) * ANCHO_DE_PISTA)
 
         fun yDeCarril(i: Int, carriles: Int = CARRILES): Float = (i + 0.5f) / carriles
+
+        private fun mezclar(a: Float, b: Float, d: Float): Float = a + (b - a) * d.coerceIn(0f, 1f)
+
+        private fun ranuraDeTres(carril: Int): Int = NivelDeTeclas.ranuraDeCarril(carril, false)
+
+        private fun ranuraDeCuatro(carril: Int): Int = NivelDeTeclas.ranuraDeCarril(carril, true)
+
+        fun centroDeCarrilDividido(carril: Int, ancho: Float, d: Float): Float =
+            mezclar(centroDeCarril(ranuraDeTres(carril), ancho, CARRILES_DEL_PIANO), centroDeCarril(ranuraDeCuatro(carril), ancho, CARRILES_DEL_PIANO + 1), d)
+
+        fun mediaAnchoDeTeclaDividida(ancho: Float, d: Float): Float =
+            mezclar(mediaAnchoDeTecla(ancho, CARRILES_DEL_PIANO), mediaAnchoDeTecla(ancho, CARRILES_DEL_PIANO + 1), d)
+
+        fun yDeCarrilDividido(carril: Int, d: Float): Float =
+            mezclar(yDeCarril(ranuraDeTres(carril), CARRILES_DEL_PIANO), yDeCarril(ranuraDeCuatro(carril), CARRILES_DEL_PIANO + 1), d)
+
+        fun inicioDeBandaDividida(carril: Int, d: Float): Float =
+            mezclar(ranuraDeTres(carril) / CARRILES_DEL_PIANO.toFloat(), ranuraDeCuatro(carril) / (CARRILES_DEL_PIANO + 1).toFloat(), d)
+
+        fun finDeBandaDividida(carril: Int, d: Float): Float =
+            mezclar((ranuraDeTres(carril) + 1) / CARRILES_DEL_PIANO.toFloat(), (ranuraDeCuatro(carril) + 1) / (CARRILES_DEL_PIANO + 1).toFloat(), d)
     }
 }

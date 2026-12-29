@@ -7,6 +7,13 @@ class TeclasDeMemoria(
     private val maximoDeTeclas: Int = MAX_TECLAS_A_LA_VEZ,
     private val maximoDeSimultaneas: Int = MAX_NOTAS_SIMULTANEAS,
 ) {
+    var topeDeNotasPorSegundo = MAX_NOTAS_POR_SEGUNDO
+        set(valor) {
+            if (valor == field) return
+            field = valor
+            reiniciar()
+        }
+
     private val mascaras = IntArray(MAXIMO_DE_SEGMENTOS)
     private val ordenes = IntArray(MAXIMO_DE_SEGMENTOS)
     private val cansancio = FloatArray(3)
@@ -117,7 +124,7 @@ class TeclasDeMemoria(
         while (elegidas > 1) {
             var suma = 0
             for (i in 0 until elegidas) suma += cuentas[orden[i]]
-            if (suma * 1000f / segmentoMs <= MAX_NOTAS_POR_SEGUNDO) break
+            if (suma * 1000f / segmentoMs <= topeDeNotasPorSegundo) break
             elegidas--
         }
         rachaDeTodas = if (elegidas >= 3) rachaDeTodas + 1 else 0

@@ -19,7 +19,7 @@ class JuegoDeNotas {
         private set
     var carrilDelFallo = -1
         private set
-    val falloDelCarrilAhora = BooleanArray(3)
+    val falloDelCarrilAhora = BooleanArray(NivelDeTeclas.CARRILES)
     var aciertoAhora = Acierto.NADA
         private set
     var carrilDelAcierto = -1
@@ -186,7 +186,7 @@ class JuegoDeNotas {
                 racha = 0
                 falloAhora = true
                 carrilDelFallo = carriles[i]
-                if (carriles[i] in 0 until 3) falloDelCarrilAhora[carriles[i]] = true
+                if (carriles[i] in 0 until NivelDeTeclas.CARRILES) falloDelCarrilAhora[carriles[i]] = true
             }
         }
         var escritos = 0
