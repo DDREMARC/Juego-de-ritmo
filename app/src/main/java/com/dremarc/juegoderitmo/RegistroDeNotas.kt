@@ -157,6 +157,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     private var duracion = 0L
     private var buckets = 0
     private var desordenado = false
+    private var ultimaMarca = -1L
     var cantidad = 0
         private set
 
@@ -170,6 +171,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         cubiertos = 0
         cantidad = 0
         desordenado = false
+        ultimaMarca = -1L
         java.util.Arrays.fill(ultimaPorTecla, Long.MIN_VALUE / 2)
         java.util.Arrays.fill(abierta, -1)
     }
@@ -191,14 +193,43 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     }
 
     fun alPosicion(posMs: Long) {
-        if (cantidad >= maxNotas) return
+        if (buckets == 0 || posMs < 0L) return
+        val u = ultimaMarca
+        ultimaMarca = posMs
+        if (u >= 0L && posMs > u && posMs - u <= MAX_HUECO_MS) {
+            var b = (u / BUCKET_MS).toInt() + 1
+            val fin = (posMs / BUCKET_MS).toInt()
+            while (b < fin) {
+                marcarBucket(b)
+                b++
+            }
+        }
         marcar(posMs)
+    }
+
+    fun cortar() {
+        ultimaMarca = -1L
+    }
+
+    val bucketsCubiertos: Int get() = cubiertos
+
+    fun porcentajeCon(base: ByteArray?): Int {
+        if (buckets <= 0) return -1
+        if (base == null || base.isEmpty()) return porcentaje()
+        var c = 0
+        for (b in 0 until buckets) {
+            if (FusionDeNotas.bit(base, b) || FusionDeNotas.bit(mascara, b)) c++
+        }
+        return FusionDeNotas.porcentajeDe(c, buckets)
     }
 
     private fun marcar(posMs: Long) {
         if (buckets == 0 || posMs < 0L) return
-        val b = (posMs / BUCKET_MS).toInt()
-        if (b >= buckets) return
+        marcarBucket((posMs / BUCKET_MS).toInt())
+    }
+
+    private fun marcarBucket(b: Int) {
+        if (b < 0 || b >= buckets) return
         val bit = 1 shl (b and 7)
         val cur = mascara[b shr 3].toInt()
         if (cur and bit == 0) {
@@ -266,6 +297,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         const val DEDUPE_MS = 60L
         const val GRACIA_DE_SOSTENIDO_MS = 120L
         const val BUCKET_MS = 1000L
+        const val MAX_HUECO_MS = 2500L
         const val MAX_DURACION_MS = 30L * 60L * 1000L
     }
 }

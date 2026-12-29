@@ -102,7 +102,7 @@ class MemoriaDeLaCancion(
     private val proveedor: () -> MemoriaDeCanciones?,
     private val ejecutar: (Runnable) -> Unit = EJECUTOR_POR_DEFECTO,
 ) : FuenteDeNotasGuardadas {
-    private class Carga(val generacion: Int, val notas: NotasGuardadas?, val ritmo: RitmoGuardado?)
+    private class Carga(val generacion: Int, val notas: NotasGuardadas?, val ritmo: RitmoGuardado?, val mascara: ByteArray?)
 
     private val registro = RegistroDeNotas()
     private val alineador = AlineadorDeNotas()
@@ -125,7 +125,10 @@ class MemoriaDeLaCancion(
     private var sinFichaDesdeMs = Double.NaN
     private var alineadaEstaEscucha = false
     private var caidaTrasAlinear = false
+    private var alineadaAlgunaVez = false
+    private var desfaseBueno = 0
     private var porcentajeGuardado = -1
+    @Volatile private var mascaraGuardada: ByteArray? = null
     private val confirmadasT = IntArray(MAX_CONFIRMADAS)
     private val confirmadasK = ByteArray(MAX_CONFIRMADAS)
     private val confirmadasD = IntArray(MAX_CONFIRMADAS)
@@ -168,7 +171,7 @@ class MemoriaDeLaCancion(
         @Synchronized get() = confirmadas
 
     val porcentajeCapturado: Int
-        @Synchronized get() = if (guardadas != null) porcentajeGuardado else if (cancionActiva) registro.porcentaje() else -1
+        @Synchronized get() = if (!cancionActiva) -1 else if (guardadas != null) maxOf(porcentajeGuardado, registro.porcentajeCon(mascaraGuardada)) else registro.porcentajeCon(mascaraGuardada)
 
     val grabando: Boolean
         @Synchronized get() = cancionActiva
@@ -207,6 +210,10 @@ class MemoriaDeLaCancion(
 
     private fun refrescarHisteresis() {
         val c = alineador.confianza
+        if (c >= UMBRAL_DE_ALINEACION_FIRME) {
+            alineadaAlgunaVez = true
+            desfaseBueno = alineador.desfaseMs
+        }
         if (c >= DecisionDeMemoria.UMBRAL_NUEVA) {
             alineadaEstaEscucha = true
             caidaTrasAlinear = false
@@ -286,8 +293,11 @@ class MemoriaDeLaCancion(
         oyendoAhora = ficha.reproduciendo && activo && !sinMusica
         aplicacionActual = ficha.aplicacion
         recogerCarga()
-        if (!ficha.reproduciendo || !activo) return
-        if (!sinMusica) registro.alPosicion(posicionMs)
+        if (!ficha.reproduciendo || !activo) {
+            registro.cortar()
+            return
+        }
+        if (!sinMusica) registro.alPosicion(posicionMs) else registro.cortar()
         val g = guardadas
         if (g != null) alineador.alPosicion(posicionMs)
         val pos = posicionMs - edadMs.toLong()
@@ -316,6 +326,32 @@ class MemoriaDeLaCancion(
     }
 
     @Synchronized
+    fun olvidarLoAprendido(hash: Long, duracion: Int, despues: Runnable? = null) {
+        if (!cancionActiva || clave != hash || Math.abs(duracionMs - duracion) > MemoriaDeCanciones.TOLERANCIA_MS) {
+            if (despues != null) ejecutar(despues)
+            return
+        }
+        captura.reiniciar()
+        ritmoGuardado = null
+        registro.iniciar(duracionMs)
+        alineador.reiniciar()
+        alineadaEstaEscucha = false
+        caidaTrasAlinear = false
+        alineadaAlgunaVez = false
+        desfaseBueno = 0
+        guardadas = null
+        porcentajeGuardado = -1
+        mascaraGuardada = null
+        confirmadas = 0
+        oidas = 0
+        java.util.Arrays.fill(golpeHoraMs, Double.NaN)
+        java.util.Arrays.fill(golpeUsado, false)
+        carga = null
+        generacion++
+        if (despues != null) ejecutar(despues)
+    }
+
+    @Synchronized
     fun alPausar() {
         terminarCancion(false)
     }
@@ -333,6 +369,8 @@ class MemoriaDeLaCancion(
         alineador.reiniciar()
         alineadaEstaEscucha = false
         caidaTrasAlinear = false
+        alineadaAlgunaVez = false
+        desfaseBueno = 0
         guardadas = null
         porcentajeGuardado = -1
         confirmadas = 0
@@ -341,6 +379,7 @@ class MemoriaDeLaCancion(
         java.util.Arrays.fill(golpeUsado, false)
         oyendoAhora = false
         carga = null
+        mascaraGuardada = null
         val gen = ++generacion
         ejecutar(
             Runnable {
@@ -349,7 +388,7 @@ class MemoriaDeLaCancion(
                 } catch (e: RuntimeException) {
                     null
                 }
-                carga = Carga(gen, recuerdo?.notas, recuerdo?.ritmo)
+                carga = Carga(gen, recuerdo?.notas, recuerdo?.ritmo, recuerdo?.mascara)
             },
         )
     }
@@ -366,6 +405,7 @@ class MemoriaDeLaCancion(
             caidaTrasAlinear = false
         }
         ritmoGuardado = c.ritmo
+        mascaraGuardada = c.mascara
     }
 
     private fun terminarCancion(sincrono: Boolean) {
@@ -373,10 +413,15 @@ class MemoriaDeLaCancion(
         cancionActiva = false
         val alineada = guardadas != null && alineador.confianza >= UMBRAL_DE_CONFIANZA
         val desfase = alineador.desfaseMs
+        val extiende = !alineada && alineadaAlgunaVez && guardadas != null && porcentajeGuardado < 100 && registro.cantidad > 0
+        val desfaseDeExtension = desfaseBueno
+        alineadaAlgunaVez = false
+        desfaseBueno = 0
         val confianzaDeAlineacion = alineador.confianza
         guardadas = null
         carga = null
         ritmoGuardado = null
+        mascaraGuardada = null
         generacion++
         alineador.reiniciar()
         val nConfirmadas = confirmadas
@@ -411,6 +456,12 @@ class MemoriaDeLaCancion(
         porcentajeGuardado = -1
         val notas = if (!conNotas) null else if (alineada) desplazar(registro.aNotas(), desfase) else registro.aNotas()
         val mascara = if (!conNotas) null else if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
+        val vivaCubierta = registro.bucketsCubiertos > 0
+        val puedeCrearMascara = registro.cobertura >= COBERTURA_MINIMA_SOLO_MASCARA &&
+            (captura.valido || registro.cantidad >= MINIMO_DE_NOTAS_SOLO_MASCARA)
+        val mascaraViva = if (!vivaCubierta) null else if (alineada) desplazarMascara(registro.mascaraCopia(), desfase) else registro.mascaraCopia()
+        val extNotas = if (extiende) desplazar(registro.aNotas(), desfaseDeExtension) else null
+        val extMascara = if (extiende) desplazarMascara(registro.mascaraCopia(), desfaseDeExtension) else null
         val ritmo = captura.aRitmo()
         captura.reiniciar()
         val k = clave
@@ -422,10 +473,13 @@ class MemoriaDeLaCancion(
                 synchronized(candado) {
                     val m = proveedor()
                     if (m != null) {
-                        if (notas != null && mascara != null) m.put(k, dur, notas, mascara, alineada, titulo, artista, confianzaDeAlineacion)
+                        val fusionada = notas != null && mascara != null &&
+                            m.put(k, dur, notas, mascara, alineada, titulo, artista, confianzaDeAlineacion)
                         if (refuerzoT != null && refuerzoK != null && refuerzoD != null) m.reforzar(k, dur, refuerzoT, refuerzoK, refuerzoD, refuerzoT.size)
                         if (oidaT != null && oidaK != null) m.reforzarOidas(k, dur, oidaT, oidaK, oidaT.size)
-                        if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo, if (alineada) desfase else 0)
+                        if (extNotas != null && extMascara != null) m.extender(k, dur, extNotas, extMascara, titulo, artista)
+                        else if (mascaraViva != null) m.unirMascara(k, dur, titulo, artista, mascaraViva, puedeCrearMascara, fusionada || alineada)
+                        if (ritmo != null) m.ponerRitmo(k, dur, titulo, artista, ritmo, if (alineada) desfase else if (extiende) desfaseDeExtension else 0)
                         m.save()
                     }
                 }
@@ -472,10 +526,13 @@ class MemoriaDeLaCancion(
         const val ALINEANDO = 2
         const val USANDO = 3
         const val UMBRAL_DE_CONFIANZA = 0.4f
+        const val UMBRAL_DE_ALINEACION_FIRME = 0.6f
         const val UMBRAL_DE_NIVEL_SOSTENIDO = 0.5f
         const val MAX_CONFIRMADAS = 2048
         const val MINIMO_DE_NOTAS = 20
         const val COBERTURA_MINIMA = 0.3f
+        const val COBERTURA_MINIMA_SOLO_MASCARA = 0.3f
+        const val MINIMO_DE_NOTAS_SOLO_MASCARA = 5
         private const val MS_SIN_FICHA_PARA_CERRAR = 3000.0
         const val MS_VENTANA_DE_OIDO = 700.0
 

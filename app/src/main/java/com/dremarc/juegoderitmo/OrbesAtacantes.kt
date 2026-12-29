@@ -16,6 +16,10 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
     private val segundosSinGolpe = FloatArray(MAXIMO_DE_ORBES)
     private val enfriamientos = FloatArray(MAXIMO_DE_ORBES)
     private val cargas = FloatArray(MAXIMO_DE_ORBES)
+    private val desfases = FloatArray(MAXIMO_DE_ORBES)
+    private val posicionesX = FloatArray(MAXIMO_DE_ORBES)
+    private val posicionesY = FloatArray(MAXIMO_DE_ORBES)
+    val formacion = FormacionDeOrbes()
 
     private val tiposDeDisparo = IntArray(CAPACIDAD_DE_DISPAROS)
     private val xs = FloatArray(CAPACIDAD_DE_DISPAROS)
@@ -36,6 +40,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
     private var dardoX = 0f
     private var dardoY = 0f
     private var intensidadActual = 0f
+    private var aspectoActual = 2.2f
 
     var habilitados = true
     var cantidadDeOrbes = 0
@@ -53,9 +58,9 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
 
     fun faseDelOrbe(i: Int) = fases[i]
 
-    fun xDelOrbe(i: Int) = POSICION_X[tipos[i]]
+    fun xDelOrbe(i: Int) = posicionesX[i]
 
-    fun yDelOrbe(i: Int) = POSICION_Y[tipos[i]]
+    fun yDelOrbe(i: Int) = posicionesY[i]
 
     fun cargaDelOrbe(i: Int) = cargas[i]
 
@@ -91,6 +96,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         cantidadDeOrbes = 0
         cantidadDeDisparos = 0
         golpeAhora = false
+        formacion.reiniciar()
         segundosDeEscena = 0f
         segundosDesdeAparicion = ESPERA_ENTRE_APARICIONES
         dardosPorSoltar = 0
@@ -117,9 +123,12 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         }
         if (segundos <= 0f) return
         intensidadActual = intensidad
+        aspectoActual = aspecto
         segundosDeEscena += segundos
         segundosDesdeAparicion += segundos
         reaccionarALosGolpes(golpes, intensidad)
+        formacion.avanzar(segundos)
+        colocarLosOrbes(segundos, aspecto)
         avanzarLosOrbes(segundos, jugadorX, jugadorY, aspecto)
         soltarLosDardosPendientes(segundos, jugadorX, jugadorY, aspecto)
         val pasos = ceil(segundos / PASO_MAXIMO).toInt().coerceAtLeast(1)
@@ -167,6 +176,28 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         enfriamientos[i] = ENFRIAMIENTO_INICIAL
         cargas[i] = 0f
         segundosDesdeAparicion = 0f
+        desfases[i] = FormacionDeOrbes.desfaseDelPuesto(puestoDelOrbe(i), cantidadDeOrbes)
+        posicionesX[i] = formacion.xDelOrbe(desfases[i], aspectoActual)
+        posicionesY[i] = formacion.yDelOrbe(desfases[i])
+    }
+
+    private fun puestoDelOrbe(i: Int): Int {
+        var puesto = 0
+        for (k in 0 until cantidadDeOrbes) {
+            if (k == i) continue
+            if (tipos[k] < tipos[i] || (tipos[k] == tipos[i] && k < i)) puesto++
+        }
+        return puesto
+    }
+
+    private fun colocarLosOrbes(segundos: Float, aspecto: Float) {
+        val maximo = FormacionDeOrbes.VELOCIDAD_DE_REACOMODO * segundos
+        for (i in 0 until cantidadDeOrbes) {
+            val meta = FormacionDeOrbes.desfaseDelPuesto(puestoDelOrbe(i), cantidadDeOrbes)
+            desfases[i] += diferenciaDeAngulo(meta, desfases[i]).coerceIn(-maximo, maximo)
+            posicionesX[i] = formacion.xDelOrbe(desfases[i], aspecto)
+            posicionesY[i] = formacion.yDelOrbe(desfases[i])
+        }
     }
 
     private fun puedeCargar(tipo: Int): Boolean {
@@ -197,7 +228,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
                 FASE_CARGANDO -> {
                     cargas[i] += segundos / SEGUNDOS_DE_CARGA[tipos[i]]
                     if (cargas[i] >= 1f) {
-                        atacar(tipos[i], jugadorX, jugadorY, aspecto)
+                        atacar(i, jugadorX, jugadorY, aspecto)
                         enfriamientos[i] = ENFRIAMIENTO[tipos[i]]
                         cargas[i] = 0f
                         fases[i] = FASE_ACTIVO
@@ -223,14 +254,17 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
             segundosSinGolpe[k] = segundosSinGolpe[k + 1]
             enfriamientos[k] = enfriamientos[k + 1]
             cargas[k] = cargas[k + 1]
+            desfases[k] = desfases[k + 1]
+            posicionesX[k] = posicionesX[k + 1]
+            posicionesY[k] = posicionesY[k + 1]
         }
         cantidadDeOrbes--
     }
 
-    private fun atacar(tipo: Int, jugadorX: Float, jugadorY: Float, aspecto: Float) {
-        val ox = POSICION_X[tipo]
-        val oy = POSICION_Y[tipo]
-        when (tipo) {
+    private fun atacar(i: Int, jugadorX: Float, jugadorY: Float, aspecto: Float) {
+        val ox = posicionesX[i]
+        val oy = posicionesY[i]
+        when (tipos[i]) {
             TIPO_GRAVE -> lanzarElAnillo(ox, oy, jugadorX, jugadorY, aspecto)
             TIPO_MEDIO -> {
                 lanzarUnDardo(ox, oy, jugadorX, jugadorY, aspecto)
@@ -247,6 +281,11 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
 
     private fun soltarLosDardosPendientes(segundos: Float, jugadorX: Float, jugadorY: Float, aspecto: Float) {
         if (dardosPorSoltar <= 0) return
+        val o = indiceDelTipo(TIPO_MEDIO)
+        if (o >= 0) {
+            dardoX = posicionesX[o]
+            dardoY = posicionesY[o]
+        }
         esperaDelDardo -= segundos
         if (esperaDelDardo > 0f) return
         if (cantidadDeDisparos < CAPACIDAD_DE_DISPAROS) lanzarUnDardo(dardoX, dardoY, jugadorX, jugadorY, aspecto)
@@ -409,8 +448,6 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         const val BALAS_DEL_ABANICO = 5
         val DISPAROS_POR_ATAQUE = intArrayOf(1, 1, BALAS_DEL_ABANICO)
 
-        val POSICION_X = floatArrayOf(0.94f, 0.94f, 0.94f)
-        val POSICION_Y = floatArrayOf(0.22f, 0.40f, 0.58f)
         const val RADIO_DEL_ORBE = 0.05f
 
         val INTENSIDAD_PARA_APARECER = floatArrayOf(0.15f, 0.3f, 0.5f)
@@ -428,7 +465,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         val ENFRIAMIENTO = floatArrayOf(1.8f, 1.0f, 1.2f)
         val SEGUNDOS_DE_CARGA = floatArrayOf(0.75f, 0.5f, 0.45f)
 
-        const val RAPIDEZ_DEL_ANILLO = 0.55f
+        const val RAPIDEZ_DEL_ANILLO = 0.42f
         const val GROSOR_DEL_ANILLO = 0.02f
         const val MEDIO_HUECO_DEL_ANILLO = 0.17f
         const val DESVIO_MINIMO_DEL_HUECO = 0.16f
@@ -436,14 +473,14 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         const val MARGEN_DEL_HUECO = 0.12f
         const val MARGEN_DE_SALIDA = 0.35f
 
-        const val RAPIDEZ_DEL_DARDO = 0.62f
+        const val RAPIDEZ_DEL_DARDO = 0.55f
         const val RADIO_DEL_DARDO = 0.028f
         const val GIRO_DEL_DARDO = 1.7f
         const val SEGUNDOS_DE_GUIA = 1.1f
         const val VIDA_DEL_DARDO = 5f
         const val SEGUNDOS_ENTRE_DARDOS = 0.35f
 
-        const val RAPIDEZ_DE_LA_BALA = 0.95f
+        const val RAPIDEZ_DE_LA_BALA = 0.75f
         const val RADIO_DE_LA_BALA = 0.016f
         const val CARRIL_LIBRE_DEL_ABANICO = 0.1f
         const val SEPARACION_DEL_ABANICO = 2f * (Partida.R_JUGADOR + RADIO_DE_LA_BALA) + CARRIL_LIBRE_DEL_ABANICO

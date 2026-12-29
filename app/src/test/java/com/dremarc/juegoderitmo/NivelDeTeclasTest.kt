@@ -54,14 +54,14 @@ class NivelDeTeclasTest {
         assertEquals(NivelDeTeclas.Estado.TRES, n.estado)
     }
 
-    @Test fun `la senal necesita las tres teclas dentro de 150 milisegundos`() {
+    @Test fun `la senal necesita las tres teclas dentro de 250 milisegundos`() {
         val n = listo()
-        assertFalse(tresTeclas(n, 1000.0, 90.0))
+        assertFalse(tresTeclas(n, 1000.0, 140.0))
         assertEquals(NivelDeTeclas.Estado.TRES, n.estado)
-        assertTrue(tresTeclas(n, 5000.0, 70.0))
+        assertTrue(tresTeclas(n, 5000.0, 100.0))
     }
 
-    @Test fun `justo en el borde de 150 milisegundos cuenta y un poco mas no`() {
+    @Test fun `justo en el borde de 250 milisegundos cuenta y un poco mas no`() {
         val n = listo()
         n.registrarToque(0, 0.0, false)
         n.registrarToque(1, 75.0, false)
@@ -210,5 +210,19 @@ class NivelDeTeclasTest {
         assertEquals(1, NivelDeTeclas.bandaDeCarril(3))
         assertEquals(2, NivelDeTeclas.bandaDeCarril(2))
         assertEquals(-1, NivelDeTeclas.carrilDeRanura(3, false))
+    }
+
+    @Test fun `la subida sigue una curva suave que empieza y acaba despacio`() {
+        assertEquals(0f, NivelDeTeclas.suavizar(0f), 0f)
+        assertEquals(1f, NivelDeTeclas.suavizar(1f), 0f)
+        assertEquals(0.5f, NivelDeTeclas.suavizar(0.5f), 0.001f)
+        assertTrue(NivelDeTeclas.suavizar(0.1f) < 0.1f)
+        assertTrue(NivelDeTeclas.suavizar(0.9f) > 0.9f)
+        assertTrue(NivelDeTeclas.SEGUNDOS_DE_SUBIDA in 0.6f..0.9f)
+    }
+
+    @Test fun `tres dedos a 200 ms cuentan con la ventana de 250`() {
+        val n = listo()
+        assertTrue(tresTeclas(n, 1000.0, 100.0))
     }
 }

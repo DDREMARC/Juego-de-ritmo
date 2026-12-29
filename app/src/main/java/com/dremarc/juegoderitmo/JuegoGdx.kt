@@ -21,6 +21,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -165,6 +166,7 @@ class JuegoGdx(
     private var columnaFijaDeRacha = 0f
     private var columnaFijaDelPiano = 0f
     private var reloj = 0f
+    private val ritmoVisual = RitmoVisual()
     private var tiempoMano = 0f
     private var amplitud = 1f
     private var apretado = 0f
@@ -244,6 +246,7 @@ class JuegoGdx(
     private val textoDeLaCajaAviso = TextoEnCache()
     private val textoDeLaCajaBorrar = TextoEnCache()
     private val textoDeLaCajaCancelar = TextoEnCache()
+    private val textoDeLaCajaRecapturar = TextoEnCache()
     private var cajaX0 = 0f
     private var cajaY0 = 0f
     private var cajaX1 = 0f
@@ -268,6 +271,18 @@ class JuegoGdx(
     private var volverRy = 0f
     private var anchoDelTextoDeVolver = 0f
     private val textoDeVolverEnCache = TextoEnCache()
+    private val botonDeCambiarModo = BotonDeCambiarModo()
+    private var dedoDelCambio = -1
+    private var cambiarX = 0f
+    private var cambiarY = 0f
+    private var cambiarRx = 0f
+    private var cambiarRy = 0f
+    private var fijarX = 0f
+    private var fijarRx = 0f
+    private var anchoDelTextoDeCambiar = 0f
+    private var anchoDelTextoDeFijar = 0f
+    private val textoDeCambiarEnCache = TextoEnCache()
+    private val textoDeFijarEnCache = TextoEnCache()
 
     override fun create() {
         camara = OrthographicCamera()
@@ -411,9 +426,11 @@ class JuegoGdx(
         segundosDelAvisoDeSilencio = max(0f, segundosDelAvisoDeSilencio - segundos)
         construirBotones()
         actualizarBotonDeVolver(segundos)
+        actualizarBotonDeCambiarModo()
         atenderToques()
         animarTeclas(segundos)
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
+        avanzarElRitmoVisual(segundos)
         marcaDelCuadroNanos = nanosDelCuadro
         marcaDelCuadroMs = partida.tiempoMs
         reaccionar()
@@ -452,6 +469,19 @@ class JuegoGdx(
         dibujarPanel()
         dibujarMusica()
         dibujarCalibracion()
+    }
+
+    private fun avanzarElRitmoVisual(segundos: Float) {
+        val predictor = partida.predictor
+        val periodo = predictor.periodoMs
+        val sonando = ciclo.jugando && partida.segundosSinAudio < RitmoVisual.SEGUNDOS_DE_SILENCIO
+        val conocido = periodo > 0.0 && (predictor.confianza >= RitmoVisual.CONFIANZA_MINIMA || partida.ritmoConocido)
+        var fraccion = Float.NaN
+        if (conocido && sonando && predictor.confianza >= RitmoVisual.CONFIANZA_MINIMA) {
+            val t = (partida.tiempoMs - partida.retrasoMs - predictor.faseMs) / periodo
+            fraccion = (t - floor(t)).toFloat()
+        }
+        ritmoVisual.avanzar(segundos, predictor.bpm, conocido, partida.intensidad.valor, sonando, fraccion)
     }
 
     private fun actualizarBarras(segundos: Float) {
@@ -523,13 +553,14 @@ class JuegoGdx(
         r: Float, g: Float, b: Float, a: Float, grosorPx: Float,
         r2: Float = 0f, g2: Float = 0f, b2: Float = 0f, a2: Float = 0f, grosor2Px: Float = 0f,
         escalaLargo: Float = 1f, escalaAncho: Float = 1f, ondaFase: Float = 0f, ondaAmplitud: Float = 0f,
+        tiempo: Float = tiempoMano, balanceoDeLimbos: Float = 0f,
     ) {
         val conSegunda = a2 > 0f
-        val respira = TrazoAMano.respiracion(tiempoMano, semilla, 0.025f)
+        val respira = TrazoAMano.respiracion(tiempo, semilla, 0.025f)
         val sx = anchoDestino / dib.ancho * respira * escalaLargo
         val sy = altoDestino / dib.alto * (2f - respira) * escalaAncho
         val ondaPx = ondaAmplitud * altoDestino
-        val anguloVivo = angulo + TrazoAMano.balanceo(tiempoMano, semilla, 0.03f)
+        val anguloVivo = angulo + TrazoAMano.balanceo(tiempo, semilla, 0.03f)
         val ca = cos(anguloVivo)
         val sa = sin(anguloVivo)
         val temblor = if (nivelDeCalidad >= 2) 0f else min(anchoDestino, altoDestino) * 0.012f * amplitud
@@ -549,8 +580,14 @@ class JuegoGdx(
                 var lx = (t.xs[i] - dib.ancho / 2f) * sx * viva
                 var ly = -(t.ys[i] - dib.alto / 2f) * sy * signo * viva
                 if (temblor > 0f) {
-                    lx += TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, tiempoMano) * temblor
-                    ly += TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, tiempoMano) * temblor
+                    lx += TrazoAMano.ondulacion(i * 0.8f + k * 3f, semilla + k, tiempo) * temblor
+                    ly += TrazoAMano.ondulacion(i * 0.8f + k * 3f + 9f, semilla + k + 40, tiempo) * temblor
+                }
+                if (balanceoDeLimbos != 0f) {
+                    val lado = ((t.xs[i] - dib.ancho * 0.6f) / (dib.ancho * 0.15f)).coerceIn(-1f, 1f)
+                    val piernas = ((t.ys[i] / dib.alto - 0.68f) / 0.2f).coerceIn(0f, 1f)
+                    val brazos = ((t.ys[i] / dib.alto - 0.3f) / 0.2f).coerceIn(0f, 1f) * (1f - piernas)
+                    lx += balanceoDeLimbos * lado * (piernas - 0.5f * brazos) * dib.ancho * 0.16f * sx
                 }
                 if (ondaPx > 0f) {
                     val cola = t.xs[i] / dib.ancho
@@ -661,6 +698,28 @@ class JuegoGdx(
         volverY = Disposicion.bordeSuperiorDeLaFilaInferior(d, fuentePequena.capHeight) + 12f * d + volverRy
     }
 
+    private fun actualizarBotonDeCambiarModo() {
+        val enJuego = menu.pantalla == Pantalla.JUEGO && partida.fase == FaseDePartida.JUGANDO &&
+            partida.estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE && !listaAbierta
+        botonDeCambiarModo.avanzar(partida.modo.segundosEnElModo, enJuego, partida.modo.transitando, partida.modoFijo)
+        if (!botonDeCambiarModo.visible) return
+        val d = Gdx.graphics.density
+        if (anchoDelTextoDeCambiar <= 0f) {
+            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO)
+            anchoDelTextoDeCambiar = medida.width
+            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJAR)
+            val a = medida.width
+            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJO)
+            anchoDelTextoDeFijar = max(a, medida.width)
+        }
+        cambiarRx = anchoDelTextoDeCambiar / 2f + 14f * d
+        cambiarRy = fuentePequena.capHeight * 0.5f + 8f * d
+        fijarRx = anchoDelTextoDeFijar / 2f + 26f * d
+        cambiarX = margenIzquierdo + 24f * d + cambiarRx
+        fijarX = cambiarX + cambiarRx + 10f * d + fijarRx
+        cambiarY = Disposicion.bordeSuperiorDeLaFilaInferior(d, fuentePequena.capHeight) + 12f * d + 2f * (fuentePequena.capHeight * 0.5f + 10f * d) + 16f * d + cambiarRy
+    }
+
     private fun volverDesdeElJuego() {
         if (!menu.salirDelJuego()) return
         ciclo.empezarPartida()
@@ -721,6 +780,34 @@ class JuegoGdx(
                 atenderToqueDeCalibracion(xPantalla, GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto))
                 dedoAntes[dedo] = true
                 continue
+            }
+            if (dedo == dedoDelCambio) {
+                if (!tocado || !botonDeCambiarModo.visible) {
+                    dedoDelCambio = -1
+                    botonDeCambiarModo.soltar()
+                    dedoAntes[dedo] = tocado
+                    continue
+                }
+                if (botonDeCambiarModo.mantener(Gdx.graphics.deltaTime)) {
+                    dedoDelCambio = -1
+                    botonDeCambiarModo.soltar()
+                    partida.cambiarDeModoYa()
+                }
+                dedoAntes[dedo] = true
+                continue
+            }
+            if (tocado && !dedoAntes[dedo] && dedoDelCambio < 0) {
+                val yb = GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto)
+                if (botonDeCambiarModo.consumeElToque(xPantalla, yb, cambiarX, cambiarY, cambiarRx, cambiarRy)) {
+                    dedoDelCambio = dedo
+                    dedoAntes[dedo] = true
+                    continue
+                }
+                if (botonDeCambiarModo.consumeElToque(xPantalla, yb, fijarX, cambiarY, fijarRx, cambiarRy)) {
+                    partida.alternarModoFijo()
+                    dedoAntes[dedo] = true
+                    continue
+                }
             }
             if (dedo == dedoDelBoton) {
                 if (!tocado || !botonDeVolver.visible) {
@@ -880,10 +967,18 @@ class JuegoGdx(
     private fun tocarConLaCajaAbierta(x: Float, y: Float) {
         if (x >= cajaX0 && x <= cajaX1 && y >= cajaY0 && y <= cajaY1) {
             for (i in 0 until cantidadDeBotones) {
-                if (botonId[i] != B_BORRAR_SI && botonId[i] != B_BORRAR_NO) continue
+                if (!esBotonDeCaja(botonId[i])) continue
                 if (!GeometriaDeBotones.contiene(x, y, botonX[i], botonY[i], botonRx[i], botonRy[i])) continue
                 if (botonId[i] == B_BORRAR_SI && confirmacionDeBorrado.confirmar()) {
                     ciclo.canciones.borrar(confirmacionDeBorrado.hash, confirmacionDeBorrado.duracion)
+                } else if (botonId[i] == B_RECAPTURAR && !confirmacionDeBorrado.recapturando) {
+                    confirmacionDeBorrado.pedirRecaptura()
+                } else if (botonId[i] == B_RECAPTURAR) {
+                    val h = confirmacionDeBorrado.hash
+                    val du = confirmacionDeBorrado.duracion
+                    if (confirmacionDeBorrado.confirmar()) {
+                        ciclo.memoria.olvidarLoAprendido(h, du) { ciclo.canciones.reiniciar(h, du) }
+                    }
                 } else {
                     confirmacionDeBorrado.cancelar()
                 }
@@ -896,7 +991,7 @@ class JuegoGdx(
 
     private fun tocarBotonDeLaLista(x: Float, y: Float): Boolean {
         for (i in 0 until cantidadDeBotones) {
-            if (botonId[i] == B_BORRAR_SI || botonId[i] == B_BORRAR_NO) continue
+            if (esBotonDeCaja(botonId[i])) continue
             if (!GeometriaDeBotones.contiene(x, y, botonX[i], botonY[i], botonRx[i], botonRy[i])) continue
             when (botonId[i]) {
                 B_LISTA_ATRAS -> cerrarLaLista()
@@ -1169,6 +1264,8 @@ class JuegoGdx(
         if (confirmacionDeBorrado.abierta) construirCajaDeBorrado(centro, d)
     }
 
+    private fun esBotonDeCaja(id: Int): Boolean = id == B_BORRAR_SI || id == B_BORRAR_NO || id == B_RECAPTURAR
+
     private fun construirCajaDeBorrado(centro: Float, d: Float) {
         val capCuerpo = fuenteCuerpo.capHeight
         val capPequena = fuentePequena.capHeight
@@ -1188,10 +1285,18 @@ class JuegoGdx(
         val yBotones = cajaY0 + relleno + ry
         val rx = (mitadAncha - relleno - 12f * d) / 2f
         val antes = cantidadDeBotones
-        agregarBoton(B_BORRAR_SI, ConfirmacionDeBorrado.TEXTO_BORRAR, centro - rx - 12f * d, yBotones, false)
-        agregarBoton(B_BORRAR_NO, ConfirmacionDeBorrado.TEXTO_CANCELAR, centro + rx + 12f * d, yBotones, false)
+        val tres = !confirmacionDeBorrado.recapturando
+        val rxB = if (tres) (mitadAncha - relleno - 24f * d) / 3f else rx
+        if (tres) {
+            agregarBoton(B_BORRAR_SI, ConfirmacionDeBorrado.TEXTO_BORRAR, centro - 2f * rxB - 12f * d, yBotones, false)
+            agregarBoton(B_RECAPTURAR, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, centro, yBotones, false)
+            agregarBoton(B_BORRAR_NO, ConfirmacionDeBorrado.TEXTO_CANCELAR, centro + 2f * rxB + 12f * d, yBotones, false)
+        } else {
+            agregarBoton(B_RECAPTURAR, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, centro - rx - 12f * d, yBotones, false)
+            agregarBoton(B_BORRAR_NO, ConfirmacionDeBorrado.TEXTO_CANCELAR, centro + rx + 12f * d, yBotones, false)
+        }
         for (i in antes until cantidadDeBotones) {
-            botonRx[i] = rx
+            botonRx[i] = rxB
             botonRy[i] = ry
         }
     }
@@ -1776,10 +1881,15 @@ class JuegoGdx(
         val ancha = (1f + (R_JUGADOR_X_FP * ancho / (alto * TAMANO_DEL_JUGADOR * 0.8f) - 1f) * e) * (1f + 0.22f * aplastado)
         val alta = 1f - 0.18f * aplastado
         val temblor = tamano * 0.035f * amplitud
+        val balanceo = 0.14f * sin(ritmoVisual.fase)
+        val cb = cos(balanceo)
+        val sb = sin(balanceo)
         for (i in 0 until n) {
             val ri = mundo.radio(i * mundo.puntosDelPoligono / n) * tamano
-            verticesDelPoligonoX[i] = cx + cosenos[n][i] * ri * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, tiempoMano) * temblor
-            verticesDelPoligonoY[i] = cy + senos[n][i] * ri * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, tiempoMano) * temblor
+            val ux = cosenos[n][i] * cb - senos[n][i] * sb
+            val uy = cosenos[n][i] * sb + senos[n][i] * cb
+            verticesDelPoligonoX[i] = cx + ux * ri * ancha + TrazoAMano.ondulacion(i * 0.9f, 31, ritmoVisual.reloj) * temblor
+            verticesDelPoligonoY[i] = cy + uy * ri * alta + TrazoAMano.ondulacion(i * 0.9f + 7f, 32, ritmoVisual.reloj) * temblor
         }
         val conHalo = nivelDeCalidad < 2
         for (i in 0 until n) {
@@ -1829,7 +1939,7 @@ class JuegoGdx(
         }
         if (conHalo) {
             val aura = tamano * (3f + 2f * mundo.pulso)
-            encolarBrillo(false, cx - aura * ancha, cy - aura, aura * 2f * ancha, aura * 2f, VERDE_R, VERDE_G, VERDE_B, (0.10f + 0.25f * mundo.pulso) * a)
+            encolarBrillo(false, cx - aura * ancha, cy - aura, aura * 2f * ancha, aura * 2f, VERDE_R, VERDE_G, VERDE_B, (0.10f + 0.25f * mundo.pulso + 0.03f * sin(ritmoVisual.reloj * 2.2f)) * a)
         }
     }
 
@@ -1853,7 +1963,7 @@ class JuegoGdx(
         var ay = 0f
         for (i in 0..n) {
             val k = i % n
-            val r = anillo * (1f + 0.38f * onda.amplitud(k) + 0.025f * amplitud * TrazoAMano.ondulacion(k * 0.25f, 120, tiempoMano))
+            val r = anillo * (1f + 0.38f * onda.amplitud(k) + 0.025f * amplitud * TrazoAMano.ondulacion(k * 0.25f, 120, ritmoVisual.reloj))
             val x = cx + cosenosDelOrbe[k] * r
             val y = cy + senosDelOrbe[k] * r
             if (i > 0) {
@@ -2063,6 +2173,14 @@ class JuegoGdx(
                 formas.setColor(1f, 1f, 1f, 0.95f * a)
                 formas.circle(cx, cy, rr * 0.2f, 10)
             }
+        }
+        if (cargando && tipo != OrbesAtacantes.TIPO_MEDIO) {
+            val hx = (MundoLateral.X_JUGADOR - o.xDelOrbe(i)) * ancho
+            val hy = (partida.yDelJugador - o.yDelOrbe(i)) * alto
+            val hl = max(hypot(hx, hy), 1f)
+            val largo = r * (1.4f + 3.2f * carga)
+            formas.setColor(cr, cg, cb, (0.25f + 0.55f * carga) * a)
+            formas.rectLine(cx + hx / hl * r * 1.2f, cy + hy / hl * r * 1.2f, cx + hx / hl * largo, cy + hy / hl * largo, 2.2f * d)
         }
         if (cargando) {
             formas.setColor(1f, 1f, 1f, 0.55f * (1f - carga) * a)
@@ -2626,9 +2744,8 @@ class JuegoGdx(
         val cx = cx0 + embestida.x * ancho
         val signo = if (m.invertido) -1f else 1f
         val u = alto * 0.07f
-        val fase = if (m.enSuelo) reloj * 11f else 0f
-        val paso = if (m.enSuelo) sin(fase) else 0.9f
-        val contrapaso = if (m.enSuelo) -paso else -0.5f
+        val faseDePaso = ritmoVisual.fase
+        val paso = if (m.enSuelo) sin(faseDePaso) else 0f
         val aplastado = apretado * apretado
         val baseY = cy - signo * u * 0.55f
         val cabezaY = baseY + signo * u * 1.95f
@@ -2636,13 +2753,14 @@ class JuegoGdx(
         val dibMonigote = Dibujos.de("stickman")
         val altoMonigote = alto * 0.125f * (1f - 0.2f * aplastado) * (1f + 0.04f * latido)
         val anchoMonigote = altoMonigote * dibMonigote.ancho / dibMonigote.alto * (1f + 0.3f * aplastado)
-        val rebote = if (m.enSuelo) sin(reloj * 11f) * u * 0.05f else 0f
-        val inclinacion = if (m.planeando && !m.enSuelo) 0.18f * signo else 0f
+        val rebote = if (m.enSuelo) (abs(paso) - 0.64f) * u * 0.1f else 0f
+        val inclinacion = if (m.planeando && !m.enSuelo) 0.18f * signo else paso * 0.045f * signo
         val centroY = baseY + signo * altoMonigote / 2f + rebote
         dibujarDibujo(
             dibMonigote, cx, centroY, anchoMonigote, altoMonigote, inclinacion, m.invertido, 31, false,
             VERDE_R, VERDE_G, VERDE_B, 0.14f * a, 3.4f * d,
             1f, rojo, rojo, a, 1.0f * d,
+            1f - 0.025f * abs(paso), 1f + 0.03f * abs(paso), 0f, 0f, ritmoVisual.reloj, paso * 0.7f,
         )
         if (m.planeando && !m.enSuelo) {
             formas.setColor(1f, 1f, 1f, 0.5f * a)
@@ -2815,7 +2933,7 @@ class JuegoGdx(
         if (enPanel && !calibracionActiva) {
             if (!listaAbierta) lineaOndulada(centro - ancho * 0.22f, centro + ancho * 0.22f, alto * 0.775f + subida, 11, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, d)
             for (i in 0 until cantidadDeBotones) {
-                if (botonId[i] == B_BORRAR_SI || botonId[i] == B_BORRAR_NO) continue
+                if (esBotonDeCaja(botonId[i])) continue
                 val principal = botonId[i] == B_JUGAR || botonId[i] == B_OTRA_VEZ || botonId[i] == B_PERMISO || botonId[i] == B_AJUSTES || botonId[i] == B_REINTENTAR
                 val a = (if (botonOcupado[i]) 0.45f else 1f) * v
                 if (principal) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, VERDE_R, VERDE_G, VERDE_B, a, d, v)
@@ -2848,6 +2966,27 @@ class JuegoGdx(
             dibujarBarras(hud, d)
             dibujarBarraDeVida(hud)
             dibujarExcelente(d)
+            if (botonDeCambiarModo.visible) {
+                elipseAMano(cambiarX, cambiarY, cambiarRx, cambiarRy, 61, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
+                if (botonDeCambiarModo.progreso > 0f) elipseAMano(cambiarX, cambiarY, cambiarRx + 6f * d, cambiarRy + 6f * d, 63, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeCambiarModo.progreso)
+                if (partida.modoFijo) {
+                    elipseAMano(fijarX, cambiarY, fijarRx, cambiarRy, 67, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d)
+                    elipseAMano(fijarX, cambiarY, fijarRx - 5f * d, cambiarRy - 4f * d, 71, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
+                } else {
+                    elipseAMano(fijarX, cambiarY, fijarRx, cambiarRy, 67, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
+                }
+                val cx = fijarX - fijarRx + 14f * d
+                val cuerpoY = cambiarY - 2f * d
+                if (partida.modoFijo) formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * hud) else formas.setColor(TINTA_R, TINTA_G, TINTA_B, 0.7f * hud)
+                formas.rectLine(cx - 4f * d, cuerpoY - 4f * d, cx + 4f * d, cuerpoY - 4f * d, 1.6f * d)
+                formas.rectLine(cx - 4f * d, cuerpoY + 2f * d, cx + 4f * d, cuerpoY + 2f * d, 1.6f * d)
+                formas.rectLine(cx - 4f * d, cuerpoY - 4f * d, cx - 4f * d, cuerpoY + 2f * d, 1.6f * d)
+                formas.rectLine(cx + 4f * d, cuerpoY - 4f * d, cx + 4f * d, cuerpoY + 2f * d, 1.6f * d)
+                val arcoDer = if (partida.modoFijo) cx + 3f * d else cx + 7f * d
+                formas.rectLine(cx - 3f * d, cuerpoY + 2f * d, cx - 3f * d, cuerpoY + 6f * d, 1.4f * d)
+                formas.rectLine(cx - 3f * d, cuerpoY + 6f * d, arcoDer, cuerpoY + 6f * d, 1.4f * d)
+                formas.rectLine(arcoDer, cuerpoY + 6f * d, arcoDer, cuerpoY + (if (partida.modoFijo) 2f else 4f) * d, 1.4f * d)
+            }
             if (botonDeVolver.visible) {
                 elipseAMano(volverX, volverY, volverRx, volverRy, 77, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, d)
                 if (botonDeVolver.progreso > 0f) elipseAMano(volverX, volverY, volverRx + 6f * d, volverRy + 6f * d, 91, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeVolver.progreso)
@@ -2915,7 +3054,7 @@ class JuegoGdx(
             fuenteCuerpo.draw(lote, textoFinal, 0f, alto * 0.58f + subida, ancho, Align.center, false)
         }
         if (!calibracionActiva) for (i in 0 until cantidadDeBotones) {
-            if (botonId[i] == B_BORRAR_SI || botonId[i] == B_BORRAR_NO) continue
+            if (esBotonDeCaja(botonId[i])) continue
             val fuente = if (botonGrande[i]) fuenteTitulo else fuenteCuerpo
             val principal = botonId[i] == B_JUGAR || botonId[i] == B_OTRA_VEZ || botonId[i] == B_PERMISO || botonId[i] == B_AJUSTES || botonId[i] == B_REINTENTAR
             val a = (if (botonOcupado[i]) 0.45f else 1f) * v
@@ -2979,6 +3118,11 @@ class JuegoGdx(
         }
         if (hud > 0f && botonDeVolver.visible) {
             textoDeVolverEnCache.dibujar(lote, fuentePequena, BotonDeVolver.TEXTO, TINTA_R, TINTA_G, TINTA_B, 0.95f * hud, volverX - volverRx, volverY + fuentePequena.capHeight / 2f, volverRx * 2f, Align.center, false)
+        }
+        if (hud > 0f && botonDeCambiarModo.visible) {
+            textoDeCambiarEnCache.dibujar(lote, fuentePequena, BotonDeCambiarModo.TEXTO, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, cambiarX - cambiarRx, cambiarY + fuentePequena.capHeight / 2f, cambiarRx * 2f, Align.center, false)
+            val d2 = Gdx.graphics.density
+            textoDeFijarEnCache.dibujar(lote, fuentePequena, if (partida.modoFijo) BotonDeCambiarModo.TEXTO_FIJO else BotonDeCambiarModo.TEXTO_FIJAR, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, fijarX - fijarRx + 26f * d2, cambiarY + fuentePequena.capHeight / 2f, fijarRx * 2f - 30f * d2, Align.center, false)
         }
         if (hud > 0f && ficha != null) {
             val yFila = 14f * d + fuentePequena.capHeight / 2f
@@ -3115,7 +3259,7 @@ class JuegoGdx(
         lineaDeCaja(cajaX0, cajaY0, cajaX0, cajaY1, 41, AMBAR_R, AMBAR_G, AMBAR_B, v, d)
         lineaDeCaja(cajaX1, cajaY0, cajaX1, cajaY1, 43, AMBAR_R, AMBAR_G, AMBAR_B, v, d)
         for (i in 0 until cantidadDeBotones) {
-            if (botonId[i] == B_BORRAR_SI) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], 53, AMBAR_R, AMBAR_G, AMBAR_B, v, d, v)
+            if (botonId[i] == B_BORRAR_SI || botonId[i] == B_RECAPTURAR) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], 53, AMBAR_R, AMBAR_G, AMBAR_B, v, d, v)
             else if (botonId[i] == B_BORRAR_NO) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], 59, TINTA_R, TINTA_G, TINTA_B, v, d, v)
         }
         formas.end()
@@ -3132,13 +3276,17 @@ class JuegoGdx(
         if (c.artista.isNotEmpty()) {
             textoDeLaCajaArtista.dibujar(lote, fuentePequena, c.artista, TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, cajaYArtista, anchoDeTexto, Align.center, false, "…")
         }
-        textoDeLaCajaPregunta.dibujar(lote, fuenteCuerpo, ConfirmacionDeBorrado.TEXTO_PREGUNTA, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, cajaYPregunta, anchoDeTexto, Align.center, false, "…")
-        textoDeLaCajaAviso.dibujar(lote, fuentePequena, ConfirmacionDeBorrado.TEXTO_AVISO, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, x0, cajaYAviso, anchoDeTexto, Align.center, false, "…")
+        textoDeLaCajaPregunta.dibujar(lote, fuenteCuerpo, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_PREGUNTA_RECAPTURA else ConfirmacionDeBorrado.TEXTO_PREGUNTA, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, cajaYPregunta, anchoDeTexto, Align.center, false, "…")
+        textoDeLaCajaAviso.dibujar(lote, fuentePequena, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_AVISO_RECAPTURA else ConfirmacionDeBorrado.TEXTO_AVISO, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, x0, cajaYAviso, anchoDeTexto, Align.center, false, "…")
+        val fuenteBoton = if (c.recapturando) fuenteCuerpo else fuentePequena
         for (i in 0 until cantidadDeBotones) {
+            val yTexto = botonY[i] + fuenteBoton.capHeight / 2f
             if (botonId[i] == B_BORRAR_SI) {
-                textoDeLaCajaBorrar.dibujar(lote, fuenteCuerpo, ConfirmacionDeBorrado.TEXTO_BORRAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], botonY[i] + fuenteCuerpo.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+                textoDeLaCajaBorrar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_BORRAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
+            } else if (botonId[i] == B_RECAPTURAR) {
+                textoDeLaCajaRecapturar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
             } else if (botonId[i] == B_BORRAR_NO) {
-                textoDeLaCajaCancelar.dibujar(lote, fuenteCuerpo, ConfirmacionDeBorrado.TEXTO_CANCELAR, TINTA_R, TINTA_G, TINTA_B, v, botonX[i] - botonRx[i], botonY[i] + fuenteCuerpo.capHeight / 2f, botonRx[i] * 2f, Align.center, false)
+                textoDeLaCajaCancelar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_CANCELAR, TINTA_R, TINTA_G, TINTA_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
             }
         }
     }
@@ -3386,6 +3534,7 @@ class JuegoGdx(
         const val B_CANCIONES = 19
         const val B_BORRAR_SI = 25
         const val B_BORRAR_NO = 26
+        const val B_RECAPTURAR = 27
         const val B_LISTA_ATRAS = 20
         const val B_CADUCIDAD = 21
         const val B_ORDEN = 22

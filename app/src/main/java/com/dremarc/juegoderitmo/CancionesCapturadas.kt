@@ -170,20 +170,33 @@ class ConfirmacionDeBorrado {
         duracion = duracionFila
         titulo = tituloFila
         artista = artistaFila
+        recapturando = false
         abierta = true
     }
+
+    var recapturando = false
+        private set
 
     fun confirmar(): Boolean {
         if (!abierta) return false
         abierta = false
+        recapturando = false
         return true
+    }
+
+    fun pedirRecaptura() {
+        if (abierta) recapturando = true
     }
 
     fun cancelar() {
         abierta = false
+        recapturando = false
     }
 
     companion object {
+        const val TEXTO_RECAPTURAR = "Recapturar"
+        const val TEXTO_PREGUNTA_RECAPTURA = "¿Recapturar esta canción?"
+        const val TEXTO_AVISO_RECAPTURA = "Se borra lo aprendido y se vuelve a capturar desde cero."
         const val TEXTO_PREGUNTA = "¿Borrar esta canción?"
         const val TEXTO_AVISO = "Se pierde su ritmo guardado."
         const val TEXTO_BORRAR = "Borrar"
@@ -255,6 +268,33 @@ class VistaDeCanciones(
         )
     }
 
+    fun reiniciar(hash: Long, duracionMs: Int) {
+        val gen = ++generacion
+        cargando = true
+        aviso = ""
+        ejecutar(
+            Runnable {
+                val resultado = try {
+                    val m = proveedor()
+                    if (m == null) {
+                        InstantaneaDeCanciones.VACIA
+                    } else {
+                        m.reiniciarCancion(hash, duracionMs)
+                        val s = m.instantanea()
+                        if (!m.save() && gen == generacion) aviso = AVISO_DE_RECAPTURA
+                        s
+                    }
+                } catch (e: RuntimeException) {
+                    null
+                }
+                if (gen == generacion) {
+                    if (resultado != null) instantanea = resultado
+                    cargando = false
+                }
+            },
+        )
+    }
+
     fun cerrar() {
         generacion++
         instantanea = null
@@ -264,5 +304,6 @@ class VistaDeCanciones(
 
     companion object {
         const val AVISO_DE_BORRADO = "No se pudo borrar, reintenta"
+        const val AVISO_DE_RECAPTURA = "No se pudo reiniciar, reintenta"
     }
 }

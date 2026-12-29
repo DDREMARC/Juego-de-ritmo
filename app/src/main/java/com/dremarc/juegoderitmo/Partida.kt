@@ -150,6 +150,8 @@ class Partida(
 
     private val cola = ColaDeModos({ azar() })
     private var modoDelPortal = -1
+    var modoFijo = false
+        private set
     var alCambiarElHistorial: ((String) -> Unit)? = null
 
     init {
@@ -157,7 +159,24 @@ class Partida(
         cola.registrar(ColaDeModos.ORBE)
     }
 
+    fun alternarModoFijo() {
+        modoFijo = !modoFijo
+        if (modoFijo) {
+            hayPortal = false
+            segundosParaElPortal = PORTAL_ESPERA_INICIAL
+        }
+    }
+
+    fun cambiarDeModoYa() {
+        if (modo.transitando || modo.pendiente || fase != FaseDePartida.JUGANDO) return
+        hayPortal = false
+        destinoDelPortal = otroModo()
+        segundosParaElPortal = PORTAL_ESPERA_INICIAL
+        irAlDestinoDelPortal()
+    }
+
     fun entrar(historial: String?) {
+        modoFijo = false
         cola.cargar(historial)
         var s = semilla xor System.nanoTime().toInt()
         if (s == 0) s = 1
@@ -446,6 +465,10 @@ class Partida(
         parteAnterior = PartesDeLaCancion.Parte.CALMA
         restoDeBeats = 0f
     }
+
+    val segundosSinAudio: Float get() = segundosInactiva
+
+    val ritmoConocido: Boolean get() = cancionReconocida()
 
     private fun cancionReconocida(): Boolean =
         (predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0) || fuenteGuardadaLista() != null
@@ -974,6 +997,7 @@ class Partida(
             }
             return
         }
+        if (modoFijo) return
         if (modo.enMonigote && monigote.cayendoAlOtroLado) return
         segundosParaElPortal -= segundos
         if (segundosParaElPortal > 0f || modo.segundosEnElModo < PORTAL_MINIMO_EN_EL_MODO) return
@@ -1563,9 +1587,16 @@ class Partida(
         teclas.avanzar(segundos)
         if (teclas.llegoACuatroAhora) alLlegarACuatro()
         liderDeMemoria.topeDeNotasPorSegundo = if (teclas.hayCuatro) TOPE_DE_NOTAS_CON_CUATRO else TeclasDeMemoria.MAX_NOTAS_POR_SEGUNDO
-        if (fuenteConocida != null && carrilesActivos >= 3 && fase == FaseDePartida.JUGANDO && teclas.puedeOfrecer() &&
+        if (fase == FaseDePartida.JUGANDO && teclas.puedeOfrecer() &&
             modo.segundosEnElModo >= SEGUNDOS_MINIMOS_PARA_CUATRO && notas.racha >= RACHA_PARA_CUATRO && !hayNotasCercaDeLasTresTeclas()
-        ) teclas.armar()
+        ) {
+            if (carrilesActivos < RutaDeToques.CARRILES_DEL_PIANO) {
+                carrilesActivos = RutaDeToques.CARRILES_DEL_PIANO
+                subioDeNivelAhora = true
+                silencioHastaPorCarrilMs[1] = tiempoMs + MS_SIN_NOTAS_TRAS_TECLA_NUEVA
+            }
+            teclas.armar()
+        }
         for (b in 0 until 3) nivelesDelLider[b] = alturaDeBanda(b)
         lider.avanzar(segundos, golpesDeBanda, nivelesDelLider, carrilesActivos >= 3)
         if (fuenteConocida != null) {
@@ -1596,10 +1627,16 @@ class Partida(
         }
         for (banda in 0 until 3) {
             if ((oidas shr banda) and 1 == 0) continue
-            val carrilOido = carrilDeBanda(banda)
+            var carrilOido = carrilDeBanda(banda)
+            val medioEnVivo = banda == NivelDeTeclas.CARRIL_DE_LOS_MEDIOS && hayCuatroTeclas && fuenteConocida == null
+            if (medioEnVivo) carrilOido = divisionDeMedios.siguienteEnVivo()
             if (carrilOido >= 0 && tiempoMs >= silencioHastaPorCarrilMs[carrilOido]) oirGolpe(carrilOido)
+            if (medioEnVivo) {
+                val otro = if (carrilOido == NivelDeTeclas.CARRIL_DIVIDIDO) NivelDeTeclas.CARRIL_DE_LOS_MEDIOS else NivelDeTeclas.CARRIL_DIVIDIDO
+                if (tiempoMs >= silencioHastaPorCarrilMs[otro]) oirGolpe(otro, false)
+            }
         }
-        if (hayCuatroTeclas && (oidas shr 1) and 1 == 1 && tiempoMs >= silencioHastaPorCarrilMs[NivelDeTeclas.CARRIL_DIVIDIDO]) oirGolpe(NivelDeTeclas.CARRIL_DIVIDIDO, false)
+        if (hayCuatroTeclas && fuenteConocida != null && (oidas shr 1) and 1 == 1 && tiempoMs >= silencioHastaPorCarrilMs[NivelDeTeclas.CARRIL_DIVIDIDO]) oirGolpe(NivelDeTeclas.CARRIL_DIVIDIDO, false)
         notas.avanzar(tiempoMs)
         val enGracia = tiempoMs < graciaHastaMs
         for (k in 0 until CARRILES_DEL_JUEGO) {
@@ -1677,7 +1714,7 @@ class Partida(
                 puntosPendientes -= enteros
             }
         }
-        if (modo.segundosEnElModo >= SEGUNDOS_DEL_PIANO && !modo.pendiente) modo.pedirCambio(otroModo())
+        if (!modoFijo && modo.segundosEnElModo >= SEGUNDOS_DEL_PIANO && !modo.pendiente) modo.pedirCambio(otroModo())
         if (modo.pendiente) modo.comenzarCambio()
     }
 
@@ -2579,10 +2616,10 @@ class Partida(
         private const val MS_ENTRE_CASTIGOS_POR_TOCAR = 600.0
         private const val SEGUNDOS_DEL_PIANO = 50f
         private const val SEGUNDOS_MINIMOS_PARA_TECLA_NUEVA = 14f
-        private const val SEGUNDOS_MINIMOS_PARA_CUATRO = 25f
-        private const val RACHA_PARA_CUATRO = 15
+        private const val SEGUNDOS_MINIMOS_PARA_CUATRO = 20f
+        private const val RACHA_PARA_CUATRO = 10
         private const val SEGUNDOS_SIN_AUDIO_PARA_PREGUNTAR = 20f
-        private const val MS_SIN_NOTAS_PARA_EL_GESTO = 800.0
+        private const val MS_SIN_NOTAS_PARA_EL_GESTO = 600.0
         private const val MS_DE_GRACIA_AL_SUBIR = 3000.0
         private const val MS_DE_TOLERANCIA_AL_SOLTAR_SOSTENIDA = 120.0
         const val TOPE_DE_NOTAS_CON_CUATRO = 12f
