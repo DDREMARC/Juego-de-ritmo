@@ -22,6 +22,8 @@ class InstantaneaDeCanciones private constructor(
     val escuchas: IntArray,
     val textosDeEstado: Array<String>,
     val ordenAz: IntArray,
+    val hashes: LongArray,
+    val duraciones: IntArray,
 ) {
     val cantidad: Int get() = titulos.size
 
@@ -38,7 +40,7 @@ class InstantaneaDeCanciones private constructor(
     }
 
     companion object {
-        val VACIA = InstantaneaDeCanciones(emptyArray(), emptyArray(), LongArray(0), emptyArray(), IntArray(0), IntArray(0), emptyArray(), IntArray(0))
+        val VACIA = InstantaneaDeCanciones(emptyArray(), emptyArray(), LongArray(0), emptyArray(), IntArray(0), IntArray(0), emptyArray(), IntArray(0), LongArray(0), IntArray(0))
 
         fun crear(
             titulos: Array<String>,
@@ -47,6 +49,8 @@ class InstantaneaDeCanciones private constructor(
             ahoraMs: Long,
             porcentajes: IntArray? = null,
             escuchas: IntArray? = null,
+            hashes: LongArray? = null,
+            duraciones: IntArray? = null,
         ): InstantaneaDeCanciones {
             val n = fechasMs.size
             val textos = Array(n) { textoDeFecha(ahoraMs, fechasMs[it]) }
@@ -54,7 +58,7 @@ class InstantaneaDeCanciones private constructor(
             val e = escuchas ?: IntArray(n) { 1 }
             val estados = Array(n) { textoDeEstado(p[it], e[it]) }
             val az = ordenarPorNombre(titulos, artistas)
-            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az)
+            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az, hashes ?: LongArray(n), duraciones ?: IntArray(n))
         }
 
         fun textoDeEstado(porcentaje: Int, escuchas: Int): String {
@@ -149,6 +153,38 @@ class SelectorDeCaducidad(indiceInicial: Int, private val aplicar: (Int) -> Unit
     }
 }
 
+class BorradoDeCancion(private val msDeEspera: Long = MS_DE_ESPERA) {
+    private var hash = 0L
+    private var duracion = 0
+    private var hasta = 0L
+    private var armado = false
+
+    fun estaArmada(hashFila: Long, duracionFila: Int, ahoraMs: Long): Boolean =
+        armado && ahoraMs < hasta && hash == hashFila && duracion == duracionFila
+
+    fun tocar(hashFila: Long, duracionFila: Int, ahoraMs: Long): Boolean {
+        if (estaArmada(hashFila, duracionFila, ahoraMs)) {
+            armado = false
+            return true
+        }
+        hash = hashFila
+        duracion = duracionFila
+        hasta = ahoraMs + msDeEspera
+        armado = true
+        return false
+    }
+
+    fun cancelar() {
+        armado = false
+    }
+
+    companion object {
+        const val MS_DE_ESPERA = 3000L
+        const val TEXTO_BORRAR = "¿Borrar?"
+        const val TEXTO_CONFIRMAR = "Toca otra vez"
+    }
+}
+
 class VistaDeCanciones(
     private val proveedor: () -> MemoriaDeCanciones?,
     private val ejecutar: (Runnable) -> Unit = MemoriaDeLaCancion.EJECUTOR_POR_DEFECTO,
@@ -178,6 +214,32 @@ class VistaDeCanciones(
                 }
                 if (gen == generacion) {
                     instantanea = resultado
+                    cargando = false
+                }
+            },
+        )
+    }
+
+    fun borrar(hash: Long, duracionMs: Int) {
+        val gen = ++generacion
+        cargando = true
+        ejecutar(
+            Runnable {
+                val resultado = try {
+                    val m = proveedor()
+                    if (m == null) {
+                        InstantaneaDeCanciones.VACIA
+                    } else {
+                        m.borrar(hash, duracionMs)
+                        val s = m.instantanea()
+                        m.save()
+                        s
+                    }
+                } catch (e: RuntimeException) {
+                    null
+                }
+                if (gen == generacion) {
+                    if (resultado != null) instantanea = resultado
                     cargando = false
                 }
             },

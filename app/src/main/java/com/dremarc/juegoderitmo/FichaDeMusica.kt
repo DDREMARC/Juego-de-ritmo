@@ -8,6 +8,7 @@ data class FichaDeMusica(
     val posicionMs: Long,
     val reproduciendo: Boolean,
     val esMusica: Boolean = true,
+    val appDeMusica: Boolean = true,
 ) {
     fun progreso(): Float {
         if (duracionMs <= 0L) return 0f

@@ -1,0 +1,134 @@
+package com.dremarc.juegoderitmo
+
+import java.util.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class AlmacenDeBorrado : AlmacenDeBytes {
+    var datos: ByteArray? = null
+    override fun leer(): ByteArray? = datos
+    override fun escribir(datos: ByteArray): Boolean {
+        this.datos = datos.copyOf()
+        return true
+    }
+}
+
+class BorrarCancionTest {
+    private fun grabar(duracionMs: Long, semilla: Long): RegistroDeNotas {
+        val r = RegistroDeNotas()
+        r.iniciar(duracionMs)
+        val rnd = Random(semilla)
+        var t = 0L
+        while (t < duracionMs) {
+            r.alPosicion(t)
+            if (rnd.nextDouble() < 0.006) r.onHit(t, rnd.nextInt(3))
+            t += 1
+        }
+        return r
+    }
+
+    private fun llenar(almacen: AlmacenDeBorrado, n: Int): MemoriaDeCanciones {
+        val mem = MemoriaDeCanciones(almacen)
+        for (i in 0 until n) mem.put(1000L + i * 7919L, 120_000L + i * 10_000L, grabar(120_000L + i * 10_000L, i + 1L), "Tema $i", "Artista $i")
+        assertTrue(mem.save())
+        return mem
+    }
+
+    @Test fun `borrar una cancion deja las demas intactas y el archivo se lee`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 5)
+        val antes = mem.instantanea()
+        val k = (0 until antes.cantidad).first { antes.titulos[it] == "Tema 2" }
+        assertTrue(mem.borrar(antes.hashes[k], antes.duraciones[k]))
+        assertTrue(mem.save())
+        val otra = MemoriaDeCanciones(almacen)
+        assertEquals(4, otra.tamano)
+        val d = otra.instantanea()
+        val titulos = d.titulos.toSet()
+        assertEquals(setOf("Tema 0", "Tema 1", "Tema 3", "Tema 4"), titulos)
+        assertNull(otra.get(1000L + 2 * 7919L, 140_000L))
+        for (i in listOf(0, 1, 3, 4)) assertNotNull("Tema $i", otra.get(1000L + i * 7919L, 120_000L + i * 10_000L))
+        assertNotNull(CodecDeCanciones.decodificar(almacen.datos!!))
+    }
+
+    @Test fun `el indice sigue consistente tras borrar`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 6)
+        assertTrue(mem.borrar(1000L, 120_000))
+        assertTrue(mem.borrar(1000L + 5 * 7919L, 170_000))
+        for (i in 1..4) assertNotNull("Tema $i", mem.get(1000L + i * 7919L, 120_000L + i * 10_000L))
+        assertNull(mem.get(1000L, 120_000L))
+        assertEquals(4, mem.tamano)
+    }
+
+    @Test fun `borrar algo que no existe no cambia nada`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 3)
+        assertFalse(mem.borrar(42L, 120_000))
+        assertFalse(mem.borrar(1000L, 99_000))
+        assertEquals(3, mem.tamano)
+    }
+
+    @Test fun `borrar todas deja el archivo valido y vacio`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 2)
+        assertTrue(mem.borrar(1000L, 120_000))
+        assertTrue(mem.borrar(1000L + 7919L, 130_000))
+        assertTrue(mem.save())
+        assertEquals(0, MemoriaDeCanciones(almacen).tamano)
+    }
+
+    @Test fun `la instantanea trae identificadores alineados con las filas`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 4)
+        val s = mem.instantanea()
+        for (i in 0 until s.cantidad) {
+            val n = s.titulos[i].removePrefix("Tema ").toInt()
+            assertEquals(1000L + n * 7919L, s.hashes[i])
+            assertEquals(120_000 + n * 10_000, s.duraciones[i])
+        }
+    }
+
+    @Test fun `el primer toque arma y el segundo borra`() {
+        val b = BorradoDeCancion()
+        assertFalse(b.tocar(7L, 1000, 0L))
+        assertTrue(b.estaArmada(7L, 1000, 100L))
+        assertFalse(b.estaArmada(8L, 1000, 100L))
+        assertTrue(b.tocar(7L, 1000, 2000L))
+        assertFalse(b.estaArmada(7L, 1000, 2100L))
+    }
+
+    @Test fun `a los 3 segundos se desarma y el toque vuelve a armar`() {
+        val b = BorradoDeCancion()
+        assertFalse(b.tocar(7L, 1000, 0L))
+        assertFalse(b.estaArmada(7L, 1000, 3000L))
+        assertFalse(b.tocar(7L, 1000, 3500L))
+        assertTrue(b.estaArmada(7L, 1000, 3600L))
+    }
+
+    @Test fun `tocar otra cancion cambia el armado sin borrar`() {
+        val b = BorradoDeCancion()
+        assertFalse(b.tocar(7L, 1000, 0L))
+        assertFalse(b.tocar(8L, 2000, 500L))
+        assertFalse(b.estaArmada(7L, 1000, 600L))
+        assertTrue(b.estaArmada(8L, 2000, 600L))
+        b.cancelar()
+        assertFalse(b.estaArmada(8L, 2000, 700L))
+    }
+
+    @Test fun `la vista borra y refresca la lista`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 3)
+        val vista = VistaDeCanciones({ mem }, { it.run() })
+        vista.abrir()
+        assertEquals(3, vista.instantanea!!.cantidad)
+        val s = vista.instantanea!!
+        vista.borrar(s.hashes[0], s.duraciones[0])
+        assertEquals(2, vista.instantanea!!.cantidad)
+        assertEquals(2, MemoriaDeCanciones(almacen).tamano)
+    }
+}

@@ -418,6 +418,19 @@ class MemoriaDeCanciones(
     }
 
     @Synchronized
+    fun borrar(hash: Long, duracionMs: Int): Boolean {
+        cargar()
+        val p = indice.buscar(hash, duracionMs.toLong(), 0L)
+        if (p < 0 || p >= entradas.size) return false
+        val e = entradas[p]
+        if (e.hash != hash || e.duracionMs != duracionMs) return false
+        entradas.removeAt(p)
+        sucio = true
+        reindexar()
+        return true
+    }
+
+    @Synchronized
     fun contarCaducadas(dias: Int): Int {
         cargar()
         if (dias <= 0) return 0
@@ -438,7 +451,9 @@ class MemoriaDeCanciones(
         val fechas = LongArray(n) { ordenadas[it].ultimoMs }
         val porcentajes = IntArray(n) { FusionDeNotas.porcentaje(ordenadas[it].mascara, ordenadas[it].duracionMs) }
         val veces = IntArray(n) { ordenadas[it].escuchas }
-        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces)
+        val hashes = LongArray(n) { ordenadas[it].hash }
+        val duraciones = IntArray(n) { ordenadas[it].duracionMs }
+        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces, hashes, duraciones)
     }
 
     @Synchronized

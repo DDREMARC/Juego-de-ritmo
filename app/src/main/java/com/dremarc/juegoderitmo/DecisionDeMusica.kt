@@ -34,7 +34,7 @@ class ConfigDeAudio(val uso: UsoDeAudio, val contenido: TipoDeContenido) {
 }
 
 class VeredictoDeMusica(val esMusica: Boolean, val motivo: Motivo, val ficha: FichaDeMusica?) {
-    enum class Motivo { MUSICA, SIN_SESION, OTRO_SONIDO, SONIDO_SIN_SESION, SESION_SIN_DATOS, OTRAS_CANCIONES, DESFASADAS }
+    enum class Motivo { MUSICA, SIN_SESION, OTRO_SONIDO, SONIDO_SIN_SESION, SESION_SIN_DATOS, OTRAS_CANCIONES, DESFASADAS, APP_NO_MUSICAL }
 }
 
 object DecisionDeMusica {
@@ -60,6 +60,7 @@ object DecisionDeMusica {
         rachaDeExceso: Int = EVALUACIONES_PARA_EXCESO,
     ): VeredictoDeMusica {
         val primera = sonando.firstOrNull() ?: return VeredictoDeMusica(true, VeredictoDeMusica.Motivo.SIN_SESION, null)
+        for (f in sonando) if (!f.appDeMusica) return VeredictoDeMusica(false, VeredictoDeMusica.Motivo.APP_NO_MUSICAL, primera.copy(esMusica = false))
         val validas = sonando.filter { tieneDatos(it) }
         if (validas.isEmpty()) return VeredictoDeMusica(false, VeredictoDeMusica.Motivo.SESION_SIN_DATOS, primera.copy(esMusica = false))
         val base = validas[0]
