@@ -237,6 +237,13 @@ class JuegoGdx(
     private var arribaDeLaLista = 0f
     private var abajoDeLaLista = 0f
     private var anchoDelTitulo = 0f
+    private val botonDeVolver = BotonDeVolver()
+    private var volverX = 0f
+    private var volverY = 0f
+    private var volverRx = 0f
+    private var volverRy = 0f
+    private var anchoDelTextoDeVolver = 0f
+    private val textoDeVolverEnCache = TextoEnCache()
 
     override fun create() {
         camara = OrthographicCamera()
@@ -379,6 +386,7 @@ class JuegoGdx(
         segundosDelAvisoDeAudio = max(0f, segundosDelAvisoDeAudio - segundos)
         segundosDelAvisoDeSilencio = max(0f, segundosDelAvisoDeSilencio - segundos)
         construirBotones()
+        actualizarBotonDeVolver(segundos)
         atenderToques()
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
         marcaDelCuadroNanos = nanosDelCuadro
@@ -608,6 +616,31 @@ class JuegoGdx(
         tocando = false
     }
 
+    private fun actualizarBotonDeVolver(segundos: Float) {
+        val enJuego = menu.pantalla == Pantalla.JUEGO && partida.fase != FaseDePartida.TERMINADA &&
+            partida.estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE && !listaAbierta
+        botonDeVolver.avanzar(segundos, enJuego, !ciclo.suena || ciclo.estado != Estado.OYENDO)
+        if (!botonDeVolver.visible) return
+        val d = Gdx.graphics.density
+        if (anchoDelTextoDeVolver <= 0f) {
+            medida.setText(fuentePequena, BotonDeVolver.TEXTO)
+            anchoDelTextoDeVolver = medida.width
+        }
+        volverRx = anchoDelTextoDeVolver / 2f + 16f * d
+        volverRy = fuentePequena.capHeight * 0.5f + 10f * d
+        volverX = margenIzquierdo + 24f * d + volverRx
+        volverY = Disposicion.bordeSuperiorDeLaFilaInferior(d, fuentePequena.capHeight) + 12f * d + volverRy
+    }
+
+    private fun volverDesdeElJuego() {
+        if (!menu.salirDelJuego()) return
+        ciclo.empezarPartida()
+        ciclo.jugando = false
+        tocando = false
+        dedoDeArrastre = -1
+        ruta.reiniciar()
+    }
+
     private fun atenderToques() {
         val enJuego = (menu.pantalla == Pantalla.JUEGO || menu.pantalla == Pantalla.SALIENDO) &&
             partida.fase != FaseDePartida.TERMINADA
@@ -638,6 +671,11 @@ class JuegoGdx(
             val yPantalla = Gdx.input.getY(dedo).toFloat()
             if (tocado && !dedoAntes[dedo] && partida.estadoDeCalibracion != CalibradorDeSincronia.Estado.IDLE) {
                 atenderToqueDeCalibracion(xPantalla, GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto))
+                dedoAntes[dedo] = true
+                continue
+            }
+            if (tocado && !dedoAntes[dedo] && botonDeVolver.consumeElToque(xPantalla, GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto), volverX, volverY, volverRx, volverRy)) {
+                volverDesdeElJuego()
                 dedoAntes[dedo] = true
                 continue
             }
@@ -2271,6 +2309,7 @@ class JuegoGdx(
             dibujarBarras(hud, d)
             dibujarBarraDeVida(hud)
             dibujarExcelente(d)
+            if (botonDeVolver.visible) elipseAMano(volverX, volverY, volverRx, volverRy, 77, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, d)
         }
         formas.end()
 
@@ -2388,6 +2427,9 @@ class JuegoGdx(
                 }
             }
             textoDeVidaEnCache.dibujar(lote, fuentePequena, TEXTO_VIDA, TINTA_R, TINTA_G, TINTA_B, 0.8f * hud, margenIzquierdo + ancho * VIDA_X - 4f * d, alto * VIDA_ABAJO - 6f * d, ancho, Align.left, false)
+        }
+        if (hud > 0f && botonDeVolver.visible) {
+            textoDeVolverEnCache.dibujar(lote, fuentePequena, BotonDeVolver.TEXTO, TINTA_R, TINTA_G, TINTA_B, 0.95f * hud, volverX - volverRx, volverY + fuentePequena.capHeight / 2f, volverRx * 2f, Align.center, false)
         }
         if (hud > 0f && ficha != null) {
             val yFila = 14f * d + fuentePequena.capHeight / 2f
