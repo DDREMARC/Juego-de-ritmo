@@ -65,6 +65,11 @@ class Partida(
     var empujePedido = false
     var planeoPedido = false
     val embestida = EmbestidaDelMonigote()
+    val balas = BalasDeLaNave()
+    val orbes = OrbesAtacantes()
+    private var llegadaPlaneadaDeBalaMs = Double.NaN
+    private var ultimaLlegadaDeBalaMs = Double.NEGATIVE_INFINITY
+    private var segundosDeNave = 0f
     val lluvia = NotasDelMonigote()
     var indiceDeNota = 0
         private set
@@ -345,6 +350,8 @@ class Partida(
         ritmoDeLaOla.reiniciar()
         mundo.pasillo.reiniciar()
         ola.reiniciar()
+        reiniciarLasBalas()
+        orbes.despejar()
         ultimoGolpeDeAudioMs = Double.NEGATIVE_INFINITY
         ultimoAciertoDeOlaMs = Double.NEGATIVE_INFINITY
         ola.y = 0.5f
@@ -660,7 +667,7 @@ class Partida(
             return
         }
         if (modo.enOla && !modo.transitando) {
-            avanzarLaOla(segundos)
+            avanzarLaOla(segundos, golpe)
             return
         }
 
@@ -670,6 +677,8 @@ class Partida(
         resolver()
         if (fase == FaseDePartida.TERMINADA) return
         avanzarElSeguidor(segundos, golpeDeGraves)
+        if (fase == FaseDePartida.TERMINADA) return
+        avanzarLosOrbes(segundos, golpesDeBanda)
         if (fase == FaseDePartida.TERMINADA) return
         if (modo.pendiente && sinObstaculosSinResolver() && seguidores.todosAusentes()) modo.comenzarCambio()
         limpiar()
@@ -852,6 +861,8 @@ class Partida(
             if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(jugadorY)
             return
         }
+        reiniciarLasBalas()
+        orbes.despejar()
         if (escena == Escena.OLA) {
             if (!reentrada) nave = decidirLaNave()
             golpesDeMuro = 0
@@ -905,6 +916,7 @@ class Partida(
         ola.reiniciar()
         ola.inercia = nave
         ola.y = y
+        reiniciarLasBalas()
         modo.quedarseAqui()
         segundosParaElGiro = PRIMER_GIRO_MIN + PRIMER_GIRO_EXTRA * azar()
         golpesDeMuro = 0
@@ -932,7 +944,7 @@ class Partida(
         return if (techo > suelo) y.coerceIn(suelo, techo) else y
     }
 
-    private fun avanzarLaOla(segundos: Float) {
+    private fun avanzarLaOla(segundos: Float, golpe: Boolean) {
         despedirYAvanzarSalientes(segundos)
         if (!olaActiva) {
             olaActiva = true
@@ -963,9 +975,68 @@ class Partida(
         }
         jugadorY = ola.y
         objetivoY = ola.y
+        if (nave) {
+            avanzarLasBalas(segundos, golpe)
+            if (fase == FaseDePartida.TERMINADA) return
+        }
         if (modo.pendiente) modo.comenzarCambio()
         cantidadDeObstaculos = 0
         notas.limpiar()
+    }
+
+    private fun reiniciarLasBalas() {
+        balas.reiniciar()
+        llegadaPlaneadaDeBalaMs = Double.NaN
+        ultimaLlegadaDeBalaMs = Double.NEGATIVE_INFINITY
+        segundosDeNave = 0f
+    }
+
+    private fun avanzarLasBalas(segundos: Float, golpe: Boolean) {
+        segundosDeNave += segundos
+        balas.avanzar(mundo.desplazamiento, MundoLateral.X_JUGADOR, ola.y, ola.radio, aspecto)
+        if (balas.golpeAhora && !invulnerable && !modo.transitando) {
+            recibirDano()
+            if (fase == FaseDePartida.TERMINADA) return
+        }
+        if (balas.esquivadasAhora > 0 && !modo.transitando) {
+            for (k in 0 until balas.esquivadasAhora) {
+                esquivadas++
+                rachaActual++
+                mejorRacha = max(mejorRacha, rachaActual)
+                puntos += PUNTOS_POR_ESQUIVAR * (1 + min(rachaActual, 20) / 5)
+            }
+            esquivaAhora = true
+        }
+        if (modo.pendiente || modo.transitando || segundosDeNave < SEGUNDOS_SIN_BALAS_AL_ENTRAR || mundo.perfil.cantidad < PERFIL_MINIMO_PARA_BALAS) return
+        crearBalas(golpe)
+    }
+
+    private fun crearBalas(golpe: Boolean) {
+        val velocidad = mundo.velocidad
+        if (velocidad <= 0f) return
+        val adelanto = (BALAS_X_DE_NACIMIENTO - MundoLateral.X_JUGADOR) / velocidad * 1000.0
+        val confiable = predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0
+        val llegada: Double
+        if (confiable) {
+            if (llegadaPlaneadaDeBalaMs.isNaN()) {
+                val periodo = predictor.periodoMs
+                val separacion = max(BalasDeLaNave.MS_MINIMOS_ENTRE_COMPUERTAS, BALAS_BEATS_ENTRE_COMPUERTAS * periodo)
+                val desde = max(tiempoMs + adelanto, ultimaLlegadaDeBalaMs + separacion)
+                llegadaPlaneadaDeBalaMs = predictor.proximoGolpe(desde - retrasoMs) + retrasoMs
+            }
+            if (llegadaPlaneadaDeBalaMs.isNaN() || tiempoMs + adelanto < llegadaPlaneadaDeBalaMs) return
+            llegada = llegadaPlaneadaDeBalaMs
+            llegadaPlaneadaDeBalaMs = Double.NaN
+        } else {
+            if (!golpe || tiempoMs + adelanto - ultimaLlegadaDeBalaMs < BALAS_MS_SIN_RITMO) return
+            llegada = tiempoMs + adelanto
+        }
+        ultimaLlegadaDeBalaMs = llegada
+        if (hayPortal && abs(llegada - portalLlegadaMs) < PORTAL_SEPARACION_MS) return
+        balas.colocar(
+            mundo.perfil, mundo.desplazamiento, velocidad, MundoLateral.X_JUGADOR,
+            llegada, tiempoMs, ola.y, velocidadDeLaOla, nivelAgudos,
+        )
     }
 
     private fun avanzarElMonigote(segundos: Float, golpe: Boolean, golpeDeGraves: Boolean) {
@@ -1120,6 +1191,12 @@ class Partida(
                 if (fase == FaseDePartida.TERMINADA) return
             }
         }
+    }
+
+    private fun avanzarLosOrbes(segundos: Float, golpesDeBanda: BooleanArray) {
+        val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && modo.escena == Escena.ORBE
+        orbes.avanzar(segundos, puede, golpesDeBanda, intensidad.valor, MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)
+        if (orbes.golpeAhora && !invulnerable) recibirDano()
     }
 
     private fun cruceDelSeguidorMs(s: Seguidor): Double {
@@ -2294,6 +2371,11 @@ class Partida(
         private const val PORTAL_SEPARACION_MS = 700.0
         private const val SEGUNDOS_DE_NIVEL = 1.2f
         private const val MAXIMO_DE_OBSTACULOS = 32
+        const val BALAS_X_DE_NACIMIENTO = 0.97f
+        const val BALAS_BEATS_ENTRE_COMPUERTAS = 2.0
+        const val BALAS_MS_SIN_RITMO = 2200.0
+        const val SEGUNDOS_SIN_BALAS_AL_ENTRAR = 3.5f
+        const val PERFIL_MINIMO_PARA_BALAS = 12
         private const val SEGUNDOS_DE_SEGUIMIENTO = 0.05f
         private const val CALMA_MINIMA = 4f
         private const val CALMA_MAXIMA = 12f

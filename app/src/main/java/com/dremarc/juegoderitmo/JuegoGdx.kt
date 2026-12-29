@@ -416,9 +416,11 @@ class JuegoGdx(
         dibujarLineas()
         dibujarRastro()
         dibujarObstaculos()
+        dibujarBalasDeLaNave()
         dibujarPistaDelMonigote()
         dibujarPortal()
         dibujarSeguidor()
+        dibujarOrbesAtacantes()
         dibujarJugador()
         formas.end()
         dibujarBrillos()
@@ -1768,6 +1770,200 @@ class JuegoGdx(
         for (n in lista.indices) dibujarUnSeguidor(lista[n], n)
     }
 
+    private fun dibujarBalasDeLaNave() {
+        val balas = partida.balas
+        val m = partida.modo.mezclaOla
+        if (!partida.nave || m < 0.01f || balas.cantidad == 0) return
+        val d = Gdx.graphics.density
+        val r = BalasDeLaNave.RADIO_BALA * alto
+        for (i in 0 until balas.cantidad) {
+            val x = balas.x(i) * ancho
+            if (x > ancho * 1.1f) continue
+            val a = (if (balas.resuelta(i)) 0.35f else 1f) * m
+            formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.22f * a)
+            formas.rectLine(x, balas.bandaBaja(i) * alto, x, balas.bandaAlta(i) * alto, 3f * d)
+            if (balas.hayBajaEn(i)) dibujarUnaBala(x, balas.yBaja(i) * alto, r, a, d, balas.id(i))
+            if (balas.hayAltaEn(i)) dibujarUnaBala(x, balas.yAlta(i) * alto, r, a, d, balas.id(i) + 1)
+        }
+    }
+
+    private fun dibujarUnaBala(cx: Float, cy: Float, r: Float, a: Float, d: Float, semilla: Int) {
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.16f * a)
+        formas.circle(cx, cy, r * 1.6f, 14)
+        val giro = reloj * 5f + semilla * 1.3f
+        for (k in 0 until 4) {
+            val ang = giro + k * 1.5707964f
+            val ca = cos(ang)
+            val sa = sin(ang)
+            formas.setColor(1f, 0.72f, 0.28f, 0.95f * a)
+            formas.triangle(
+                cx + ca * r * 1.2f, cy + sa * r * 1.2f,
+                cx + cos(ang + 1.2f) * r * 0.45f, cy + sin(ang + 1.2f) * r * 0.45f,
+                cx + cos(ang - 1.2f) * r * 0.45f, cy + sin(ang - 1.2f) * r * 0.45f,
+            )
+        }
+        formas.setColor(1f, 1f, 1f, 0.95f * a)
+        formas.circle(cx, cy, r * 0.32f, 8)
+        encolarBrillo(false, cx - r * 2.4f, cy - r * 2.4f, r * 4.8f, r * 4.8f, NARANJA_R, NARANJA_G, NARANJA_B, 0.35f * a)
+    }
+
+    private fun dibujarOrbesAtacantes() {
+        val o = partida.orbes
+        if (o.cantidadDeOrbes == 0 && o.cantidadDeDisparos == 0) return
+        val v = max(0f, 1f - partida.modo.mezcla - partida.modo.mezclaOla - partida.modo.mezclaMonigote)
+        if (v < 0.01f) return
+        val d = Gdx.graphics.density
+        for (i in 0 until o.cantidadDeOrbes) dibujarUnOrbeAtacante(o, i, v, d)
+        for (i in 0 until o.cantidadDeDisparos) {
+            when (o.tipoDelDisparo(i)) {
+                OrbesAtacantes.DISPARO_ANILLO -> dibujarElAnilloDeGraves(o, i, v, d)
+                OrbesAtacantes.DISPARO_DARDO -> dibujarUnDardo(o, i, v, d)
+                else -> dibujarUnaBalaAguda(o, i, v, d)
+            }
+        }
+    }
+
+    private fun dibujarUnOrbeAtacante(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
+        val tipo = o.tipoDelOrbe(i)
+        val cx = o.xDelOrbe(i) * ancho
+        val cy = o.yDelOrbe(i) * alto
+        val a = o.visibilidadDelOrbe(i) * v
+        val carga = o.cargaDelOrbe(i)
+        val cargando = o.faseDelOrbe(i) == OrbesAtacantes.FASE_CARGANDO
+        val r = OrbesAtacantes.RADIO_DEL_ORBE * alto
+        val latido = 1f + 0.12f * ciclo.mundo.pulso + (if (cargando) 0.25f * carga else 0f)
+        val cr: Float
+        val cg: Float
+        val cb: Float
+        when (tipo) {
+            OrbesAtacantes.TIPO_GRAVE -> { cr = VIOLETA_R; cg = VIOLETA_G; cb = VIOLETA_B }
+            OrbesAtacantes.TIPO_MEDIO -> { cr = AMBAR_R; cg = AMBAR_G; cb = AMBAR_B }
+            else -> { cr = CIAN_R; cg = CIAN_G; cb = CIAN_B }
+        }
+        formas.setColor(cr, cg, cb, 0.14f * a)
+        formas.circle(cx, cy, r * 1.7f * latido, 18)
+        val giro = reloj * (if (tipo == OrbesAtacantes.TIPO_AGUDO) 2.4f else if (tipo == OrbesAtacantes.TIPO_GRAVE) 0.5f else -1.1f)
+        when (tipo) {
+            OrbesAtacantes.TIPO_GRAVE -> {
+                val rr = r * 1.25f * latido
+                formas.setColor(cr, cg, cb, 0.95f * a)
+                for (k in 0 until 6) {
+                    val a0 = giro + k * 1.0471976f
+                    val a1 = a0 + 1.0471976f
+                    formas.rectLine(cx + cos(a0) * rr, cy + sin(a0) * rr, cx + cos(a1) * rr, cy + sin(a1) * rr, 3.2f * d)
+                }
+                formas.setColor(cr, cg, cb, 0.55f * a)
+                formas.circle(cx, cy, rr * 0.55f, 14)
+                formas.setColor(1f, 1f, 1f, 0.9f * a)
+                formas.circle(cx, cy, rr * 0.2f, 10)
+            }
+            OrbesAtacantes.TIPO_MEDIO -> {
+                val rr = r * 1.1f * latido
+                formas.setColor(cr, cg, cb, 0.95f * a)
+                for (k in 0 until 4) {
+                    val a0 = giro + k * 1.5707964f
+                    val a1 = a0 + 1.5707964f
+                    formas.rectLine(cx + cos(a0) * rr, cy + sin(a0) * rr, cx + cos(a1) * rr, cy + sin(a1) * rr, 2.6f * d)
+                }
+                formas.setColor(cr, cg, cb, 0.6f * a)
+                for (k in 0 until 4) {
+                    val a0 = giro + k * 1.5707964f
+                    formas.triangle(cx + cos(a0) * rr * 0.55f, cy + sin(a0) * rr * 0.55f, cx, cy, cx + cos(a0 + 1.5707964f) * rr * 0.55f, cy + sin(a0 + 1.5707964f) * rr * 0.55f)
+                }
+                formas.setColor(1f, 1f, 1f, 0.9f * a)
+                formas.circle(cx, cy, rr * 0.18f, 10)
+                if (cargando) {
+                    formas.setColor(cr, cg, cb, (0.2f + 0.5f * carga) * a)
+                    formas.rectLine(cx, cy, cx + (MundoLateral.X_JUGADOR - o.xDelOrbe(i)) * ancho, cy + (partida.yDelJugador - o.yDelOrbe(i)) * alto, 1.6f * d)
+                }
+            }
+            else -> {
+                val rr = r * 1.15f * latido
+                formas.setColor(cr, cg, cb, 0.95f * a)
+                for (k in 0 until 8) {
+                    val a0 = giro + k * 0.7853982f
+                    val largo = if (k % 2 == 0) rr else rr * 0.55f
+                    formas.triangle(
+                        cx + cos(a0) * largo, cy + sin(a0) * largo,
+                        cx + cos(a0 + 0.3f) * rr * 0.3f, cy + sin(a0 + 0.3f) * rr * 0.3f,
+                        cx + cos(a0 - 0.3f) * rr * 0.3f, cy + sin(a0 - 0.3f) * rr * 0.3f,
+                    )
+                }
+                formas.setColor(1f, 1f, 1f, 0.95f * a)
+                formas.circle(cx, cy, rr * 0.2f, 10)
+            }
+        }
+        if (cargando) {
+            formas.setColor(1f, 1f, 1f, 0.55f * (1f - carga) * a)
+            anilloLimpio(cx, cy, r * (1.2f + 2.2f * (1f - carga)), 2f * d)
+        }
+        encolarBrillo(false, cx - r * 3f, cy - r * 3f, r * 6f, r * 6f, cr, cg, cb, (0.3f + 0.25f * carga) * a)
+    }
+
+    private fun dibujarElAnilloDeGraves(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
+        val ox = o.origenXDelDisparo(i) * ancho
+        val oy = o.origenYDelDisparo(i) * alto
+        val radio = o.radioDelDisparo(i) * alto
+        if (radio < 1f) return
+        val centro = o.anguloDelDisparo(i)
+        val hueco = o.huecoDelDisparo(i)
+        val tramos = TRAMOS_DEL_ANILLO
+        val paso = 6.2831855f / tramos
+        var ax = ox + cos(0f) * radio
+        var ay = oy
+        for (k in 1..tramos) {
+            val t = k * paso
+            val x = ox + cos(t) * radio
+            val y = oy + sin(t) * radio
+            val medio = t - paso / 2f
+            val dentro = abs(atan2(sin(medio - centro), cos(medio - centro))) * o.radioDelDisparo(i) <= hueco
+            if (!dentro) {
+                formas.setColor(VIOLETA_R, VIOLETA_G, VIOLETA_B, 0.22f * v)
+                formas.rectLine(ax, ay, x, y, 11f * d)
+                formas.setColor(0.85f, 0.8f, 1f, 0.95f * v)
+                formas.rectLine(ax, ay, x, y, 3.2f * d)
+            }
+            ax = x
+            ay = y
+        }
+        val abertura = hueco / o.radioDelDisparo(i)
+        formas.setColor(1f, 1f, 1f, 0.8f * v)
+        formas.circle(ox + cos(centro + abertura) * radio, oy + sin(centro + abertura) * radio, 4f * d, 8)
+        formas.circle(ox + cos(centro - abertura) * radio, oy + sin(centro - abertura) * radio, 4f * d, 8)
+    }
+
+    private fun dibujarUnDardo(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
+        val cx = o.xDelDisparo(i) * ancho
+        val cy = o.yDelDisparo(i) * alto
+        val ang = o.anguloDelDisparo(i)
+        val r = OrbesAtacantes.RADIO_DEL_DARDO * alto
+        val ca = cos(ang)
+        val sa = sin(ang)
+        val guiando = o.edadDelDisparo(i) < OrbesAtacantes.SEGUNDOS_DE_GUIA
+        formas.setColor(AMBAR_R, AMBAR_G, AMBAR_B, 0.25f * v)
+        formas.triangle(cx - ca * r * 4.5f - sa * r * 0.5f, cy - sa * r * 4.5f + ca * r * 0.5f, cx - ca * r * 4.5f + sa * r * 0.5f, cy - sa * r * 4.5f - ca * r * 0.5f, cx, cy)
+        formas.setColor(AMBAR_R, AMBAR_G, AMBAR_B, 0.97f * v)
+        formas.triangle(cx + ca * r * 1.7f, cy + sa * r * 1.7f, cx - ca * r - sa * r * 1.1f, cy - sa * r + ca * r * 1.1f, cx - ca * r + sa * r * 1.1f, cy - sa * r - ca * r * 1.1f)
+        formas.setColor(1f, 1f, 1f, (if (guiando) 0.95f else 0.45f) * v)
+        formas.circle(cx, cy, r * 0.4f, 8)
+        encolarBrillo(false, cx - r * 3f, cy - r * 3f, r * 6f, r * 6f, AMBAR_R, AMBAR_G, AMBAR_B, 0.4f * v)
+    }
+
+    private fun dibujarUnaBalaAguda(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
+        val cx = o.xDelDisparo(i) * ancho
+        val cy = o.yDelDisparo(i) * alto
+        val ang = o.anguloDelDisparo(i)
+        val r = OrbesAtacantes.RADIO_DE_LA_BALA * alto
+        val ca = cos(ang)
+        val sa = sin(ang)
+        formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.3f * v)
+        formas.rectLine(cx - ca * r * 4f, cy - sa * r * 4f, cx, cy, r * 1.2f)
+        formas.setColor(0.85f, 1f, 1f, 0.97f * v)
+        formas.triangle(cx + ca * r * 1.6f, cy + sa * r * 1.6f, cx - sa * r, cy + ca * r, cx + sa * r, cy - ca * r)
+        formas.triangle(cx - ca * r * 1.6f, cy - sa * r * 1.6f, cx - sa * r, cy + ca * r, cx + sa * r, cy - ca * r)
+        encolarBrillo(false, cx - r * 3f, cy - r * 3f, r * 6f, r * 6f, CIAN_R, CIAN_G, CIAN_B, 0.35f * v)
+    }
+
     private fun dibujarAvisoDeEntrada(s: Seguidor, d: Float, e: Float) {
         val k = s.avisoDeEntrada
         if (k <= 0f) return
@@ -2930,6 +3126,7 @@ class JuegoGdx(
         const val CUERPO_SP = 24f
         const val PEQUENO_SP = 16f
         const val PUNTOS_DEL_CIRCULO = 14
+        const val TRAMOS_DEL_ANILLO = 56
         const val PUNTOS_DE_LA_ONDA_DEL_PAR = 12
         const val SEPARACION_DE_REJILLA = 0.1f
         const val TAMANO_DEL_JUGADOR = 0.06f
