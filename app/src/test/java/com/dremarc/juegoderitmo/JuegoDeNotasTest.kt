@@ -182,4 +182,38 @@ class JuegoDeNotasTest {
         assertEquals(JuegoDeNotas.NEUTRA, j.estado(1))
         assertEquals(1, j.fallos)
     }
+
+    @Test fun `dos notas simultaneas en teclas distintas se juzgan cada una por su carril`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        j.agregar(2, 1000.0)
+        assertEquals(Acierto.PERFECTO, j.tocar(2, 1000.0))
+        assertEquals(2, j.carrilDelAcierto)
+        assertEquals(Acierto.PERFECTO, j.tocar(0, 1010.0))
+        assertEquals(0, j.carrilDelAcierto)
+        assertEquals(2, j.aciertos)
+        assertEquals(2, j.racha)
+    }
+
+    @Test fun `una nota guardada de una tecla que dejo de estar activa no cuesta y las demas siguen contando`() {
+        val j = JuegoDeNotas()
+        j.agregarCaida(1, 1000.0, 1000.0, 100.0, true)
+        j.agregarCaida(2, 1000.0, 1000.0, 100.0, true)
+        assertEquals(Acierto.PERFECTO, j.tocar(2, 1000.0, 100.0))
+        j.avanzar(1400.0)
+        assertEquals(0, j.fallos)
+        assertEquals(1, j.racha)
+        assertFalse(j.falloDelCarrilAhora[1])
+    }
+
+    @Test fun `un fallo normal se marca solo en su carril`() {
+        val j = JuegoDeNotas()
+        j.agregar(0, 1000.0)
+        j.agregar(2, 1000.0)
+        j.tocar(0, 1000.0)
+        j.avanzar(1400.0)
+        assertTrue(j.falloDelCarrilAhora[2])
+        assertFalse(j.falloDelCarrilAhora[0])
+        assertEquals(1, j.fallos)
+    }
 }

@@ -19,6 +19,7 @@ class JuegoDeNotas {
         private set
     var carrilDelFallo = -1
         private set
+    val falloDelCarrilAhora = BooleanArray(3)
     var aciertoAhora = Acierto.NADA
         private set
     var carrilDelAcierto = -1
@@ -167,6 +168,7 @@ class JuegoDeNotas {
     fun avanzar(tMs: Double) {
         falloAhora = false
         carrilDelFallo = -1
+        falloDelCarrilAhora.fill(false)
         aciertoAhora = Acierto.NADA
         carrilDelAcierto = -1
         for (i in 0 until cantidad) {
@@ -184,6 +186,7 @@ class JuegoDeNotas {
                 racha = 0
                 falloAhora = true
                 carrilDelFallo = carriles[i]
+                if (carriles[i] in 0 until 3) falloDelCarrilAhora[carriles[i]] = true
             }
         }
         var escritos = 0
