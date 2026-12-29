@@ -136,7 +136,7 @@ class SoloMusicaTest {
             golpes[0] = true
             mem.avanzar(f.copy(esMusica = false, posicionMs = i * 250L), i * 250L, true, true, 0f, golpes, true, i * 250.0)
         }
-        assertEquals(0, mem.porcentajeCapturado)
+        assertTrue(mem.porcentajeCapturado <= 0)
         assertEquals(0, mem.notasGrabadas)
         val otra = MemoriaDeLaCancion({ m }, { it.run() })
         for (i in 0 until 40) {

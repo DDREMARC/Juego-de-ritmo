@@ -236,6 +236,9 @@ class JuegoGdx(
     private val estadosDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
     private val ordenDeLaLista = OrdenDeLaLista()
     private var selectorDeCaducidad: SelectorDeCaducidad? = null
+    private val borradoDeCancion = BorradoDeCancion()
+    private var yInicialDeLaLista = 0f
+    private var seMovioLaLista = false
     private var desplazamientoDeLaLista = 0f
     private var dedoDeLaLista = -1
     private var yPrevioDeLaLista = 0f
@@ -591,6 +594,7 @@ class JuegoGdx(
         listaAbierta = true
         desplazamientoDeLaLista = 0f
         dedoDeLaLista = -1
+        borradoDeCancion.cancelar()
         selectorDeCaducidad = SelectorDeCaducidad(puente.caducidadDeCanciones) { indice ->
             puente.fijarCaducidadDeCanciones(indice)
             ciclo.canciones.abrir()
@@ -601,6 +605,7 @@ class JuegoGdx(
     private fun cerrarLaLista() {
         listaAbierta = false
         dedoDeLaLista = -1
+        borradoDeCancion.cancelar()
         selectorDeCaducidad?.cerrar()
         selectorDeCaducidad = null
         ciclo.canciones.cerrar()
@@ -820,6 +825,8 @@ class JuegoGdx(
                         } else if (dedoDeLaLista < 0 && y <= arribaDeLaLista && y >= abajoDeLaLista) {
                             dedoDeLaLista = dedo
                             yPrevioDeLaLista = yPantalla
+                            yInicialDeLaLista = yPantalla
+                            seMovioLaLista = false
                         }
                     }
                     else -> {}
@@ -829,12 +836,28 @@ class JuegoGdx(
                 val maximo = Disposicion.maximoDelDesplazamiento(total, arribaDeLaLista, abajoDeLaLista, d)
                 desplazamientoDeLaLista = (desplazamientoDeLaLista + yPrevioDeLaLista - yPantalla).coerceIn(0f, maximo)
                 yPrevioDeLaLista = yPantalla
+                if (Math.abs(yPantalla - yInicialDeLaLista) > 10f * d) seMovioLaLista = true
             }
             if (!tocado && dedoAntes[dedo]) {
                 ruta.alSoltar(dedo)
-                if (dedo == dedoDeLaLista) dedoDeLaLista = -1
+                if (dedo == dedoDeLaLista) {
+                    dedoDeLaLista = -1
+                    if (!seMovioLaLista) tocarFilaDeLaLista(GeometriaDeBotones.yDePantalla(yInicialDeLaLista.toInt(), alto))
+                }
             }
             dedoAntes[dedo] = tocado
+        }
+    }
+
+    private fun tocarFilaDeLaLista(y: Float) {
+        val snap = ciclo.canciones.instantanea ?: return
+        if (y > arribaDeLaLista || y < abajoDeLaLista) return
+        val fila = Disposicion.FILA_DE_LA_LISTA_DP * Gdx.graphics.density
+        val i = ((desplazamientoDeLaLista + (arribaDeLaLista - y)) / fila).toInt()
+        if (i < 0 || i >= snap.cantidad) return
+        val r = snap.indiceDeFila(i, ordenDeLaLista.porNombre)
+        if (borradoDeCancion.tocar(snap.hashes[r], snap.duraciones[r], System.currentTimeMillis())) {
+            ciclo.canciones.borrar(snap.hashes[r], snap.duraciones[r])
         }
     }
 
@@ -843,8 +866,12 @@ class JuegoGdx(
             if (!GeometriaDeBotones.contiene(x, y, botonX[i], botonY[i], botonRx[i], botonRy[i])) continue
             when (botonId[i]) {
                 B_LISTA_ATRAS -> cerrarLaLista()
-                B_CADUCIDAD -> selectorDeCaducidad?.tocar(ciclo.canciones.instantanea, System.currentTimeMillis())
+                B_CADUCIDAD -> {
+                    borradoDeCancion.cancelar()
+                    selectorDeCaducidad?.tocar(ciclo.canciones.instantanea, System.currentTimeMillis())
+                }
                 B_ORDEN -> {
+                    borradoDeCancion.cancelar()
                     ordenDeLaLista.alternar()
                     desplazamientoDeLaLista = 0f
                 }
@@ -2953,7 +2980,7 @@ class JuegoGdx(
                 textoDeCapturaDeLaLista.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.9f * v, xVivo, yTitulo - (fuenteCuerpo.capHeight - fuentePequena.capHeight) / 2f, anchoVivo, Align.right, false, "…")
             }
         }
-        val aviso = selectorDeCaducidad?.aviso ?: ""
+        val aviso = (selectorDeCaducidad?.aviso ?: "").ifEmpty { ciclo.canciones.aviso }
         if (aviso.isNotEmpty()) {
             textoDeLaAyudaDeLaLista.dibujar(lote, fuentePequena, aviso, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, yAyuda, anchoDelEncabezado, Align.left, false, "…")
         } else {
@@ -2975,6 +3002,7 @@ class JuegoGdx(
         val porNombre = ordenDeLaLista.porNombre
         val xFecha = ancho - margenDerecho - 24f * d - anchoDeFecha
         val anchoDeTexto = xFecha - x0 - 12f * d
+        val ahoraDeLaLista = System.currentTimeMillis()
         lote.flush()
         Gdx.gl.glEnable(GL20.GL_SCISSOR_TEST)
         Gdx.gl.glScissor(0, abajoDeLaLista.toInt(), ancho.toInt(), (arribaDeLaLista - abajoDeLaLista).toInt().coerceAtLeast(0))
@@ -2992,8 +3020,13 @@ class JuegoGdx(
                     artistasDeLaLista[c].dibujar(lote, fuentePequena, snap.artistas[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeTexto, Align.left, false, "…")
                 }
             }
-            fechasDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeFecha[r], VERDE_R, VERDE_G, VERDE_B, 0.8f * v, xFecha, yTexto, anchoDeFecha, Align.right, false)
-            estadosDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeEstado[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, xFecha, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeFecha, Align.right, false)
+            if (borradoDeCancion.estaArmada(snap.hashes[r], snap.duraciones[r], ahoraDeLaLista)) {
+                fechasDeLaLista[c].dibujar(lote, fuentePequena, BorradoDeCancion.TEXTO_BORRAR, AMBAR_R, AMBAR_G, AMBAR_B, v, xFecha, yTexto, anchoDeFecha, Align.right, false)
+                estadosDeLaLista[c].dibujar(lote, fuentePequena, BorradoDeCancion.TEXTO_CONFIRMAR, AMBAR_R, AMBAR_G, AMBAR_B, 0.9f * v, xFecha, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeFecha, Align.right, false)
+            } else {
+                fechasDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeFecha[r], VERDE_R, VERDE_G, VERDE_B, 0.8f * v, xFecha, yTexto, anchoDeFecha, Align.right, false)
+                estadosDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeEstado[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, xFecha, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeFecha, Align.right, false)
+            }
             i++
             yFila -= fila
         }
@@ -3232,7 +3265,7 @@ class JuegoGdx(
         const val TEXTO_CANCIONES = "Canciones"
         const val TEXTO_ATRAS = "Atrás"
         const val TEXTO_TITULO_DE_LA_LISTA = "Canciones capturadas"
-        const val TEXTO_PRIVACIDAD_DE_LA_LISTA = "Se guarda el nombre y el ritmo, nunca el audio"
+        const val TEXTO_PRIVACIDAD_DE_LA_LISTA = "Se guarda nombre y ritmo, nunca audio. Toca una canción para borrarla"
         const val TEXTO_LISTA_VACIA = "Aún no hay canciones capturadas. Pon música mientras juegas y el juego guardará su ritmo."
         const val TEXTO_CARGANDO_LISTA = "Cargando…"
         const val TEXTO_SIN_NOMBRE = "Canción sin nombre aún"

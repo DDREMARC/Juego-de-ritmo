@@ -265,13 +265,14 @@ class MemoriaDeLaCancion(
         val reinicio = cancionActiva && DetectorDeReinicio.esReinicio(ultimaPosicionMs, posicionMs)
         val otra = !cancionActiva || k != clave ||
             Math.abs(ficha.duracionMs - duracionMs) > MemoriaDeCanciones.TOLERANCIA_MS
+        val aprendible = ficha.esMusica && ficha.appDeMusica
         if (otra || reinicio) {
             terminarCancion(false)
-            empezar(k, ficha.duracionMs, ficha.titulo, ficha.artista)
+            if (aprendible) empezar(k, ficha.duracionMs, ficha.titulo, ficha.artista)
         }
         ultimaPosicionMs = posicionMs
         ultimaHoraMs = horaMs
-        sinMusica = !ficha.esMusica
+        sinMusica = !aprendible
         oyendoAhora = ficha.reproduciendo && activo && !sinMusica
         recogerCarga()
         if (!ficha.reproduciendo || !activo) return
