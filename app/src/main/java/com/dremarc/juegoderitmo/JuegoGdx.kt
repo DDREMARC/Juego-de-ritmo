@@ -214,6 +214,7 @@ class JuegoGdx(
     private var textoDeLaPosicion = ""
     private var textoDeLaCancion = ""
     private val lineaDeCaptura = LineaDeCaptura()
+    private val appDeLaFila = AppDeLaFila()
     private val textoDeCalmaEnCache = TextoDeCalmaEnCache()
     private val ritmoDeLaLinea = RitmoDeMuestreo(0.25f)
     private val textoDeCapturaDelHud = TextoEnCache()
@@ -1283,6 +1284,7 @@ class JuegoGdx(
         if (ritmoDeLaLinea.toca(Gdx.graphics.deltaTime)) {
             val m = ciclo.memoria
             lineaDeCaptura.actualizarDesde(JuegoALaVista.activo, m.tituloDeLaCancion, m.porcentajeCapturado, MarcadorDeCaptura.COMPARTIDO, TimeUtils.nanoTime() / 1_000_000.0)
+            appDeLaFila.actualizarDesde(JuegoALaVista.activo, m.claveSonando, m.duracionSonando, m.aplicacionSonando, MarcadorDeCaptura.COMPARTIDO, TimeUtils.nanoTime() / 1_000_000.0)
         }
         segundosParaTextoDePuntos -= Gdx.graphics.deltaTime
         if (partida.puntos != puntosMostrados && (segundosParaTextoDePuntos <= 0f || partida.fase == FaseDePartida.TERMINADA)) {
@@ -3085,7 +3087,12 @@ class JuegoGdx(
                     artistasDeLaLista[c].dibujar(lote, fuentePequena, snap.artistas[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeTexto, Align.left, false, "…")
                 }
             }
-            fechasDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeFecha[r], VERDE_R, VERDE_G, VERDE_B, 0.8f * v, xFecha, yTexto, anchoDeFecha, Align.right, false)
+            val appSonando = appDeLaFila.deLaFila(snap.hashes[r], snap.duraciones[r])
+            if (appSonando.isEmpty()) {
+                fechasDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeFecha[r], VERDE_R, VERDE_G, VERDE_B, 0.8f * v, xFecha, yTexto, anchoDeFecha, Align.right, false)
+            } else {
+                fechasDeLaLista[c].dibujar(lote, fuentePequena, appSonando, AMBAR_R, AMBAR_G, AMBAR_B, 0.9f * v, xFecha, yTexto, anchoDeFecha, Align.right, false, "…")
+            }
             estadosDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeEstado[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, xFecha, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeFecha, Align.right, false)
             i++
             yFila -= fila
