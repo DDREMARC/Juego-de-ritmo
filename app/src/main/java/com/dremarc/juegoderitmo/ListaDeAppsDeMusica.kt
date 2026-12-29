@@ -14,6 +14,37 @@ object ListaDeAppsDeMusica {
         "com.maxmpz.audioplayer",
         "org.videolan.vlc",
         "iad1tya.echo.music",
+        "com.spotify.lite",
+        "com.google.android.apps.youtube.music.lite",
+        "com.google.android.apps.youtube.mango",
+        "app.revanced.android.apps.youtube.music",
+        "com.vanced.android.apps.youtube.music",
+        "com.pandora.android",
+        "com.gaana",
+        "com.jio.media.jiobeats",
+        "com.saavn.android",
+        "com.miui.player",
+        "com.samsung.android.app.music.chn",
+        "com.samsung.android.app.musiclibrary",
+        "com.samsung.android.musicplus",
+        "com.samsung.android.app.soundpicker",
+        "com.samsung.android.app.sharelive.music",
+        "com.krosbits.musicolet",
+        "app.symfonik.music.player",
+        "org.oxycblt.auxio",
+        "com.aimp.player",
+        "com.qobuz.music",
+        "com.rhapsody.napster",
+        "com.maxmpz.audioplayer.unlock",
+        "com.maxmpz.equalizer",
+        "com.maxmpz.audioplayer.full",
+        "com.kapp.youtube.final",
+        "com.shaiban.audioplayer.mplayer",
+        "org.akanework.gramophone",
+        "com.zr.namida",
+        "com.msob7y.namida",
+        "tf.tuna.plexamp",
+        "tv.plex.labs.plexamp",
     )
 
     val PAQUETES_EXCLUIDOS: Set<String> = hashSetOf(
@@ -37,6 +68,11 @@ object ListaDeAppsDeMusica {
 
     val ETIQUETAS_DE_RESPALDO: List<String> = listOf("echo")
 
+    private fun coincideEtiqueta(etiqueta: String, r: String): Boolean {
+        val reg = Regex("^" + Regex.escape(r) + "(\\s+music)?$", RegexOption.IGNORE_CASE)
+        return reg.matches(etiqueta)
+    }
+
     fun permitida(paquete: String?, etiqueta: String? = null): Boolean {
         val p = paquete?.trim()
         if (p.isNullOrEmpty()) return false
@@ -44,7 +80,7 @@ object ListaDeAppsDeMusica {
         if (p in PAQUETES_DE_MUSICA) return true
         val e = etiqueta?.trim()
         if (e.isNullOrEmpty()) return false
-        for (r in ETIQUETAS_DE_RESPALDO) if (e.contains(r, ignoreCase = true)) return true
+        for (r in ETIQUETAS_DE_RESPALDO) if (coincideEtiqueta(e, r)) return true
         return false
     }
 }

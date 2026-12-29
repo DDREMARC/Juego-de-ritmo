@@ -38,6 +38,20 @@ class SoloAppsDeMusicaTest {
         assertFalse(ListaDeAppsDeMusica.permitida("com.x.otro", null))
     }
 
+    @Test fun `reproductores legitimos extra se aceptan`() {
+        for (p in listOf("com.spotify.lite", "com.pandora.android", "com.gaana", "com.saavn.android", "com.miui.player", "com.samsung.android.app.music.chn", "com.krosbits.musicolet", "app.symfonik.music.player", "tf.tuna.plexamp", "org.oxycblt.auxio", "com.aimp.player", "com.qobuz.music", "com.rhapsody.napster", "com.zr.namida", "com.maxmpz.audioplayer.unlock", "com.google.android.apps.youtube.music.lite")) {
+            assertTrue(p, ListaDeAppsDeMusica.permitida(p))
+        }
+    }
+
+    @Test fun `la etiqueta echo es palabra completa`() {
+        assertTrue(ListaDeAppsDeMusica.permitida("com.x.otro", "echo"))
+        assertTrue(ListaDeAppsDeMusica.permitida("com.x.otro", "ECHO MUSIC"))
+        assertFalse(ListaDeAppsDeMusica.permitida("com.x.otro", "Echo Dot"))
+        assertFalse(ListaDeAppsDeMusica.permitida("com.x.otro", "Alexa Echo"))
+        assertFalse(ListaDeAppsDeMusica.permitida("com.x.otro", "Echoes"))
+    }
+
     @Test fun `una app no permitida sonando pausa el aprendizaje`() {
         val v = DecisionDeMusica.evaluar(null, listOf(ficha("YouTube", permitida = false)))
         assertFalse(v.esMusica)

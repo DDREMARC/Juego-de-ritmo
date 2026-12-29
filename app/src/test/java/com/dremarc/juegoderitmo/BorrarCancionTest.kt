@@ -131,4 +131,56 @@ class BorrarCancionTest {
         assertEquals(2, vista.instantanea!!.cantidad)
         assertEquals(2, MemoriaDeCanciones(almacen).tamano)
     }
+
+    @Test fun `borrar la cancion abierta no se reescribe al terminar`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 3)
+        val h = 1000L + 7919L
+        val d = 130_000L
+        mem.abrir(h, d, "Tema 1", "Artista 1")
+        assertTrue(mem.borrar(h, d.toInt()))
+        assertFalse(mem.put(h, d, grabar(d, 9L), "Tema 1", "Artista 1"))
+        assertFalse(mem.ponerRitmo(h, d, "Tema 1", "Artista 1", RitmoGuardado(500.0, 100.0, 0.9f)))
+        assertTrue(mem.save())
+        assertEquals(2, MemoriaDeCanciones(almacen).tamano)
+        mem.abrir(h, d, "Tema 1", "Artista 1")
+        assertTrue(mem.put(h, d, grabar(d, 9L), "Tema 1", "Artista 1"))
+        assertEquals(3, mem.tamano)
+    }
+
+    @Test fun `borrar una cancion que no esta abierta no bloquea su siguiente escucha`() {
+        val almacen = AlmacenDeBorrado()
+        val mem = llenar(almacen, 3)
+        val h = 1000L + 7919L
+        val d = 130_000L
+        mem.abrir(1000L, 120_000L, "Tema 0", "Artista 0")
+        assertTrue(mem.borrar(h, d.toInt()))
+        mem.abrir(h, d, "Tema 1", "Artista 1")
+        assertTrue(mem.put(h, d, grabar(d, 9L), "Tema 1", "Artista 1"))
+    }
+
+    @Test fun `si guardar falla tras borrar la vista avisa y reintenta`() {
+        val almacen = object : AlmacenDeBytes {
+            var datos: ByteArray? = null
+            var falla = false
+            override fun leer(): ByteArray? = datos
+            override fun escribir(datos: ByteArray): Boolean {
+                if (falla) return false
+                this.datos = datos.copyOf()
+                return true
+            }
+        }
+        val mem = MemoriaDeCanciones(almacen)
+        for (i in 0 until 3) mem.put(1000L + i * 7919L, 120_000L + i * 10_000L, grabar(120_000L + i * 10_000L, i + 1L), "Tema $i", "A")
+        assertTrue(mem.save())
+        val vista = VistaDeCanciones({ mem }, { it.run() })
+        almacen.falla = true
+        vista.borrar(1000L, 120_000)
+        assertEquals(VistaDeCanciones.AVISO_DE_BORRADO, vista.aviso)
+        almacen.falla = false
+        assertTrue(mem.save())
+        assertEquals(2, MemoriaDeCanciones(almacen).tamano)
+        vista.borrar(1000L + 7919L, 130_000)
+        assertEquals("", vista.aviso)
+    }
 }

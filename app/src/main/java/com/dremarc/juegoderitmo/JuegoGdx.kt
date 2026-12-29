@@ -2481,7 +2481,7 @@ class JuegoGdx(
                 textoDeCapturaDeLaLista.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.9f * v, xVivo, yTitulo - (fuenteCuerpo.capHeight - fuentePequena.capHeight) / 2f, anchoVivo, Align.right, false, "…")
             }
         }
-        val aviso = selectorDeCaducidad?.aviso ?: ""
+        val aviso = (selectorDeCaducidad?.aviso ?: "").ifEmpty { ciclo.canciones.aviso }
         if (aviso.isNotEmpty()) {
             textoDeLaAyudaDeLaLista.dibujar(lote, fuentePequena, aviso, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, yAyuda, anchoDelEncabezado, Align.left, false, "…")
         } else {

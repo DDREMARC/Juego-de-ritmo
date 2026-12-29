@@ -193,6 +193,8 @@ class VistaDeCanciones(
         private set
     @Volatile var cargando = false
         private set
+    @Volatile var aviso = ""
+        private set
     @Volatile private var generacion = 0
 
     fun abrir() {
@@ -223,6 +225,7 @@ class VistaDeCanciones(
     fun borrar(hash: Long, duracionMs: Int) {
         val gen = ++generacion
         cargando = true
+        aviso = ""
         ejecutar(
             Runnable {
                 val resultado = try {
@@ -232,7 +235,7 @@ class VistaDeCanciones(
                     } else {
                         m.borrar(hash, duracionMs)
                         val s = m.instantanea()
-                        m.save()
+                        if (!m.save() && gen == generacion) aviso = AVISO_DE_BORRADO
                         s
                     }
                 } catch (e: RuntimeException) {
@@ -250,5 +253,10 @@ class VistaDeCanciones(
         generacion++
         instantanea = null
         cargando = false
+        aviso = ""
+    }
+
+    companion object {
+        const val AVISO_DE_BORRADO = "No se pudo borrar, reintenta"
     }
 }
