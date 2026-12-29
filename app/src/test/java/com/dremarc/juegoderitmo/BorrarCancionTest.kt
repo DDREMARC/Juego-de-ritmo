@@ -93,31 +93,44 @@ class BorrarCancionTest {
         }
     }
 
-    @Test fun `el primer toque arma y el segundo borra`() {
-        val b = BorradoDeCancion()
-        assertFalse(b.tocar(7L, 1000, 0L))
-        assertTrue(b.estaArmada(7L, 1000, 100L))
-        assertFalse(b.estaArmada(8L, 1000, 100L))
-        assertTrue(b.tocar(7L, 1000, 2000L))
-        assertFalse(b.estaArmada(7L, 1000, 2100L))
+    @Test fun `la caja nace cerrada y confirmar no borra nada`() {
+        val c = ConfirmacionDeBorrado()
+        assertFalse(c.abierta)
+        assertFalse(c.confirmar())
     }
 
-    @Test fun `a los 3 segundos se desarma y el toque vuelve a armar`() {
-        val b = BorradoDeCancion()
-        assertFalse(b.tocar(7L, 1000, 0L))
-        assertFalse(b.estaArmada(7L, 1000, 3000L))
-        assertFalse(b.tocar(7L, 1000, 3500L))
-        assertTrue(b.estaArmada(7L, 1000, 3600L))
+    @Test fun `preguntar abre con la seleccion y confirmar la cierra una sola vez`() {
+        val c = ConfirmacionDeBorrado()
+        c.preguntar(7L, 1000, "Tema", "Artista")
+        assertTrue(c.abierta)
+        assertEquals(7L, c.hash)
+        assertEquals(1000, c.duracion)
+        assertEquals("Tema", c.titulo)
+        assertEquals("Artista", c.artista)
+        assertTrue(c.confirmar())
+        assertFalse(c.abierta)
+        assertFalse(c.confirmar())
     }
 
-    @Test fun `tocar otra cancion cambia el armado sin borrar`() {
-        val b = BorradoDeCancion()
-        assertFalse(b.tocar(7L, 1000, 0L))
-        assertFalse(b.tocar(8L, 2000, 500L))
-        assertFalse(b.estaArmada(7L, 1000, 600L))
-        assertTrue(b.estaArmada(8L, 2000, 600L))
-        b.cancelar()
-        assertFalse(b.estaArmada(8L, 2000, 700L))
+    @Test fun `cancelar cierra y no hay caducidad por tiempo`() {
+        val c = ConfirmacionDeBorrado()
+        c.preguntar(7L, 1000, "Tema", "")
+        Thread.sleep(20)
+        assertTrue(c.abierta)
+        c.cancelar()
+        assertFalse(c.abierta)
+        assertFalse(c.confirmar())
+    }
+
+    @Test fun `preguntar por otra cancion cambia la seleccion`() {
+        val c = ConfirmacionDeBorrado()
+        c.preguntar(7L, 1000, "A", "x")
+        c.preguntar(8L, 2000, "B", "")
+        assertEquals(8L, c.hash)
+        assertEquals(2000, c.duracion)
+        assertEquals("B", c.titulo)
+        assertEquals("", c.artista)
+        assertTrue(c.confirmar())
     }
 
     @Test fun `la vista borra y refresca la lista`() {
