@@ -12,8 +12,10 @@ private const val CUADRO_ORBE = 1f / 60f
 private const val JX = MundoLateral.X_JUGADOR
 private const val RJ = Partida.R_JUGADOR
 
-private class EscenaDeOrbes(val tipo: Int, var jy: Float, val aspecto: Float, semilla: Int = 11) {
-    val orbes = OrbesAtacantes(semilla)
+private val ADELANTOS = floatArrayOf(0f, 2.3f, 4.6f, 6.9f, 9.2f, 11.5f)
+
+private class EscenaDeOrbes(val tipo: Int, var jy: Float, val aspecto: Float, semilla: Int = 11, adelanto: Float = 0f) {
+    val orbes = OrbesAtacantes(semilla).also { if (adelanto > 0f) it.formacion.avanzar(adelanto) }
     private val golpes = BooleanArray(3)
     var golpesRecibidos = 0
     var segundos = 0f
@@ -152,13 +154,13 @@ class OrbesAtacantesTest {
     @Test fun `el anillo golpea a quien se queda quieto y se esquiva yendo al hueco`() {
         for (aspecto in listOf(1.78f, 2.2f, 2.4f)) {
             for (jy in listOf(0.08f, 0.25f, 0.5f, 0.75f, 0.92f)) {
-                for (semilla in listOf(1, 2, 3, 4)) {
-                    val quieto = EscenaDeOrbes(OrbesAtacantes.TIPO_GRAVE, jy, aspecto, semilla)
+                for (semilla in listOf(1, 2, 3, 4)) for (adelanto in ADELANTOS) {
+                    val quieto = EscenaDeOrbes(OrbesAtacantes.TIPO_GRAVE, jy, aspecto, semilla, adelanto)
                     assertTrue(quieto.llegarAlPrimerDisparo())
                     repeat(60 * 8) { quieto.paso() }
-                    assertTrue("quieto aspecto $aspecto jy $jy semilla $semilla", quieto.golpesRecibidos >= 1)
+                    assertTrue("quieto aspecto $aspecto jy $jy semilla $semilla adelanto $adelanto", quieto.golpesRecibidos >= 1)
 
-                    val agil = EscenaDeOrbes(OrbesAtacantes.TIPO_GRAVE, jy, aspecto, semilla)
+                    val agil = EscenaDeOrbes(OrbesAtacantes.TIPO_GRAVE, jy, aspecto, semilla, adelanto)
                     assertTrue(agil.llegarAlPrimerDisparo())
                     val meta = yDelHueco(agil)
                     assertTrue("hueco fuera de pantalla $meta", meta in 0.05f..0.95f)
@@ -178,13 +180,13 @@ class OrbesAtacantesTest {
     @Test fun `el dardo golpea a quien no se mueve y se esquiva al dejar de perseguir`() {
         for (aspecto in listOf(1.78f, 2.2f, 2.4f)) {
             for (jy in listOf(0.08f, 0.25f, 0.5f, 0.75f, 0.92f)) {
-                for (semilla in listOf(1, 2, 3)) {
-                    val quieto = EscenaDeOrbes(OrbesAtacantes.TIPO_MEDIO, jy, aspecto, semilla)
+                for (semilla in listOf(1, 2, 3)) for (adelanto in ADELANTOS) {
+                    val quieto = EscenaDeOrbes(OrbesAtacantes.TIPO_MEDIO, jy, aspecto, semilla, adelanto)
                     assertTrue(quieto.llegarAlPrimerDisparo())
                     repeat(60 * 8) { quieto.paso() }
                     assertTrue("quieto aspecto $aspecto jy $jy semilla $semilla", quieto.golpesRecibidos >= 1)
 
-                    val agil = EscenaDeOrbes(OrbesAtacantes.TIPO_MEDIO, jy, aspecto, semilla)
+                    val agil = EscenaDeOrbes(OrbesAtacantes.TIPO_MEDIO, jy, aspecto, semilla, adelanto)
                     assertTrue(agil.llegarAlPrimerDisparo())
                     var direccion = 0f
                     repeat(60 * 8) {
@@ -202,13 +204,13 @@ class OrbesAtacantesTest {
 
     @Test fun `el abanico golpea a quien no se mueve y deja carriles libres`() {
         for (aspecto in listOf(1.78f, 2.2f, 2.4f)) {
-            for (jy in listOf(0.08f, 0.25f, 0.5f, 0.75f, 0.92f)) {
-                val quieto = EscenaDeOrbes(OrbesAtacantes.TIPO_AGUDO, jy, aspecto)
+            for (jy in listOf(0.08f, 0.25f, 0.5f, 0.75f, 0.92f)) for (adelanto in ADELANTOS) {
+                val quieto = EscenaDeOrbes(OrbesAtacantes.TIPO_AGUDO, jy, aspecto, adelanto = adelanto)
                 assertTrue(quieto.llegarAlPrimerDisparo())
                 repeat(60 * 8) { quieto.paso() }
                 assertTrue("quieto aspecto $aspecto jy $jy", quieto.golpesRecibidos >= 1)
 
-                val agil = EscenaDeOrbes(OrbesAtacantes.TIPO_AGUDO, jy, aspecto)
+                val agil = EscenaDeOrbes(OrbesAtacantes.TIPO_AGUDO, jy, aspecto, adelanto = adelanto)
                 assertTrue(agil.llegarAlPrimerDisparo())
                 val destino = jy + (if (jy < 0.5f) 1f else -1f) * (OrbesAtacantes.SEPARACION_DEL_ABANICO / 2f)
                 repeat(60 * 8) {
@@ -228,7 +230,7 @@ class OrbesAtacantesTest {
         assertTrue(OrbesAtacantes.DESVIO_MINIMO_DEL_HUECO > OrbesAtacantes.MEDIO_HUECO_DEL_ANILLO - RJ)
         assertTrue(OrbesAtacantes.SEPARACION_DEL_ABANICO - 2f * (RJ + OrbesAtacantes.RADIO_DE_LA_BALA) >= 0.09f)
         assertTrue(OrbesAtacantes.SEGUNDOS_DE_CARGA.all { it >= 0.4f })
-        assertTrue(OrbesAtacantes.POSICION_X.all { it in 0.8f..1f })
+        assertTrue(FormacionDeOrbes.RADIO in 0.08f..0.1f)
     }
 
     @Test fun `un golpe consume el disparo y no hace dano repetido`() {
@@ -240,10 +242,104 @@ class OrbesAtacantesTest {
     }
 
     @Test fun `la distancia al jugador al soltar siempre da tiempo a reaccionar`() {
-        val dx = (OrbesAtacantes.POSICION_X.min() - JX) * 1.78f
+        val dx = (FormacionDeOrbes.xMinimaDelOrbe(1.78f) - JX) * 1.78f
         val distancia = hypot(dx, 0f)
         assertTrue(distancia / OrbesAtacantes.RAPIDEZ_DEL_ANILLO >= 2f)
         assertTrue(distancia / OrbesAtacantes.RAPIDEZ_DEL_DARDO >= 1.5f)
         assertTrue(distancia / OrbesAtacantes.RAPIDEZ_DE_LA_BALA >= 1.2f)
+    }
+
+    @Test fun `los disparos nacen en la posicion actual del orbe y el anillo no cambia aunque el orbe siga moviendose`() {
+        for (adelanto in ADELANTOS) {
+            val e = EscenaDeOrbes(OrbesAtacantes.TIPO_GRAVE, 0.5f, 2.2f, adelanto = adelanto)
+            var xAntes = 0f
+            var yAntes = 0f
+            var guardia = 0
+            while (e.orbes.cantidadDeDisparos == 0 && guardia < 60 * 120) {
+                var cargando = false
+                for (i in 0 until e.orbes.cantidadDeOrbes) {
+                    if (e.orbes.faseDelOrbe(i) == OrbesAtacantes.FASE_CARGANDO) cargando = true
+                    xAntes = e.orbes.xDelOrbe(i)
+                    yAntes = e.orbes.yDelOrbe(i)
+                }
+                e.paso(golpeDeBanda = !cargando && guardia % 15 == 0)
+                guardia++
+            }
+            assertEquals(1, e.orbes.cantidadDeDisparos)
+            assertTrue(abs(e.orbes.origenXDelDisparo(0) - xAntes) < 0.01f)
+            assertTrue(abs(e.orbes.origenYDelDisparo(0) - yAntes) < 0.01f)
+            val ox = e.orbes.origenXDelDisparo(0)
+            val oy = e.orbes.origenYDelDisparo(0)
+            val hueco = e.orbes.huecoDelDisparo(0)
+            val angulo = e.orbes.anguloDelDisparo(0)
+            repeat(60 * 2) {
+                e.paso()
+                if (e.orbes.cantidadDeDisparos > 0 && e.orbes.tipoDelDisparo(0) == OrbesAtacantes.DISPARO_ANILLO) {
+                    assertEquals(ox, e.orbes.origenXDelDisparo(0), 0f)
+                    assertEquals(oy, e.orbes.origenYDelDisparo(0), 0f)
+                    assertEquals(hueco, e.orbes.huecoDelDisparo(0), 0f)
+                    assertEquals(angulo, e.orbes.anguloDelDisparo(0), 0f)
+                }
+            }
+        }
+    }
+
+    @Test fun `el abanico y el dardo salen del orbe en su sitio de ese momento`() {
+        for (tipo in listOf(OrbesAtacantes.TIPO_MEDIO, OrbesAtacantes.TIPO_AGUDO)) {
+            for (adelanto in ADELANTOS) {
+                val e = EscenaDeOrbes(tipo, 0.5f, 2.2f, adelanto = adelanto)
+                var x = 0f
+                var y = 0f
+                var guardia = 0
+                while (e.orbes.cantidadDeDisparos == 0 && guardia < 60 * 120) {
+                    var cargando = false
+                    for (i in 0 until e.orbes.cantidadDeOrbes) {
+                        if (e.orbes.faseDelOrbe(i) == OrbesAtacantes.FASE_CARGANDO) cargando = true
+                        x = e.orbes.xDelOrbe(i)
+                        y = e.orbes.yDelOrbe(i)
+                    }
+                    e.paso(golpeDeBanda = !cargando && guardia % 15 == 0)
+                    guardia++
+                }
+                for (d in 0 until e.orbes.cantidadDeDisparos) {
+                    assertTrue(abs(e.orbes.origenXDelDisparo(d) - x) < 0.01f)
+                    assertTrue(abs(e.orbes.origenYDelDisparo(d) - y) < 0.01f)
+                }
+            }
+        }
+    }
+
+    @Test fun `con uno dos o tres orbes la formacion los coloca solos opuestos o en triangulo`() {
+        for (tipos in listOf(listOf(0), listOf(1), listOf(0, 2), listOf(0, 1, 2))) {
+            val o = OrbesAtacantes(3)
+            val golpes = BooleanArray(3)
+            val vistos = HashSet<Int>()
+            var guardia = 0
+            while (vistos.size < tipos.size && guardia < 60 * 400) {
+                golpes.fill(false)
+                for (t in tipos) if (guardia % 10 == 0) golpes[t] = true
+                o.avanzar(CUADRO_ORBE, true, golpes, 1f, JX, 0.5f, 2.2f, RJ)
+                for (i in 0 until o.cantidadDeOrbes) vistos.add(o.tipoDelOrbe(i))
+                guardia++
+            }
+            repeat(60 * 5) {
+                golpes.fill(false)
+                for (t in tipos) if (it % 10 == 0) golpes[t] = true
+                o.avanzar(CUADRO_ORBE, true, golpes, 1f, JX, 0.5f, 2.2f, RJ)
+            }
+            val n = o.cantidadDeOrbes
+            if (n >= 2) {
+                val f = o.formacion
+                for (i in 0 until n) for (k in i + 1 until n) {
+                    val d = hypot((o.xDelOrbe(i) - o.xDelOrbe(k)) * 2.2f, o.yDelOrbe(i) - o.yDelOrbe(k))
+                    val esperado = if (n == 2) 2f * FormacionDeOrbes.RADIO else FormacionDeOrbes.RADIO * 1.7320508f
+                    assertEquals(esperado, d, 0.004f)
+                }
+                for (i in 0 until n) {
+                    val d = hypot((o.xDelOrbe(i) - f.centroX) * 2.2f, o.yDelOrbe(i) - f.centroY)
+                    assertEquals(FormacionDeOrbes.RADIO, d, 0.004f)
+                }
+            }
+        }
     }
 }

@@ -2064,6 +2064,14 @@ class JuegoGdx(
                 formas.circle(cx, cy, rr * 0.2f, 10)
             }
         }
+        if (cargando && tipo != OrbesAtacantes.TIPO_MEDIO) {
+            val hx = (MundoLateral.X_JUGADOR - o.xDelOrbe(i)) * ancho
+            val hy = (partida.yDelJugador - o.yDelOrbe(i)) * alto
+            val hl = max(hypot(hx, hy), 1f)
+            val largo = r * (1.4f + 3.2f * carga)
+            formas.setColor(cr, cg, cb, (0.25f + 0.55f * carga) * a)
+            formas.rectLine(cx + hx / hl * r * 1.2f, cy + hy / hl * r * 1.2f, cx + hx / hl * largo, cy + hy / hl * largo, 2.2f * d)
+        }
         if (cargando) {
             formas.setColor(1f, 1f, 1f, 0.55f * (1f - carga) * a)
             anilloLimpio(cx, cy, r * (1.2f + 2.2f * (1f - carga)), 2f * d)
