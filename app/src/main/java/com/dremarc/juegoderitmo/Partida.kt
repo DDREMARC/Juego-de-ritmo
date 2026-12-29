@@ -447,6 +447,10 @@ class Partida(
         restoDeBeats = 0f
     }
 
+    val segundosSinAudio: Float get() = segundosInactiva
+
+    val ritmoConocido: Boolean get() = cancionReconocida()
+
     private fun cancionReconocida(): Boolean =
         (predictor.confianza >= UMBRAL_DE_CONFIANZA && predictor.periodoMs > 0.0) || fuenteGuardadaLista() != null
 
