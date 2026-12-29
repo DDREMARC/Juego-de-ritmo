@@ -1061,6 +1061,10 @@ class JuegoGdx(
         if (salud > saludAnterior + 0.0005f) vidaBrillo = 1f
         saludAnterior = salud
         if (partida.neutroDeNotaAhora) anilloNeutro[partida.carrilDelNeutroAhora.coerceIn(0, 2)] = 1f
+        if (partida.aciertoSecundarioAhora != Acierto.NADA) {
+            val c2 = partida.carrilDelSecundarioAhora.coerceIn(0, 2)
+            if (partida.secundarioDeOidoAhora) anilloDeIris[c2] = 1f else anilloDelCarril[c2] = 1f
+        }
         if (partida.aciertoDeNotaAhora != Acierto.NADA && partida.aciertoDeOidoAhora) {
             excelenteX = RutaDeToques.centroDeCarril(partida.carrilDelAciertoAhora.coerceAtLeast(0), ancho, CARRILES_DEL_PIANO_FIJOS)
             excelenteTiempo = GRADO_SEGUNDOS
@@ -1299,6 +1303,11 @@ class JuegoGdx(
                 val yf = py + (cyTecla - aterrizajeY) * ajusteF
                 formas.setColor(r, g, b, 0.5f * alfa)
                 formas.rectLine(x, y, xf, yf, max(2f * d, rx * 0.5f))
+            }
+            if (estado != NotaPredicha.FALLIDA) {
+                val acerca = ((p - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                formas.setColor(1f, 1f, 1f, (0.12f + 0.7f * acerca) * a)
+                romboAMano(RutaDeToques.centroDeCarril(k, ancho, CARRILES_DEL_PIANO_FIJOS), cyTecla, rxTecla * 1.1f, ryTecla * 1.1f, 90 + k, (1.2f + 1.8f * acerca) * d)
             }
             formas.setColor(r, g, b, 0.3f * alfa)
             formas.triangle(x - rx, y, x, y + ry, x + rx, y)

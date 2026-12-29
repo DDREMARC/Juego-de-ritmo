@@ -262,7 +262,7 @@ class MemoriaDeLaCancion(
             artistaDeLaClave = ficha.artista
         }
         val k = claveDeLaFicha
-        val reinicio = cancionActiva && posicionMs < ultimaPosicionMs - MS_DE_SALTO_ATRAS && posicionMs < MS_DE_INICIO
+        val reinicio = cancionActiva && DetectorDeReinicio.esReinicio(ultimaPosicionMs, posicionMs)
         val otra = !cancionActiva || k != clave ||
             Math.abs(ficha.duracionMs - duracionMs) > MemoriaDeCanciones.TOLERANCIA_MS
         if (otra || reinicio) {
@@ -465,9 +465,7 @@ class MemoriaDeLaCancion(
         const val MINIMO_DE_NOTAS = 20
         const val COBERTURA_MINIMA = 0.3f
         private const val MS_SIN_FICHA_PARA_CERRAR = 3000.0
-        private const val MS_DE_SALTO_ATRAS = 10000L
         const val MS_VENTANA_DE_OIDO = 700.0
-        private const val MS_DE_INICIO = 10000L
 
         private val HILO by lazy {
             Executors.newSingleThreadExecutor { r -> Thread(r, "memoria-de-canciones").apply { isDaemon = true } }
