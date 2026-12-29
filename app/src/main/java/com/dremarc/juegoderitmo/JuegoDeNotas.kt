@@ -175,6 +175,7 @@ class JuegoDeNotas {
             if (estados[i] == PENDIENTE && tMs - tiempos[i] > VENTANA_BIEN_MS + MS_DE_GRACIA) {
                 if (sinCosto[i]) {
                     estados[i] = NEUTRA
+                    racha = 0
                     continue
                 }
                 if (delLider[i] && carrilLiderAhora >= 0 && carriles[i] != carrilLiderAhora) {

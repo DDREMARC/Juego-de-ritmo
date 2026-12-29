@@ -264,6 +264,7 @@ class Partida(
     val teclas = NivelDeTeclas()
     private val divisionDeMedios = DivisionDeMedios()
     private val sostenidaPorCompletar = BooleanArray(CARRILES_DEL_JUEGO)
+    private val sostenidaTomadaPerfecta = BooleanArray(CARRILES_DEL_JUEGO)
     private var restoDeMultiplicador = 0f
     private var preguntaPorSilenciaHecha = false
     private var mascaraDeMemoria = 0
@@ -434,6 +435,7 @@ class Partida(
         ultimoToquePorCarrilMs[carril] = tiempoMs
         val banda = NivelDeTeclas.bandaDeCarril(carril)
         var resultado = notas.tocar(carril, t, ventanaCompletaDeCaidaMs())
+        val tomaPerfecta = resultado == Acierto.PERFECTO
         val deMemoria = resultado == Acierto.PERFECTO && notas.caidaDelAcierto && esCaidaGuardada(carril, notas.claveDelAcierto)
         val sostenidaDeMemoria = resultado != Acierto.NADA && notas.caidaDelAcierto && esSostenidaGuardada(carril, notas.claveDelAcierto)
         if (resultado == Acierto.PERFECTO && (!deMemoria || sostenidaDeMemoria)) resultado = Acierto.BIEN
@@ -448,6 +450,7 @@ class Partida(
             if (notas.caidaDelAcierto) {
                 retirarCaidaTocada(carril, notas.claveDelAcierto)
                 sostenidaPorCompletar[carril] = sostenidaDeMemoria
+                sostenidaTomadaPerfecta[carril] = sostenidaDeMemoria && tomaPerfecta
                 deOidoPendiente = false
                 if (deMemoria) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), banda, correccionDeOido(carril, notas.claveDelAcierto))
                 if (!enRafaga) curarPorAcierto(false, resultado == Acierto.PERFECTO)
@@ -523,6 +526,7 @@ class Partida(
     private fun completarSostenida(carril: Int) {
         sostenidaPorCompletar[carril] = false
         trazo.calificarSostenida(carril, true, trazo.inicioDelUltimo(carril))
+        if (!sostenidaTomadaPerfecta[carril]) return
         guardarAcierroAnterior()
         acierroPendiente = Acierto.PERFECTO
         carrilPendiente = carril
@@ -1245,9 +1249,10 @@ class Partida(
 
     private fun limpiarElPiano() {
         pianoPreparado = false
-        teclas.desarmar()
+        teclas.reiniciar()
         divisionDeMedios.reiniciar()
         sostenidaPorCompletar.fill(false)
+        sostenidaTomadaPerfecta.fill(false)
         carrilesActivos = CARRILES_AL_EMPEZAR
         graciaHastaMs = 0.0
         pistaDelPiano = 0
@@ -1417,7 +1422,7 @@ class Partida(
         notas.avanzar(tiempoMs)
         val enGracia = tiempoMs < graciaHastaMs
         for (k in 0 until CARRILES_DEL_JUEGO) {
-            if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < MS_DE_TOQUE_ADELANTADO) continue
+            if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < msParaMadurarHuerfano(k)) continue
             trazo.calificar(k, false, tapHuerfano[k])
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
             ultimoMaloPorCarrilMs[k] = tiempoMs
@@ -1508,8 +1513,11 @@ class Partida(
         for (k in 0 until CARRILES_DEL_JUEGO) ultimoGolpeOidoPorCarrilMs[k] = tiempoMs
     }
 
+    private fun msParaMadurarHuerfano(carril: Int): Double =
+        if (carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) MS_DE_TOQUE_ADELANTADO_ARMADO else MS_DE_TOQUE_ADELANTADO
+
     private fun oirGolpe(carrilOido: Int, pedir: Boolean = true) {
-        val tapAbierto = tiempoMs - tapHuerfano[carrilOido] <= MS_DE_TOQUE_ADELANTADO
+        val tapAbierto = tiempoMs - tapHuerfano[carrilOido] <= msParaMadurarHuerfano(carrilOido)
         if (notasQueCaen && confirmadoAhora[carrilOido]) {
             ultimoGolpeOidoPorCarrilMs[carrilOido] = tiempoMs
             if (tapAbierto) {
@@ -2367,6 +2375,7 @@ class Partida(
         private const val MS_DE_REACCION = 110.0
         private const val MAXIMO_RETRASO_DE_REFLEJO_MS = 600.0
         private const val MS_DE_TOQUE_ADELANTADO = 160.0
+        private const val MS_DE_TOQUE_ADELANTADO_ARMADO = 200.0
         private const val MS_SIN_OTROS_TRAS_UN_BOMBO = 80.0
         private const val MS_DE_GRACIA_DEL_PIANO = 7000.0
         private const val MS_ENTRE_NOTAS_DEL_PIANO = 450.0
@@ -2386,7 +2395,7 @@ class Partida(
         private const val SEGUNDOS_MINIMOS_PARA_TECLA_NUEVA = 14f
         private const val SEGUNDOS_MINIMOS_PARA_CUATRO = 25f
         private const val RACHA_PARA_CUATRO = 15
-        private const val SEGUNDOS_SIN_AUDIO_PARA_PREGUNTAR = 4f
+        private const val SEGUNDOS_SIN_AUDIO_PARA_PREGUNTAR = 20f
         private const val MS_SIN_NOTAS_PARA_EL_GESTO = 800.0
         private const val MS_DE_GRACIA_AL_SUBIR = 3000.0
         private const val MS_DE_TOLERANCIA_AL_SOLTAR_SOSTENIDA = 120.0

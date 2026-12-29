@@ -202,8 +202,21 @@ class JuegoDeNotasTest {
         assertEquals(Acierto.PERFECTO, j.tocar(2, 1000.0, 100.0))
         j.avanzar(1400.0)
         assertEquals(0, j.fallos)
-        assertEquals(1, j.racha)
+        assertEquals(0, j.racha)
+        assertEquals(1, j.mejorRacha)
         assertFalse(j.falloDelCarrilAhora[1])
+    }
+
+    @Test fun `una nota guardada que caduca sin tocar no quita vida pero rompe la racha`() {
+        val j = JuegoDeNotas()
+        j.agregarCaida(0, 500.0, 1.0, 100.0, true)
+        j.agregarCaida(0, 1000.0, 2.0, 100.0, true)
+        assertEquals(Acierto.PERFECTO, j.tocar(0, 500.0, 100.0))
+        assertEquals(1, j.racha)
+        j.avanzar(1400.0)
+        assertFalse(j.falloAhora)
+        assertEquals(0, j.fallos)
+        assertEquals(0, j.racha)
     }
 
     @Test fun `un fallo normal se marca solo en su carril`() {

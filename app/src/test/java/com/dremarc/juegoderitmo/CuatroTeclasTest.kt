@@ -281,11 +281,76 @@ class CuatroTeclasTest {
         val f = Fuente(medios(16_000) + medios(40_000).filter { it.first >= 33_000 })
         val b = Banco(f)
         subirACuatro(b)
-        repeat(60 * 5) {
+        repeat(60 * 21) {
             b.mundo.avanzar(DT, false, 0f, 0f, 0f, ESPECTRO, false, 0f)
             b.partida.avanzar(DT, false, 0f, false, ESPECTRO, 0f, false, b.g)
         }
         assertEquals(NivelDeTeclas.Estado.PREGUNTA, b.partida.teclas.estado)
+    }
+
+    @Test fun `un pasaje tranquilo de unos segundos sin audio no saca de cuatro teclas`() {
+        val f = Fuente(medios(16_000) + medios(40_000).filter { it.first >= 33_000 })
+        val b = Banco(f)
+        subirACuatro(b)
+        repeat(60 * 12) {
+            b.mundo.avanzar(DT, false, 0f, 0f, 0f, ESPECTRO, false, 0f)
+            b.partida.avanzar(DT, false, 0f, false, ESPECTRO, 0f, false, b.g)
+        }
+        assertEquals(NivelDeTeclas.Estado.CUATRO, b.partida.teclas.estado)
+        assertTrue(b.partida.hayCuatroTeclas)
+    }
+
+    @Test fun `cambiar de escena y volver deja tres teclas y multiplicador uno`() {
+        val f = Fuente(medios(16_000) + medios(40_000).filter { it.first >= 33_000 })
+        val b = Banco(f)
+        subirACuatro(b)
+        assertEquals(1.25f, b.partida.multiplicadorDePuntos, 0f)
+        var vueltas = 0
+        b.partida.modo.forzarCambio()
+        while (b.partida.modo.escena == Escena.PRIMERA_PERSONA && vueltas < 60 * 6) {
+            b.cuadro()
+            vueltas++
+        }
+        assertNotEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        b.cuadro()
+        assertEquals(NivelDeTeclas.Estado.TRES, b.partida.teclas.estado)
+        assertEquals(1f, b.partida.multiplicadorDePuntos, 0f)
+        var cambios = 0
+        while ((b.partida.modo.escena != Escena.PRIMERA_PERSONA || b.partida.modo.transitando) && cambios < 5) {
+            b.partida.modo.forzarCambio()
+            vueltas = 0
+            while (b.partida.modo.transitando && vueltas < 60 * 6) {
+                b.cuadro()
+                vueltas++
+            }
+            cambios++
+        }
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        b.cuadro()
+        assertEquals(NivelDeTeclas.Estado.TRES, b.partida.teclas.estado)
+        assertFalse(b.partida.hayCuatroTeclas)
+        assertEquals(1f, b.partida.multiplicadorDePuntos, 0f)
+        assertEquals(0f, b.partida.divisionDeTeclas, 0f)
+    }
+
+    @Test fun `con el juego armado un toque huerfano espera mas antes de costar vida`() {
+        val b = Banco(Fuente(conMemoria(16_000)))
+        b.hasta(30_000.0)
+        b.armar()
+        assertTrue(b.partida.teclas.armado)
+        b.partida.tocarNota(0)
+        var falloTemprano = false
+        repeat(10) {
+            b.cuadro()
+            if (b.partida.falloDeNotaAhora) falloTemprano = true
+        }
+        assertFalse(falloTemprano)
+        var falloTarde = false
+        repeat(10) {
+            b.cuadro()
+            if (b.partida.falloDeNotaAhora) falloTarde = true
+        }
+        assertTrue(falloTarde)
     }
 
     @Test fun `reiniciar la partida baja a tres teclas sin preguntar`() {
@@ -352,12 +417,19 @@ class CuatroTeclasTest {
         assertEquals(0, b.grados.count { it.second == Acierto.PERFECTO })
     }
 
-    @Test fun `una nota larga tocada tarde y mantenida da la palabra Perfecto pero no ensenia`() {
+    @Test fun `una nota larga tocada tarde y mantenida se queda en Great y no ensenia`() {
         val (f, b) = tocarSostenida(150.0, true)
         val grados = b.grados
         assertEquals(Acierto.BIEN, grados[0].second)
-        assertEquals(1, grados.count { it.second == Acierto.PERFECTO })
+        assertEquals(0, grados.count { it.second == Acierto.PERFECTO })
         assertEquals(0, f.ensenadas.size)
+        assertTrue(b.partida.puntos >= Partida.PUNTOS_BIEN)
+    }
+
+    @Test fun `una nota larga tocada dentro de la ventana de Perfecto y mantenida sube a Perfecto`() {
+        val (_, b) = tocarSostenida(30.0, true)
+        assertEquals(Acierto.BIEN, b.grados[0].second)
+        assertEquals(1, b.grados.count { it.second == Acierto.PERFECTO })
     }
 
     @Test fun `una nota corta sigue dando Perfecto al tocar a tiempo`() {
