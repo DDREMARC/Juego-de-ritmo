@@ -124,7 +124,7 @@ class NivelDeTeclas {
         segundosEnElEstado += segundos
         when (estado) {
             Estado.SUBIENDO -> {
-                division = min(1f, segundosEnElEstado / SEGUNDOS_DE_SUBIDA)
+                division = suavizar(min(1f, segundosEnElEstado / SEGUNDOS_DE_SUBIDA))
                 if (segundosEnElEstado >= SEGUNDOS_DE_SUBIDA) {
                     estado = Estado.CUATRO
                     division = 1f
@@ -167,9 +167,9 @@ class NivelDeTeclas {
     companion object {
         const val TECLAS_DE_LA_SENAL = 3
         const val CARRILES = 4
-        const val GESTO_MS = 150.0
+        const val GESTO_MS = 250.0
         const val MULTIPLICADOR_CUATRO = 1.25f
-        const val SEGUNDOS_DE_SUBIDA = 1.4f
+        const val SEGUNDOS_DE_SUBIDA = 0.9f
         const val SEGUNDOS_DE_UNION = 0.5f
         const val ARMADO_SEGUNDOS = 12f
         const val PREGUNTA_SEGUNDOS = 15f
@@ -177,6 +177,11 @@ class NivelDeTeclas {
         const val ENFRIAMIENTO_INICIAL_SEGUNDOS = 20f
         const val CARRIL_DIVIDIDO = 3
         const val CARRIL_DE_LOS_MEDIOS = 1
+
+        fun suavizar(u: Float): Float {
+            val x = u.coerceIn(0f, 1f)
+            return x * x * (3f - 2f * x)
+        }
 
         fun bandaDeCarril(carril: Int): Int = if (carril == CARRIL_DIVIDIDO) CARRIL_DE_LOS_MEDIOS else carril
 

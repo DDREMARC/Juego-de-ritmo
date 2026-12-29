@@ -6,8 +6,16 @@ class DivisionDeMedios(private val segmentoMs: Int = SEGMENTO_MS) {
     private val clavesEnCache = LongArray(CAPACIDAD_DE_LA_CACHE) { Long.MIN_VALUE }
     private val carrilesEnCache = IntArray(CAPACIDAD_DE_LA_CACHE)
     private var siguiente = 0
+    private var proximoEnVivo = NivelDeTeclas.CARRIL_DE_LOS_MEDIOS
+
+    fun siguienteEnVivo(): Int {
+        val carril = proximoEnVivo
+        proximoEnVivo = if (carril == NivelDeTeclas.CARRIL_DE_LOS_MEDIOS) NivelDeTeclas.CARRIL_DIVIDIDO else NivelDeTeclas.CARRIL_DE_LOS_MEDIOS
+        return carril
+    }
 
     fun reiniciar() {
+        proximoEnVivo = NivelDeTeclas.CARRIL_DE_LOS_MEDIOS
         java.util.Arrays.fill(clavesEnCache, Long.MIN_VALUE)
         siguiente = 0
     }

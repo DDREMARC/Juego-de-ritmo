@@ -42,7 +42,7 @@ class CuatroTeclasTest {
         }
     }
 
-    private class Banco(val fuente: Fuente) {
+    private class Banco(val fuente: Fuente?) {
         val mundo = MundoLateral()
         val partida = Partida(mundo).also {
             it.conPortal = false
@@ -122,14 +122,14 @@ class CuatroTeclasTest {
         assertTrue(despues < antes || b.partida.vertices < Partida.VERTICES_INICIALES)
     }
 
-    @Test fun `las tres teclas separadas por mas de 150 ms con el juego armado cuestan vida y no suben`() {
+    @Test fun `las tres teclas separadas por mas de 250 ms con el juego armado cuestan vida y no suben`() {
         val b = Banco(Fuente(conMemoria(16_000)))
         b.hasta(30_000.0)
         b.armar()
         b.partida.tocarNota(0)
-        repeat(12) { b.cuadro() }
+        repeat(20) { b.cuadro() }
         b.partida.tocarNota(1)
-        repeat(12) { b.cuadro() }
+        repeat(20) { b.cuadro() }
         b.partida.tocarNota(2)
         b.hasta(b.pos + 1500.0)
         assertEquals(NivelDeTeclas.Estado.TRES, b.partida.teclas.estado)
@@ -149,6 +149,70 @@ class CuatroTeclasTest {
         b.tresTeclasJuntas()
         assertNotEquals(NivelDeTeclas.Estado.SUBIENDO, b.partida.teclas.estado)
         assertTrue(b.partida.teclas.armado)
+    }
+
+    @Test fun `una cancion desconocida tambien ofrece el cuarto con racha de 10 y 20 segundos y abre los medios`() {
+        val b = Banco(null)
+        b.hasta(36_000.0)
+        assertFalse(b.partida.teclas.armado)
+        repeat(10) { b.partida.notas.acertarSinNota() }
+        repeat(3) { b.cuadro() }
+        assertTrue(b.partida.teclas.armado)
+        assertEquals(3, b.partida.carrilesActivos)
+        b.tresTeclasJuntas()
+        assertEquals(NivelDeTeclas.Estado.SUBIENDO, b.partida.teclas.estado)
+        assertEquals(0, b.partida.grietas)
+    }
+
+    @Test fun `con racha de 9 o antes de 20 segundos no se ofrece`() {
+        val b = Banco(null)
+        b.hasta(36_000.0)
+        repeat(9) { b.partida.notas.acertarSinNota() }
+        repeat(3) { b.cuadro() }
+        assertFalse(b.partida.teclas.armado)
+        val c = Banco(null)
+        c.hasta(10_000.0)
+        repeat(12) { c.partida.notas.acertarSinNota() }
+        repeat(3) { c.cuadro() }
+        assertFalse(c.partida.teclas.armado)
+    }
+
+    @Test fun `sin cancion guardada con cuatro teclas los golpes de los medios se reparten entre los carriles 1 y 3`() {
+        val b = Banco(null)
+        b.hasta(36_000.0)
+        repeat(10) { b.partida.notas.acertarSinNota() }
+        repeat(3) { b.cuadro() }
+        b.tresTeclasJuntas()
+        b.hasta(b.pos + 4000.0)
+        assertTrue(b.partida.hayCuatroTeclas)
+        java.util.Arrays.fill(b.lanesVistas, false)
+        val vistos = BooleanArray(4)
+        var n = 0
+        while (n < 40) {
+            b.g[1] = true
+            b.cuadro()
+            b.g[1] = false
+            repeat(30) {
+                b.cuadro()
+                for (i in 0 until b.partida.notas.cantidad) vistos[b.partida.notas.carril(i)] = true
+            }
+            n++
+        }
+        assertTrue(vistos[1])
+        assertTrue(vistos[3])
+    }
+
+    @Test fun `con el modo fijo el piano no cambia solo y el boton lo cambia`() {
+        val b = Banco(Fuente(conMemoria(100_000)))
+        b.partida.alternarModoFijo()
+        assertTrue(b.partida.modoFijo)
+        b.hasta(70_000.0)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        assertFalse(b.partida.modo.pendiente)
+        b.partida.cambiarDeModoYa()
+        b.hasta(b.pos + 4000.0)
+        assertNotEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        assertTrue(b.partida.modoFijo)
     }
 
     private fun medios(hastaMs: Int): List<Triple<Int, Int, Int>> {

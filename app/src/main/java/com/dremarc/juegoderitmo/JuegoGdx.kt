@@ -268,6 +268,18 @@ class JuegoGdx(
     private var volverRy = 0f
     private var anchoDelTextoDeVolver = 0f
     private val textoDeVolverEnCache = TextoEnCache()
+    private val botonDeCambiarModo = BotonDeCambiarModo()
+    private var dedoDelCambio = -1
+    private var cambiarX = 0f
+    private var cambiarY = 0f
+    private var cambiarRx = 0f
+    private var cambiarRy = 0f
+    private var fijarX = 0f
+    private var fijarRx = 0f
+    private var anchoDelTextoDeCambiar = 0f
+    private var anchoDelTextoDeFijar = 0f
+    private val textoDeCambiarEnCache = TextoEnCache()
+    private val textoDeFijarEnCache = TextoEnCache()
 
     override fun create() {
         camara = OrthographicCamera()
@@ -411,6 +423,7 @@ class JuegoGdx(
         segundosDelAvisoDeSilencio = max(0f, segundosDelAvisoDeSilencio - segundos)
         construirBotones()
         actualizarBotonDeVolver(segundos)
+        actualizarBotonDeCambiarModo()
         atenderToques()
         animarTeclas(segundos)
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
@@ -661,6 +674,28 @@ class JuegoGdx(
         volverY = Disposicion.bordeSuperiorDeLaFilaInferior(d, fuentePequena.capHeight) + 12f * d + volverRy
     }
 
+    private fun actualizarBotonDeCambiarModo() {
+        val enJuego = menu.pantalla == Pantalla.JUEGO && partida.fase == FaseDePartida.JUGANDO &&
+            partida.estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE && !listaAbierta
+        botonDeCambiarModo.avanzar(partida.modo.segundosEnElModo, enJuego, partida.modo.transitando, partida.modoFijo)
+        if (!botonDeCambiarModo.visible) return
+        val d = Gdx.graphics.density
+        if (anchoDelTextoDeCambiar <= 0f) {
+            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO)
+            anchoDelTextoDeCambiar = medida.width
+            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJAR)
+            val a = medida.width
+            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJO)
+            anchoDelTextoDeFijar = max(a, medida.width)
+        }
+        cambiarRx = anchoDelTextoDeCambiar / 2f + 14f * d
+        cambiarRy = fuentePequena.capHeight * 0.5f + 8f * d
+        fijarRx = anchoDelTextoDeFijar / 2f + 26f * d
+        cambiarX = margenIzquierdo + 24f * d + cambiarRx
+        fijarX = cambiarX + cambiarRx + 10f * d + fijarRx
+        cambiarY = Disposicion.bordeSuperiorDeLaFilaInferior(d, fuentePequena.capHeight) + 12f * d + 2f * (fuentePequena.capHeight * 0.5f + 10f * d) + 16f * d + cambiarRy
+    }
+
     private fun volverDesdeElJuego() {
         if (!menu.salirDelJuego()) return
         ciclo.empezarPartida()
@@ -721,6 +756,34 @@ class JuegoGdx(
                 atenderToqueDeCalibracion(xPantalla, GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto))
                 dedoAntes[dedo] = true
                 continue
+            }
+            if (dedo == dedoDelCambio) {
+                if (!tocado || !botonDeCambiarModo.visible) {
+                    dedoDelCambio = -1
+                    botonDeCambiarModo.soltar()
+                    dedoAntes[dedo] = tocado
+                    continue
+                }
+                if (botonDeCambiarModo.mantener(Gdx.graphics.deltaTime)) {
+                    dedoDelCambio = -1
+                    botonDeCambiarModo.soltar()
+                    partida.cambiarDeModoYa()
+                }
+                dedoAntes[dedo] = true
+                continue
+            }
+            if (tocado && !dedoAntes[dedo] && dedoDelCambio < 0) {
+                val yb = GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto)
+                if (botonDeCambiarModo.consumeElToque(xPantalla, yb, cambiarX, cambiarY, cambiarRx, cambiarRy)) {
+                    dedoDelCambio = dedo
+                    dedoAntes[dedo] = true
+                    continue
+                }
+                if (botonDeCambiarModo.consumeElToque(xPantalla, yb, fijarX, cambiarY, fijarRx, cambiarRy)) {
+                    partida.alternarModoFijo()
+                    dedoAntes[dedo] = true
+                    continue
+                }
             }
             if (dedo == dedoDelBoton) {
                 if (!tocado || !botonDeVolver.visible) {
@@ -2848,6 +2911,27 @@ class JuegoGdx(
             dibujarBarras(hud, d)
             dibujarBarraDeVida(hud)
             dibujarExcelente(d)
+            if (botonDeCambiarModo.visible) {
+                elipseAMano(cambiarX, cambiarY, cambiarRx, cambiarRy, 61, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
+                if (botonDeCambiarModo.progreso > 0f) elipseAMano(cambiarX, cambiarY, cambiarRx + 6f * d, cambiarRy + 6f * d, 63, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeCambiarModo.progreso)
+                if (partida.modoFijo) {
+                    elipseAMano(fijarX, cambiarY, fijarRx, cambiarRy, 67, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d)
+                    elipseAMano(fijarX, cambiarY, fijarRx - 5f * d, cambiarRy - 4f * d, 71, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
+                } else {
+                    elipseAMano(fijarX, cambiarY, fijarRx, cambiarRy, 67, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
+                }
+                val cx = fijarX - fijarRx + 14f * d
+                val cuerpoY = cambiarY - 2f * d
+                if (partida.modoFijo) formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * hud) else formas.setColor(TINTA_R, TINTA_G, TINTA_B, 0.7f * hud)
+                formas.rectLine(cx - 4f * d, cuerpoY - 4f * d, cx + 4f * d, cuerpoY - 4f * d, 1.6f * d)
+                formas.rectLine(cx - 4f * d, cuerpoY + 2f * d, cx + 4f * d, cuerpoY + 2f * d, 1.6f * d)
+                formas.rectLine(cx - 4f * d, cuerpoY - 4f * d, cx - 4f * d, cuerpoY + 2f * d, 1.6f * d)
+                formas.rectLine(cx + 4f * d, cuerpoY - 4f * d, cx + 4f * d, cuerpoY + 2f * d, 1.6f * d)
+                val arcoDer = if (partida.modoFijo) cx + 3f * d else cx + 7f * d
+                formas.rectLine(cx - 3f * d, cuerpoY + 2f * d, cx - 3f * d, cuerpoY + 6f * d, 1.4f * d)
+                formas.rectLine(cx - 3f * d, cuerpoY + 6f * d, arcoDer, cuerpoY + 6f * d, 1.4f * d)
+                formas.rectLine(arcoDer, cuerpoY + 6f * d, arcoDer, cuerpoY + (if (partida.modoFijo) 2f else 4f) * d, 1.4f * d)
+            }
             if (botonDeVolver.visible) {
                 elipseAMano(volverX, volverY, volverRx, volverRy, 77, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, d)
                 if (botonDeVolver.progreso > 0f) elipseAMano(volverX, volverY, volverRx + 6f * d, volverRy + 6f * d, 91, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeVolver.progreso)
@@ -2979,6 +3063,11 @@ class JuegoGdx(
         }
         if (hud > 0f && botonDeVolver.visible) {
             textoDeVolverEnCache.dibujar(lote, fuentePequena, BotonDeVolver.TEXTO, TINTA_R, TINTA_G, TINTA_B, 0.95f * hud, volverX - volverRx, volverY + fuentePequena.capHeight / 2f, volverRx * 2f, Align.center, false)
+        }
+        if (hud > 0f && botonDeCambiarModo.visible) {
+            textoDeCambiarEnCache.dibujar(lote, fuentePequena, BotonDeCambiarModo.TEXTO, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, cambiarX - cambiarRx, cambiarY + fuentePequena.capHeight / 2f, cambiarRx * 2f, Align.center, false)
+            val d2 = Gdx.graphics.density
+            textoDeFijarEnCache.dibujar(lote, fuentePequena, if (partida.modoFijo) BotonDeCambiarModo.TEXTO_FIJO else BotonDeCambiarModo.TEXTO_FIJAR, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, fijarX - fijarRx + 26f * d2, cambiarY + fuentePequena.capHeight / 2f, fijarRx * 2f - 30f * d2, Align.center, false)
         }
         if (hud > 0f && ficha != null) {
             val yFila = 14f * d + fuentePequena.capHeight / 2f
