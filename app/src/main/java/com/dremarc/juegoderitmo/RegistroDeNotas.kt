@@ -27,6 +27,29 @@ class NotasGuardadas(
 
     fun conocida(): Boolean = escuchas >= ESCUCHAS_PARA_CONOCER
 
+    @Volatile private var confirmadasPorSegundo: IntArray? = null
+
+    private fun hayConfirmadasCerca(i: Int, minimo: Int, v: ByteArray): Boolean {
+        var c = confirmadasPorSegundo
+        if (c == null) {
+            val ultimo = if (cantidad > 0) tiempos[cantidad - 1] / 1000 else 0
+            c = IntArray((ultimo + 3) * CLAVES_DE_TECLA)
+            for (j in 0 until cantidad) {
+                if (v[j] >= minimo) c[(tiempos[j] / 1000) * CLAVES_DE_TECLA + (teclas[j].toInt() and 3)]++
+            }
+            confirmadasPorSegundo = c
+        }
+        val s = tiempos[i] / 1000
+        val k = teclas[i].toInt() and 3
+        var suma = 0
+        for (d in -1..1) {
+            val x = s + d
+            if (x < 0 || (x + 1) * CLAVES_DE_TECLA > c.size) continue
+            suma += c[x * CLAVES_DE_TECLA + k]
+        }
+        return suma >= CONFIRMADAS_PARA_FILTRAR
+    }
+
     fun primeroDesde(ms: Int): Int {
         var lo = 0
         var hi = cantidad
@@ -44,6 +67,7 @@ class NotasGuardadas(
         outTiempos: IntArray,
         outTeclas: ByteArray,
         outDuraciones: ByteArray? = null,
+        soloConfirmadas: Boolean = false,
     ): Int {
         val max = if (outDuraciones == null) minOf(outTiempos.size, outTeclas.size) else minOf(outTiempos.size, outTeclas.size, outDuraciones.size)
         val dur = duraciones
@@ -54,7 +78,7 @@ class NotasGuardadas(
         val v = votos
         val minimo = if (v == null) 0 else votosMinimos
         while (i < cantidad && n < max && tiempos[i] < fin) {
-            if (minimo > 0 && v != null && v[i] < minimo) {
+            if (minimo > 0 && v != null && v[i] < minimo && (soloConfirmadas || hayConfirmadasCerca(i, minimo, v))) {
                 i++
                 continue
             }
@@ -90,6 +114,8 @@ class NotasGuardadas(
         const val MAX_UNIDADES_DE_DURACION = 255
         const val MIN_SOSTENIDA_MS = 250
         const val ESCUCHAS_PARA_CONOCER = 3
+        const val CONFIRMADAS_PARA_FILTRAR = 2
+        private const val CLAVES_DE_TECLA = 4
 
         fun cuantizar(ms: Long): Int {
             if (ms < MIN_SOSTENIDA_MS) return 0
@@ -158,6 +184,8 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     private var buckets = 0
     private var desordenado = false
     private var ultimaMarca = -1L
+    private var ultimaPosicionVista = -1L
+    private var ultimaContinua = false
     var cantidad = 0
         private set
 
@@ -172,6 +200,8 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         cantidad = 0
         desordenado = false
         ultimaMarca = -1L
+        ultimaPosicionVista = -1L
+        ultimaContinua = false
         java.util.Arrays.fill(ultimaPorTecla, Long.MIN_VALUE / 2)
         java.util.Arrays.fill(abierta, -1)
     }
@@ -185,18 +215,22 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         }
     }
 
-    private fun cerrar(tecla: Int) {
+    fun hayAbierta(tecla: Int): Boolean = tecla in 0 until TECLAS && abierta[tecla] >= 0
+
+    private fun cerrar(tecla: Int, tope: Long = Long.MAX_VALUE) {
         val i = abierta[tecla]
         if (i < 0) return
         abierta[tecla] = -1
-        duraciones[i] = NotasGuardadas.cuantizar(ultimoAlto[tecla] - tiempos[i]).toByte()
+        duraciones[i] = NotasGuardadas.cuantizar(minOf(ultimoAlto[tecla], tope) - tiempos[i]).toByte()
     }
 
     fun alPosicion(posMs: Long) {
         if (buckets == 0 || posMs < 0L) return
         val u = ultimaMarca
         ultimaMarca = posMs
-        if (u >= 0L && posMs > u && posMs - u <= MAX_HUECO_MS) {
+        val continua = u >= 0L && posMs > u && posMs - u <= MAX_HUECO_MS
+        ultimaContinua = continua
+        if (continua) {
             var b = (u / BUCKET_MS).toInt() + 1
             val fin = (posMs / BUCKET_MS).toInt()
             while (b < fin) {
@@ -205,6 +239,22 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
             }
         }
         marcar(posMs)
+        ultimaPosicionVista = posMs
+        if (continua) cerrarCola()
+    }
+
+    fun cerrarColaSiContinua() {
+        if (ultimaContinua) cerrarCola()
+    }
+
+    fun cerrarCola() {
+        val p = ultimaPosicionVista
+        if (buckets == 0 || p < 0L || duracion - p > COLA_MS) return
+        var b = (p / BUCKET_MS).toInt()
+        while (b < buckets) {
+            marcarBucket(b)
+            b++
+        }
     }
 
     fun cortar() {
@@ -245,7 +295,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         val d = posMs - ult
         if (d < DEDUPE_MS && d > -DEDUPE_MS) return
         if (cantidad > 0 && posMs < tiempos[cantidad - 1]) desordenado = true
-        cerrar(tecla)
+        cerrar(tecla, posMs)
         ultimaPorTecla[tecla] = posMs
         tiempos[cantidad] = posMs.toInt()
         teclas[cantidad] = tecla.toByte()
@@ -298,6 +348,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         const val GRACIA_DE_SOSTENIDO_MS = 120L
         const val BUCKET_MS = 1000L
         const val MAX_HUECO_MS = 2500L
+        const val COLA_MS = 3000L
         const val MAX_DURACION_MS = 30L * 60L * 1000L
     }
 }

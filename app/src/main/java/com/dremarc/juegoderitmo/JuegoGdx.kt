@@ -71,6 +71,9 @@ class JuegoGdx(
     private val etiquetasDeTeclas = Array(RutaDeToques.CARRILES) { TextoEnCache() }
     private val textoDelAviso = TextoEnCache()
     private val pistas = PistasDeModo(puente)
+    private val duracionDeAvisos = DuracionDeAvisos()
+    private val columnaDeAvisos = ColumnaDeAvisos()
+    private val textoDelAvisoLateral = TextoEnCache()
     private val textoDeMemoriaEnCache = TextoEnCache()
     private val textoDeCalibracionTitulo = TextoEnCache()
     private val textoDeCalibracionAyuda = TextoEnCache()
@@ -278,7 +281,9 @@ class JuegoGdx(
     private var cambiarRx = 0f
     private var cambiarRy = 0f
     private var fijarX = 0f
+    private var fijarY = 0f
     private var fijarRx = 0f
+    private val colocacionDeBotones = ColocacionDeBotones()
     private var anchoDelTextoDeCambiar = 0f
     private var anchoDelTextoDeFijar = 0f
     private val textoDeCambiarEnCache = TextoEnCache()
@@ -427,6 +432,7 @@ class JuegoGdx(
         construirBotones()
         actualizarBotonDeVolver(segundos)
         actualizarBotonDeCambiarModo()
+        colocarBotonesDelJuego()
         atenderToques()
         animarTeclas(segundos)
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
@@ -669,6 +675,7 @@ class JuegoGdx(
         val hercios = Gdx.graphics.displayMode.refreshRate
         calidad.ajustarPeriodo(if (hercios >= 20) 1f / hercios else CalidadAdaptativa.PERIODO_MINIMO)
         ciclo.empezarPartida()
+        duracionDeAvisos.reiniciar()
         menu.jugar()
         ciclo.jugando = true
         tocando = false
@@ -678,51 +685,61 @@ class JuegoGdx(
     private fun volverAlMenu() {
         if (!menu.irAlMenu()) return
         ciclo.empezarPartida()
+        duracionDeAvisos.reiniciar()
         ciclo.jugando = false
         tocando = false
+    }
+
+    private fun medirBotonesDelJuego() {
+        if (anchoDelTextoDeVolver > 0f) return
+        medida.setText(fuentePequena, BotonDeVolver.TEXTO)
+        anchoDelTextoDeVolver = medida.width
+        medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO)
+        anchoDelTextoDeCambiar = medida.width
+        medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJAR)
+        val a = medida.width
+        medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJO)
+        anchoDelTextoDeFijar = max(a, medida.width)
     }
 
     private fun actualizarBotonDeVolver(segundos: Float) {
         val enJuego = menu.pantalla == Pantalla.JUEGO && partida.fase != FaseDePartida.TERMINADA &&
             partida.estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE && !listaAbierta
         botonDeVolver.avanzar(segundos, enJuego, !ciclo.suena || ciclo.estado != Estado.OYENDO)
-        if (!botonDeVolver.visible) return
-        val d = Gdx.graphics.density
-        if (anchoDelTextoDeVolver <= 0f) {
-            medida.setText(fuentePequena, BotonDeVolver.TEXTO)
-            anchoDelTextoDeVolver = medida.width
-        }
-        volverRx = anchoDelTextoDeVolver / 2f + 16f * d
-        volverRy = fuentePequena.capHeight * 0.5f + 10f * d
-        volverX = margenIzquierdo + 24f * d + volverRx
-        volverY = Disposicion.bordeSuperiorDeLaFilaInferior(d, fuentePequena.capHeight) + 12f * d + volverRy
     }
 
     private fun actualizarBotonDeCambiarModo() {
         val enJuego = menu.pantalla == Pantalla.JUEGO && partida.fase == FaseDePartida.JUGANDO &&
             partida.estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE && !listaAbierta
         botonDeCambiarModo.avanzar(partida.modo.segundosEnElModo, enJuego, partida.modo.transitando, partida.modoFijo)
-        if (!botonDeCambiarModo.visible) return
+    }
+
+    private fun colocarBotonesDelJuego() {
+        if (!botonDeVolver.visible && !botonDeCambiarModo.visible) return
+        medirBotonesDelJuego()
         val d = Gdx.graphics.density
-        if (anchoDelTextoDeCambiar <= 0f) {
-            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO)
-            anchoDelTextoDeCambiar = medida.width
-            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJAR)
-            val a = medida.width
-            medida.setText(fuentePequena, BotonDeCambiarModo.TEXTO_FIJO)
-            anchoDelTextoDeFijar = max(a, medida.width)
-        }
-        cambiarRx = anchoDelTextoDeCambiar / 2f + 14f * d
-        cambiarRy = fuentePequena.capHeight * 0.5f + 8f * d
-        fijarRx = anchoDelTextoDeFijar / 2f + 26f * d
-        cambiarX = margenIzquierdo + 24f * d + cambiarRx
-        fijarX = cambiarX + cambiarRx + 10f * d + fijarRx
-        cambiarY = Disposicion.bordeSuperiorDeLaFilaInferior(d, fuentePequena.capHeight) + 12f * d + 2f * (fuentePequena.capHeight * 0.5f + 10f * d) + 16f * d + cambiarRy
+        val relleno = UbicacionDeBotones.RELLENO_X_DEL_BOTON_DP * d
+        val ry = fuentePequena.capHeight * 0.5f + UbicacionDeBotones.RELLENO_Y_DEL_BOTON_DP * d
+        volverRx = anchoDelTextoDeVolver / 2f + relleno
+        volverRy = ry
+        cambiarRx = anchoDelTextoDeCambiar / 2f + relleno
+        cambiarRy = ry
+        fijarRx = anchoDelTextoDeFijar / 2f + UbicacionDeBotones.RELLENO_X_DEL_BOTON_FIJO_DP * d
+        val derechaDeLaVida = margenIzquierdo + ancho * VIDA_X + max(8f * d, ancho * VIDA_ANCHO)
+        val c = colocacionDeBotones
+        UbicacionDeBotones.colocar(c, ancho, alto, margenSuperior, d, derechaDeLaVida + UbicacionDeBotones.HUECO_DE_LA_VIDA_DP * d, volverRx, volverRy, cambiarRx, cambiarRy, fijarRx, ry)
+        volverX = c.volverX
+        volverY = c.volverY
+        cambiarX = c.cambiarX
+        cambiarY = c.cambiarY
+        fijarX = c.fijarX
+        fijarY = c.fijarY
     }
 
     private fun volverDesdeElJuego() {
         if (!menu.salirDelJuego()) return
         ciclo.empezarPartida()
+        duracionDeAvisos.reiniciar()
         ciclo.jugando = false
         tocando = false
         dedoDeArrastre = -1
@@ -803,7 +820,7 @@ class JuegoGdx(
                     dedoAntes[dedo] = true
                     continue
                 }
-                if (botonDeCambiarModo.consumeElToque(xPantalla, yb, fijarX, cambiarY, fijarRx, cambiarRy)) {
+                if (botonDeCambiarModo.consumeElToque(xPantalla, yb, fijarX, fijarY, fijarRx, cambiarRy)) {
                     partida.alternarModoFijo()
                     dedoAntes[dedo] = true
                     continue
@@ -1416,7 +1433,7 @@ class JuegoGdx(
         if (partida.fase == FaseDePartida.TERMINADA && faseAnterior != FaseDePartida.TERMINADA) {
             val total = partida.segundosJugados.toInt()
             textoDeTiempo = "Tiempo: ${total / 60}:${(total % 60).toString().padStart(2, '0')}"
-            textoFinal = "Puntos: ${partida.puntos}   ·   Esquivadas: ${partida.esquivadas}   ·   Mejor racha: ${partida.mejorRacha}" +
+            textoFinal = "Puntos: ${partida.puntos}   ·   Esquivadas: ${partida.esquivadas}   ·   Mejor racha: ${partida.mejorRachaFinal}" +
                 (if (partida.notas.aciertos + partida.notas.fallos > 0) "   ·   Notas: ${partida.notas.aciertos}" else "")
         }
         val notas = partida.notas
@@ -1476,7 +1493,46 @@ class JuegoGdx(
         hilo(mundo.inferior, mundo.perfil, true, m, VERDE_R, VERDE_G, VERDE_B, d, e)
         hilo(mundo.superior, mundo.perfil, false, m, NARANJA_R, NARANJA_G, NARANJA_B, d, e)
         dibujarTrazoDelPiano(mundo, d, e)
+        dibujarPalabrasDeAcierto(d)
         dibujarNotasQueCaen(d, e)
+    }
+
+    private fun hayPalabrasDeAcierto(): Boolean {
+        for (c in 0 until RutaDeToques.CARRILES) if (gradoTiempo[c] > 0f || excelenteTiempo[c] > 0f) return true
+        return false
+    }
+
+    private fun hudActual(): Float = when (menu.pantalla) {
+        Pantalla.JUEGO -> 1f
+        Pantalla.SALIENDO -> 1f - menu.visibilidad
+        else -> 0f
+    }
+
+    private fun dibujarPalabrasDeAcierto(d: Float) {
+        if (hudActual() <= 0f || !hayPalabrasDeAcierto()) return
+        formas.flush()
+        aplicarZoom(1f)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        dibujarExcelente(d)
+        formas.end()
+        lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        lote.begin()
+        for (c in 0 until RutaDeToques.CARRILES) {
+            val tiempoDelGrado = gradoTiempo[c]
+            if (tiempoDelGrado <= 0f) continue
+            val t = 1f - tiempoDelGrado / GRADO_SEGUNDOS
+            val alfaDelGrado = min(1f, tiempoDelGrado / DESVANECE_DE_LA_PALABRA) * ALFA_DE_LA_PALABRA
+            val color = gradoColor[c]
+            val rg = if (color == 0) 1f else if (color == 1) CIAN_R else ROJO_R
+            val gg = if (color == 0) 0.85f else if (color == 1) CIAN_G else ROJO_G
+            val bg = if (color == 0) 0.35f else if (color == 1) CIAN_B else ROJO_B
+            val ancho0 = 220f * d
+            textosDelGrado[c].dibujar(lote, fuenteCuerpo, gradoTexto[c], rg, gg, bg, alfaDelGrado, gradoX[c] - ancho0 / 2f, alto * (Y_DE_LA_PALABRA + t * SUBIDA_DE_LA_PALABRA), ancho0, Align.center, false)
+        }
+        lote.end()
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        empezarFormas()
+        aplicarZoom(zoomDelCuadro)
     }
 
     private fun dibujarTrazoDelPiano(mundo: MundoLateral, d: Float, e: Float) {
@@ -1547,19 +1603,19 @@ class JuegoGdx(
                     val rS = t[0] + (claroR - t[0]) * brilloDeLaCola
                     val gS = t[1] + (claroG - t[1]) * brilloDeLaCola
                     val bS = t[2] + (claroB - t[2]) * brilloDeLaCola
-                    formas.setColor(rS, gS, bS, min(1f, 0.55f * foco + 0.4f * brilloDeLaCola) * a * alfaDeLaTecla)
-                    formas.rectLine(ax, ay, sx, sy, max(0.8f, 1.3f * d * 0.5f * (sa + ss) * (1f + 0.7f * brilloDeLaCola)))
+                    formas.setColor(rS, gS, bS, (ALFA_DEL_TRAZO * foco + ALFA_DEL_TRAZO_ENCENDIDO * brilloDeLaCola) * a * alfaDeLaTecla)
+                    formas.rectLine(ax, ay, sx, sy, max(GROSOR_MINIMO_DEL_TRAZO * d, GROSOR_DEL_TRAZO * d * 0.5f * (sa + ss) * (1f + 0.5f * brilloDeLaCola)))
                     if (jugador > 0.01f) {
                         when (resultado) {
-                            TrazoDelPiano.BIEN -> formas.setColor(0.85f, 1f, 0.9f, 0.95f * a * alfaDeLaTecla)
-                            TrazoDelPiano.MAL -> formas.setColor(ROJO_R, ROJO_G, ROJO_B, 0.9f * a * alfaDeLaTecla)
-                            else -> formas.setColor(rS, gS, bS, 0.95f * a * alfaDeLaTecla)
+                            TrazoDelPiano.BIEN -> formas.setColor(0.85f, 1f, 0.9f, ALFA_DEL_TRAZO_ACTIVO * a * alfaDeLaTecla)
+                            TrazoDelPiano.MAL -> formas.setColor(ROJO_R, ROJO_G, ROJO_B, ALFA_DEL_TRAZO_ACTIVO * a * alfaDeLaTecla)
+                            else -> formas.setColor(rS, gS, bS, ALFA_DEL_TRAZO_ACTIVO * a * alfaDeLaTecla)
                         }
                     } else {
-                        formas.setColor(t[0], t[1], t[2], 0.6f * foco * a * alfaDeLaTecla)
+                        formas.setColor(t[0], t[1], t[2], ALFA_DEL_TRAZO_EN_REPOSO * foco * a * alfaDeLaTecla)
                     }
-                    val grosor = (1.4f + 4.2f * jugador) * d * 0.5f * (sa2 + js)
-                    formas.rectLine(ax2, ay2, jx, jy, max(0.9f, grosor))
+                    val grosor = (GROSOR_DEL_TRAZO_EN_REPOSO + GROSOR_DEL_TRAZO_ACTIVO * jugador) * d * 0.5f * (sa2 + js)
+                    formas.rectLine(ax2, ay2, jx, jy, max(GROSOR_MINIMO_DEL_TRAZO * d, grosor))
                 }
                 ax = sx
                 ay = sy
@@ -2506,14 +2562,14 @@ class JuegoGdx(
         val tiempo = excelenteTiempo[c]
         if (tiempo <= 0f) return
         val t = 1f - tiempo / GRADO_SEGUNDOS
-        val alfa = min(1f, tiempo / 0.3f)
+        val alfa = min(1f, tiempo / DESVANECE_DE_LA_PALABRA) * ALFA_DE_LA_PALABRA
         val pop = 1f + 0.35f * max(0f, 1f - t * 6f)
         val celda = 19f * d * pop
         val altoLetra = 28f * d * pop
         val paso = celda * 1.28f
         val anchoMayor = TEXTO_EXCELENTE_A.length * paso
         val centro = excelenteX[c].coerceIn(margenIzquierdo + anchoMayor / 2f + 4f * d, max(margenIzquierdo + anchoMayor / 2f + 4f * d, ancho - margenDerecho - anchoMayor / 2f - 4f * d))
-        val yBase = alto * 0.37f + t * alto * 0.14f
+        val yBase = alto * (Y_DE_LA_PALABRA + t * SUBIDA_DE_LA_PALABRA)
         trazarPalabra(TEXTO_EXCELENTE_A, centro, yBase + altoLetra * 1.5f, celda, altoLetra, paso, 0, alfa, d)
         trazarPalabra(TEXTO_EXCELENTE_B, centro, yBase, celda, altoLetra, paso, TEXTO_EXCELENTE_A.length, alfa, d)
     }
@@ -2925,11 +2981,7 @@ class JuegoGdx(
         val d = Gdx.graphics.density
         val v = menu.visibilidad
         val enPanel = menu.pantalla != Pantalla.JUEGO
-        val hud = when (menu.pantalla) {
-            Pantalla.JUEGO -> 1f
-            Pantalla.SALIENDO -> 1f - v
-            else -> 0f
-        }
+        val hud = hudActual()
         val subida = (1f - v) * alto * 0.5f
         val centro = ancho / 2f
         val enFin = menu.pantalla == Pantalla.FIN
@@ -2975,18 +3027,17 @@ class JuegoGdx(
         if (hud > 0f) {
             dibujarBarras(hud, d)
             dibujarBarraDeVida(hud)
-            dibujarExcelente(d)
             if (botonDeCambiarModo.visible) {
                 elipseAMano(cambiarX, cambiarY, cambiarRx, cambiarRy, 61, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
-                if (botonDeCambiarModo.progreso > 0f) elipseAMano(cambiarX, cambiarY, cambiarRx + 6f * d, cambiarRy + 6f * d, 63, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeCambiarModo.progreso)
+                if (botonDeCambiarModo.progreso > 0f) elipseAMano(cambiarX, cambiarY, cambiarRx + UbicacionDeBotones.AURA_DEL_BOTON_DP * d, cambiarRy + UbicacionDeBotones.AURA_DEL_BOTON_DP * d, 63, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeCambiarModo.progreso)
                 if (partida.modoFijo) {
-                    elipseAMano(fijarX, cambiarY, fijarRx, cambiarRy, 67, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d)
-                    elipseAMano(fijarX, cambiarY, fijarRx - 5f * d, cambiarRy - 4f * d, 71, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
+                    elipseAMano(fijarX, fijarY, fijarRx, cambiarRy, 67, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d)
+                    elipseAMano(fijarX, fijarY, fijarRx - 5f * d, cambiarRy - 4f * d, 71, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, d)
                 } else {
-                    elipseAMano(fijarX, cambiarY, fijarRx, cambiarRy, 67, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
+                    elipseAMano(fijarX, fijarY, fijarRx, cambiarRy, 67, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
                 }
                 val cx = fijarX - fijarRx + 14f * d
-                val cuerpoY = cambiarY - 2f * d
+                val cuerpoY = fijarY - 2f * d
                 if (partida.modoFijo) formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * hud) else formas.setColor(TINTA_R, TINTA_G, TINTA_B, 0.7f * hud)
                 formas.rectLine(cx - 4f * d, cuerpoY - 4f * d, cx + 4f * d, cuerpoY - 4f * d, 1.6f * d)
                 formas.rectLine(cx - 4f * d, cuerpoY + 2f * d, cx + 4f * d, cuerpoY + 2f * d, 1.6f * d)
@@ -2999,7 +3050,7 @@ class JuegoGdx(
             }
             if (botonDeVolver.visible) {
                 elipseAMano(volverX, volverY, volverRx, volverRy, 77, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, d)
-                if (botonDeVolver.progreso > 0f) elipseAMano(volverX, volverY, volverRx + 6f * d, volverRy + 6f * d, 91, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeVolver.progreso)
+                if (botonDeVolver.progreso > 0f) elipseAMano(volverX, volverY, volverRx + UbicacionDeBotones.AURA_DEL_BOTON_DP * d, volverRy + UbicacionDeBotones.AURA_DEL_BOTON_DP * d, 91, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeVolver.progreso)
             }
         }
         formas.end()
@@ -3091,23 +3142,45 @@ class JuegoGdx(
                 !oyendo -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
                 partida.fase == FaseDePartida.CALMA -> textoDeCalmaEnCache.de(modo.escena, ciclo.memoria.porcentajeCapturado, ciclo.memoria.activa)
-                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.SUBIENDO -> TEXTO_SUBIENDO
-                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.PREGUNTA -> TEXTO_PREGUNTA_CUATRO
-                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.OFRECER -> TEXTO_OFRECER_CUATRO
-                verPista && pistaDelModo == ClavesDePista.NAVE -> TEXTO_NAVE
-                verPista && pistaDelModo == ClavesDePista.OLA -> TEXTO_OLA
-                verPista && pistaDelModo == ClavesDePista.MONIGOTE -> TEXTO_MONIGOTE
-                modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_TECLA_NUEVA -> TEXTO_PIANO_NUEVA
-                verPista && pistaDelModo == ClavesDePista.PIANO -> if (partida.carrilesActivos < 3) TEXTO_PIANO_BLOQUEADA else TEXTO_PIANO
+                else -> ""
+            }
+            val claveDeAviso = if (aviso.isNotEmpty()) 0 else when {
+                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.SUBIENDO -> DuracionDeAvisos.SUBIENDO
+                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.PREGUNTA -> DuracionDeAvisos.PREGUNTA
+                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.OFRECER -> DuracionDeAvisos.OFRECER
+                verPista && pistaDelModo == ClavesDePista.NAVE -> DuracionDeAvisos.NAVE
+                verPista && pistaDelModo == ClavesDePista.OLA -> DuracionDeAvisos.OLA
+                verPista && pistaDelModo == ClavesDePista.MONIGOTE -> DuracionDeAvisos.MONIGOTE
+                modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_TECLA_NUEVA -> DuracionDeAvisos.TECLA_NUEVA
+                verPista && pistaDelModo == ClavesDePista.PIANO -> if (partida.carrilesActivos < 3) DuracionDeAvisos.PIANO_BLOQUEADO else DuracionDeAvisos.PIANO
+                else -> 0
+            }
+            if (claveDeAviso != 0) UbicacionDeBotones.columnaDeAvisos(columnaDeAvisos, ancho, alto, margenDerecho, ruta.panelAbajo, fuentePequena.lineHeight, LINEAS_DEL_AVISO_LATERAL, d)
+            val seDibuja = claveDeAviso != 0 && hud >= 0.99f && columnaDeAvisos.ancho > 60f * d
+            val alfaDelAvisoLimitado = duracionDeAvisos.avanzar(claveDeAviso, min(Gdx.graphics.deltaTime, 0.1f), seDibuja)
+            val avisoLimitado = when (claveDeAviso) {
+                DuracionDeAvisos.SUBIENDO -> TEXTO_SUBIENDO
+                DuracionDeAvisos.PREGUNTA -> TEXTO_PREGUNTA_CUATRO
+                DuracionDeAvisos.OFRECER -> TEXTO_OFRECER_CUATRO
+                DuracionDeAvisos.NAVE -> TEXTO_NAVE
+                DuracionDeAvisos.OLA -> TEXTO_OLA
+                DuracionDeAvisos.MONIGOTE -> TEXTO_MONIGOTE
+                DuracionDeAvisos.TECLA_NUEVA -> TEXTO_PIANO_NUEVA
+                DuracionDeAvisos.PIANO -> TEXTO_PIANO
+                DuracionDeAvisos.PIANO_BLOQUEADO -> TEXTO_PIANO_BLOQUEADA
                 else -> ""
             }
             val derechaDeLaVida = margenIzquierdo + ancho * VIDA_X + max(8f * d, ancho * VIDA_ANCHO)
-            val xDelAviso = Disposicion.inicioDelAviso(margenIzquierdo, d, derechaDeLaVida)
+            val botonesVisibles = botonDeVolver.visible || botonDeCambiarModo.visible
+            val xDelAviso = Disposicion.inicioDelAvisoSobreBotones(Disposicion.inicioDelAviso(margenIzquierdo, d, derechaDeLaVida), colocacionDeBotones.derecha, botonesVisibles, d)
             val anchoDelAviso = ruta.panelIzquierda - xDelAviso - 32f * d
             val derechaDelAviso = ruta.panelIzquierda - 32f * d
             val xCentrado = Disposicion.inicioDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
             val anchoCentrado = Disposicion.anchoDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
-            if (aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, hud, xCentrado, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoCentrado, Align.center, true)
+            if (avisoLimitado.isNotEmpty() && alfaDelAvisoLimitado > 0f) {
+                if (columnaDeAvisos.ancho > 60f * d) textoDelAvisoLateral.dibujar(lote, fuentePequena, avisoLimitado, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * alfaDelAvisoLimitado * hud, columnaDeAvisos.x, columnaDeAvisos.arriba, columnaDeAvisos.ancho, Align.right, true)
+            }
+            if (aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * hud, xCentrado, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoCentrado, Align.center, true)
             val xDeTextos = margenIzquierdo + 24f * d
             textoDePuntosEnCache.dibujar(lote, fuentePequena, textoDePuntos, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 38f * d, ancho, Align.left, false)
             if (!partida.modo.enOla && !partida.modo.enPrimeraPersona) {
@@ -3132,28 +3205,18 @@ class JuegoGdx(
         if (hud > 0f && botonDeCambiarModo.visible) {
             textoDeCambiarEnCache.dibujar(lote, fuentePequena, BotonDeCambiarModo.TEXTO, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, cambiarX - cambiarRx, cambiarY + fuentePequena.capHeight / 2f, cambiarRx * 2f, Align.center, false)
             val d2 = Gdx.graphics.density
-            textoDeFijarEnCache.dibujar(lote, fuentePequena, if (partida.modoFijo) BotonDeCambiarModo.TEXTO_FIJO else BotonDeCambiarModo.TEXTO_FIJAR, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, fijarX - fijarRx + 26f * d2, cambiarY + fuentePequena.capHeight / 2f, fijarRx * 2f - 30f * d2, Align.center, false)
+            textoDeFijarEnCache.dibujar(lote, fuentePequena, if (partida.modoFijo) BotonDeCambiarModo.TEXTO_FIJO else BotonDeCambiarModo.TEXTO_FIJAR, TINTA_R, TINTA_G, TINTA_B, 0.9f * hud, fijarX - fijarRx + 26f * d2, fijarY + fuentePequena.capHeight / 2f, fijarRx * 2f - 30f * d2, Align.center, false)
         }
         if (hud > 0f && ficha != null) {
             val yFila = 14f * d + fuentePequena.capHeight / 2f
             val textoVivo = lineaDeCaptura.texto
             if (textoVivo.isNotEmpty()) {
-                textoDeCapturaDelHud.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.6f * hud, ancho * 0.5f, yFila + 22f * d, ancho * 0.5f - margenDerecho - 24f * d, Align.right, false, "…")
+                val izquierdaDeLaCaptura = UbicacionDeBotones.izquierdaDeLaCapturaEnJuego(ancho, margenIzquierdo, d)
+                val anchoDeLaCaptura = UbicacionDeBotones.derechaDeLaCapturaEnJuego(ruta.panelIzquierda, d) - izquierdaDeLaCaptura
+                if (anchoDeLaCaptura > 40f * d) textoDeCapturaDelHud.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, ALFA_DE_LA_CAPTURA * hud, izquierdaDeLaCaptura, UbicacionDeBotones.yDeLaCapturaEnJuego(alto, margenSuperior, d), anchoDeLaCaptura, Align.right, false, "…")
             }
             textoDeLaPosicionEnCache.dibujar(lote, fuentePequena, textoDeLaPosicion, TINTA_R, TINTA_G, TINTA_B, 0.85f * hud, margenIzquierdo + 24f * d, yFila, ancho, Align.left, false)
             textoDeLaCancionEnCache.dibujar(lote, fuentePequena, textoDeLaCancion, TINTA_R, TINTA_G, TINTA_B, 0.85f * hud, ancho * 0.5f, yFila, ancho * 0.5f - margenDerecho - 24f * d, Align.right, false, "…")
-        }
-        for (c in 0 until RutaDeToques.CARRILES) {
-            val tiempoDelGrado = gradoTiempo[c]
-            if (tiempoDelGrado <= 0f) continue
-            val t = 1f - tiempoDelGrado / GRADO_SEGUNDOS
-            val alfaDelGrado = min(1f, tiempoDelGrado / 0.3f)
-            val color = gradoColor[c]
-            val rg = if (color == 0) 1f else if (color == 1) CIAN_R else ROJO_R
-            val gg = if (color == 0) 0.85f else if (color == 1) CIAN_G else ROJO_G
-            val bg = if (color == 0) 0.35f else if (color == 1) CIAN_B else ROJO_B
-            val ancho0 = 220f * d
-            textosDelGrado[c].dibujar(lote, fuenteCuerpo, gradoTexto[c], rg, gg, bg, alfaDelGrado, gradoX[c] - ancho0 / 2f, alto * 0.37f + t * alto * 0.14f, ancho0, Align.center, false)
         }
         if (partida.modo.enPrimeraPersona) {
             for (c in 0 until RutaDeToques.CARRILES) {
@@ -3472,12 +3535,27 @@ class JuegoGdx(
         const val TEXTO_BIEN = "Great"
         const val TEXTO_FALLO = "Bad"
         const val TEXTO_VIDA = "Vida"
-        const val VIDA_X = 0.017f
-        const val VIDA_ANCHO = 0.016f
-        const val VIDA_ABAJO = 0.47f
-        const val VIDA_ALTO = 0.29f
+        const val VIDA_X = Disposicion.VIDA_X
+        const val VIDA_ANCHO = Disposicion.VIDA_ANCHO
+        const val VIDA_ABAJO = Disposicion.VIDA_ABAJO
+        const val VIDA_ALTO = Disposicion.VIDA_ALTO
         val ETIQUETAS_DEL_PIANO = arrayOf("Graves", "Medios", "Agudos", "Medios 2")
-        const val GRADO_SEGUNDOS = 0.8f
+        const val GRADO_SEGUNDOS = 0.6f
+        const val ALFA_DEL_TRAZO = 0.2f
+        const val ALFA_DEL_TRAZO_ENCENDIDO = 0.25f
+        const val ALFA_DEL_TRAZO_EN_REPOSO = 0.16f
+        const val ALFA_DEL_TRAZO_ACTIVO = 0.45f
+        const val GROSOR_DEL_TRAZO = 0.8f
+        const val GROSOR_DEL_TRAZO_EN_REPOSO = 0.9f
+        const val GROSOR_DEL_TRAZO_ACTIVO = 2.2f
+        const val GROSOR_MINIMO_DEL_TRAZO = 0.5f
+        const val DESVANECE_DE_LA_PALABRA = 0.2f
+        const val ALFA_DE_LA_PALABRA = 0.7f
+        const val Y_DE_LA_PALABRA = 0.30f
+        const val SUBIDA_DE_LA_PALABRA = 0.07f
+        const val ALFA_DEL_AVISO = 0.75f
+        const val LINEAS_DEL_AVISO_LATERAL = 5
+        const val ALFA_DE_LA_CAPTURA = 0.6f
         const val VIDA_BRILLO_SEGUNDOS = 0.45f
         const val MS_MAXIMOS_DE_EDAD_DEL_TOQUE = 200.0
         const val TEXTO_EXCELENTE_A = "EXCELLENT"
@@ -3585,8 +3663,8 @@ class JuegoGdx(
         const val SEPARACION_DE_REJILLA = 0.1f
         const val TAMANO_DEL_JUGADOR = 0.06f
         const val GANANCIA_DEL_DEDO = 1.4f
-        const val PISO = 0.15f
-        const val CIMA = 1f
+        const val PISO = CascadaDelPiano.PISO
+        const val CIMA = CascadaDelPiano.CIMA
         const val NITIDEZ_DEL_BRILLO = 0.45f
         const val NITIDEZ_DEL_DESTELLO = 0.6f
         const val CARRILES_DEL_PIANO_FIJOS = 3

@@ -23,6 +23,24 @@ class TeclasDeMemoriaTest {
         }
     }
 
+    private class FuenteConRuido(lista: List<Pair<Int, Int>>, private val ruido: Set<Int>) : FuenteDeNotasGuardadas {
+        private val base = Fuente(lista)
+        override val activa = true
+        override val desfaseMs = 0
+        override fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int = base.entre(desdeMs, horizonteMs, tiempos, teclas)
+        override fun entreConfirmadas(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int {
+            val n = base.entre(desdeMs, horizonteMs, tiempos, teclas)
+            var m = 0
+            for (j in 0 until n) {
+                if (tiempos[j] in ruido) continue
+                tiempos[m] = tiempos[j]
+                teclas[m] = teclas[j]
+                m++
+            }
+            return m
+        }
+    }
+
     private val seg = TeclasDeMemoria.SEGMENTO_MS
 
     private fun cancion(segundos: Int, porSegmento: IntArray): List<Pair<Int, Int>> {
@@ -36,7 +54,7 @@ class TeclasDeMemoriaTest {
         return notas
     }
 
-    private fun mascaras(f: Fuente, segundos: Int, t: TeclasDeMemoria = TeclasDeMemoria()): IntArray =
+    private fun mascaras(f: FuenteDeNotasGuardadas, segundos: Int, t: TeclasDeMemoria = TeclasDeMemoria()): IntArray =
         IntArray(segundos * 1000 / seg) { t.mascaraEn(f, it.toLong() * seg + 10L) }
 
     @Test fun `una seccion calma usa una sola tecla`() {
@@ -44,15 +62,76 @@ class TeclasDeMemoriaTest {
         for (x in m) assertEquals(1, Integer.bitCount(x))
     }
 
-    @Test fun `una seccion media usa dos teclas`() {
+    @Test fun `una seccion media usa dos o tres teclas`() {
         val m = mascaras(Fuente(cancion(60, intArrayOf(5, 4, 3))), 60)
-        for (x in m) assertEquals(2, Integer.bitCount(x))
+        for (x in m) assertTrue(Integer.bitCount(x) in 2..3)
     }
 
-    @Test fun `una seccion intensa usa tres teclas pero descansa de vez en cuando`() {
+    @Test fun `un grave constante no tapa a los medios y agudos que tienen notas propias`() {
+        val f = Fuente(cancion(60, intArrayOf(12, 4, 5)))
+        for (x in mascaras(f, 60)) assertTrue(x == 7 || Integer.bitCount(x) == 2)
+        assertEquals(7, mascaras(f, 60)[0])
+        val sinAgudos = mascaras(Fuente(cancion(60, intArrayOf(12, 4, 0))), 60)
+        for (x in sinAgudos) assertEquals(3, x)
+        val sinMedios = mascaras(Fuente(cancion(60, intArrayOf(12, 0, 4))), 60)
+        for (x in sinMedios) assertEquals(5, x)
+    }
+
+    @Test fun `un tramo con agudos propios entra aunque el grave domine`() {
+        val notas = ArrayList<Pair<Int, Int>>(cancion(30, intArrayOf(12, 0, 0)))
+        for (s in 3 until 6) for (i in 0 until 4) notas.add(s * seg + i * 700 + 11 to 2)
+        val f = Fuente(notas)
+        val t = TeclasDeMemoria()
+        for (s in 3 until 6) assertEquals(5, t.mascaraEn(f, s.toLong() * seg + 10L))
+        assertEquals(1, t.mascaraEn(f, 8L * seg + 10L))
+        assertEquals(1, t.mascaraEn(f, 1L * seg + 10L))
+    }
+
+    @Test fun `las teclas con notas propias no pasan del tope global ni de tres`() {
+        val f = Fuente(cancion(30, intArrayOf(12, 6, 6)))
+        for (x in mascaras(f, 30)) assertTrue(Integer.bitCount(x) <= 3)
+        val f2 = Fuente(cancion(30, intArrayOf(20, 15, 15)))
+        for (x in mascaras(f2, 30)) assertEquals(1, Integer.bitCount(x))
+    }
+
+    @Test fun `una seccion intensa con tres teclas propias usa las tres`() {
         val m = mascaras(Fuente(cancion(120, intArrayOf(8, 8, 8))), 120)
-        assertTrue(m.count { Integer.bitCount(it) == 3 } > m.size / 2)
-        assertTrue(m.count { Integer.bitCount(it) == 2 } >= m.size / 5)
+        for (i in 0 until 4) assertEquals(7, m[i])
+        assertTrue(m.count { it == 7 } > m.size / 2)
+    }
+
+    @Test fun `con tres teclas propias descansa a dos teclas tras cuatro segmentos seguidos`() {
+        val m = mascaras(Fuente(cancion(120, intArrayOf(8, 8, 8))), 120)
+        var racha = 0
+        var descansos = 0
+        for (x in m) {
+            racha = if (Integer.bitCount(x) == 3) racha + 1 else 0
+            if (Integer.bitCount(x) == 2) descansos++
+            assertTrue(racha <= TeclasDeMemoria.RACHA_MAXIMA_CON_TODAS_PROPIAS)
+        }
+        assertTrue(descansos >= 1)
+    }
+
+    @Test fun `el descanso se queda con las dos teclas mas fuertes`() {
+        val m = mascaras(Fuente(cancion(60, intArrayOf(12, 5, 4))), 60)
+        val descanso = m.first { Integer.bitCount(it) == 2 }
+        assertEquals(1, descanso and 1)
+        assertEquals(0, descanso and 4)
+    }
+
+    @Test fun `una tecla solo con notas sin confirmar no consigue carril`() {
+        val ruido = HashSet<Int>()
+        val notas = cancion(60, intArrayOf(6, 4, 4))
+        for ((t, k) in notas) if (k == 2) ruido.add(t)
+        val f = FuenteConRuido(notas, ruido)
+        for (x in mascaras(f, 60)) assertEquals(0, x and 4)
+        val sinRuido = mascaras(Fuente(notas), 60)
+        assertTrue(sinRuido.any { it and 4 != 0 })
+    }
+
+    @Test fun `con tres teclas apenas propias el piano descansa de vez en cuando`() {
+        val m = mascaras(Fuente(cancion(120, intArrayOf(5, 5, 2))), 120)
+        assertTrue(m.count { Integer.bitCount(it) == 3 } >= 1)
         var racha = 0
         for (x in m) {
             racha = if (Integer.bitCount(x) == 3) racha + 1 else 0

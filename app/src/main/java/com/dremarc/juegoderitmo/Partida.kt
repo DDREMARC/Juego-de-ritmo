@@ -705,6 +705,8 @@ class Partida(
         carrilDelFalloPendiente = carril
     }
 
+    val mejorRachaFinal: Int get() = max(mejorRacha, notas.mejorRacha)
+
     val ventanaGreatMs: Double get() = JuegoDeNotas.VENTANA_BIEN_MS
 
     fun ventanaCompletaDeCaidaMs(): Double = FRACCION_DE_PRECISION_DE_CAIDA * caidas.duracionDeCaidaS * 1000.0
@@ -825,6 +827,7 @@ class Partida(
         edadActual = edadDelAudioMs.coerceIn(0f, 80f)
         choqueAhora = false
         esquivaAhora = false
+        if (falloDeTocarPendiente) notas.romperRacha()
         falloDeNotaAhora = falloDeTocarPendiente
         carrilDelFalloAhora = if (falloDeTocarPendiente) carrilDelFalloPendiente else -1
         falloDeTocarPendiente = false
@@ -1774,6 +1777,7 @@ class Partida(
             } else if (!retencionConfirmada[banda] && !retencionFallida[banda] && segundosSostenida[banda] >= SEGUNDOS_PARA_RETENER + SEGUNDOS_DE_PRUEBA_DE_RETENCION) {
                 retencionFallida[banda] = true
                 trazo.calificar(carril, false, trazo.inicioDelUltimo(carril))
+                notas.romperRacha()
                 falloDeNotaAhora = true
                 carrilDelFalloAhora = carril
                 falloDelCarrilAhora[carril] = true

@@ -423,7 +423,7 @@ class FusionDeNotasTest {
 
     @Test
     fun entreSaltaNotasDeUnVotoCuandoSeEscuchoTresVeces() {
-        val base = tren(1000, 5000)
+        val base = tren(1000, 5000, 100)
         val votos = ByteArray(base.cantidad) { if (it % 2 == 0) 3 else 1 }
         val ti = IntArray(64)
         val te = ByteArray(64)

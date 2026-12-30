@@ -3,6 +3,8 @@ package com.dremarc.juegoderitmo
 import kotlin.math.pow
 
 object CascadaDelPiano {
+    const val PISO = 0.15f
+    const val CIMA = 1f
     const val PROFUNDIDAD_MAXIMA = 1.1f
     const val PENDIENTE_FINAL = 0.08f
     const val DESCENSO_ATRAS = 0.6f
