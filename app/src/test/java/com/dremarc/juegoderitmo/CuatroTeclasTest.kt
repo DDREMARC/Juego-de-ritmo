@@ -48,6 +48,7 @@ class CuatroTeclasTest {
             it.conPortal = false
             it.modo.empezarEn(Escena.PRIMERA_PERSONA)
             it.guardadas = fuente
+            it.ofertaAutomatica = false
         }
         val g = BooleanArray(3)
         var pos = 0.0

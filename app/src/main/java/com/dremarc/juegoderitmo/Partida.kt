@@ -299,6 +299,10 @@ class Partida(
     private val lider = LiderDeBanda()
     private val liderDeMemoria = TeclasDeMemoria()
     val teclas = NivelDeTeclas()
+    val separacion = SeparacionConDedos()
+    var ofertaAutomatica = NivelDeTeclas.OFERTA_AUTOMATICA
+    private val toquesDeLaSeparacion = DoubleArray(2) { Double.NEGATIVE_INFINITY }
+    private var cuentaDeToquesDeLaSeparacion = 0
     private val divisionDeMedios = DivisionDeMedios()
     private val sostenidaPorCompletar = BooleanArray(CARRILES_DEL_JUEGO)
     private val sostenidaTomadaPerfecta = BooleanArray(CARRILES_DEL_JUEGO)
@@ -452,6 +456,8 @@ class Partida(
         ultimaCuracionMs = Double.NEGATIVE_INFINITY
         limpiarElPiano()
         teclas.reiniciar()
+        separacion.reiniciar()
+        cuentaDeToquesDeLaSeparacion = 0
         restoDeMultiplicador = 0f
         preguntaPorSilenciaHecha = false
         sobreElRastro = false
@@ -545,7 +551,7 @@ class Partida(
             if (tapHuerfano[carril] == Double.NEGATIVE_INFINITY) {
                 tapHuerfano[carril] = tiempoMs
                 tapHuerfanoEnRafaga[carril] = enRafaga
-            } else if (usandoGuardadas) {
+            } else if (usandoGuardadas && !(carril == 1 && separacion.ocupada)) {
                 avisarMal(carril)
             }
             ultimoMaloPorCarrilMs[carril] = tiempoMs
@@ -556,6 +562,75 @@ class Partida(
         }
         if (resultado == Acierto.NADA && carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) registrarGestoDeLasTresTeclas(carril)
         return resultado
+    }
+
+    private fun separacionPermitida(): Boolean =
+        SeparacionConDedos.GESTO_ABRIR_DEDOS_ACTIVO && juegoActivo && modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO &&
+            carrilesActivos >= 3 && !hayCuatroTeclas && modo.segundosEnElModo >= SeparacionConDedos.SEGUNDOS_MINIMOS_DE_PIANO &&
+            ((teclas.estado == NivelDeTeclas.Estado.TRES && !teclas.armado && !teclas.anunciando) || teclas.manual)
+
+    fun separacionAlTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, juzgada: Boolean) {
+        val antes = separacion.ocupada
+        separacion.alTocar(dedo, x, y, tiempoMs, ancho, alto, separacionPermitida(), juzgada)
+        if (separacion.ocupada && (!antes || separacion.evaluando)) {
+            if (cuentaDeToquesDeLaSeparacion < 2) toquesDeLaSeparacion[cuentaDeToquesDeLaSeparacion++] = trazo.inicioDelUltimo(1)
+        }
+        if (!separacion.ocupada) cuentaDeToquesDeLaSeparacion = 0
+        aplicarSeparacion()
+    }
+
+    fun separacionAlMover(dedo: Int, x: Float, y: Float) {
+        separacion.alMover(dedo, x, y, tiempoMs)
+        aplicarSeparacion()
+    }
+
+    fun separacionAlSoltar(dedo: Int) {
+        separacion.alSoltar(dedo, tiempoMs)
+        if (!separacion.ocupada) cuentaDeToquesDeLaSeparacion = 0
+        aplicarSeparacion()
+    }
+
+    private fun aplicarSeparacion() {
+        if (separacion.evaluando && !teclas.manual) teclas.empezarManual()
+        if (separacion.evaluando) teclas.moverManual(separacion.progreso)
+        if (separacion.consumirCompletada()) {
+            teclas.completarManual()
+            consumirToquesDeLaSeparacion()
+        }
+        if (separacion.consumirCancelada()) teclas.cancelarManual()
+    }
+
+    private fun consumirToquesDeLaSeparacion() {
+        for (i in 0 until cuentaDeToquesDeLaSeparacion) trazo.perdonar(1, toquesDeLaSeparacion[i])
+        cuentaDeToquesDeLaSeparacion = 0
+        tapHuerfano[1] = Double.NEGATIVE_INFINITY
+        tapHuerfanoEnRafaga[1] = false
+        ultimoMaloPorCarrilMs[1] = Double.NEGATIVE_INFINITY
+        falloPendientePorCarril[1] = false
+        if (carrilDelFalloPendiente == 1) {
+            falloDeTocarPendiente = false
+            carrilDelFalloPendiente = -1
+        }
+    }
+
+    private fun hayNotasCercaDeLosMedios(): Boolean {
+        for (i in 0 until notas.cantidad) {
+            if (notas.estado(i) != JuegoDeNotas.PENDIENTE || notas.carril(i) != 1) continue
+            val faltan = notas.tiempo(i) - tiempoMs
+            if (faltan >= -JuegoDeNotas.VENTANA_BIEN_MS && faltan <= MS_SIN_NOTAS_PARA_EL_GESTO) return true
+        }
+        return false
+    }
+
+    private fun atenderAnuncioDelCuarto() {
+        if (!teclas.anunciando) return
+        if (fase != FaseDePartida.JUGANDO || modo.transitando || !modo.enPrimeraPersona) {
+            teclas.cancelarAnuncio()
+            return
+        }
+        if (!teclas.listaParaSubirSola()) return
+        if (!hayNotasCercaDeLosMedios() && !separacion.ocupada) teclas.subirSolo()
+        else if (teclas.segundosAnunciando >= NivelDeTeclas.ESPERA_MAXIMA_SEGUNDOS) teclas.cancelarAnuncio()
     }
 
     private fun registrarGestoDeLasTresTeclas(carril: Int) {
@@ -1455,6 +1530,8 @@ class Partida(
     private fun limpiarElPiano() {
         pianoPreparado = false
         teclas.reiniciar()
+        separacion.reiniciar()
+        cuentaDeToquesDeLaSeparacion = 0
         divisionDeMedios.reiniciar()
         sostenidaPorCompletar.fill(false)
         sostenidaTomadaPerfecta.fill(false)
@@ -1585,17 +1662,20 @@ class Partida(
             for (k in 0 until CARRILES_DEL_JUEGO) ultimoGolpeOidoPorCarrilMs[k] = tiempoMs
         }
         teclas.avanzar(segundos)
+        separacion.avanzar(tiempoMs, separacionPermitida())
+        aplicarSeparacion()
+        atenderAnuncioDelCuarto()
         if (teclas.llegoACuatroAhora) alLlegarACuatro()
         liderDeMemoria.topeDeNotasPorSegundo = if (teclas.hayCuatro) TOPE_DE_NOTAS_CON_CUATRO else TeclasDeMemoria.MAX_NOTAS_POR_SEGUNDO
         if (fase == FaseDePartida.JUGANDO && teclas.puedeOfrecer() &&
-            modo.segundosEnElModo >= SEGUNDOS_MINIMOS_PARA_CUATRO && notas.racha >= RACHA_PARA_CUATRO && !hayNotasCercaDeLasTresTeclas()
+            modo.segundosEnElModo >= SEGUNDOS_MINIMOS_PARA_CUATRO && notas.racha >= RACHA_PARA_CUATRO && !hayNotasCercaDeLasTresTeclas() && !separacion.ocupada
         ) {
             if (carrilesActivos < RutaDeToques.CARRILES_DEL_PIANO) {
                 carrilesActivos = RutaDeToques.CARRILES_DEL_PIANO
                 subioDeNivelAhora = true
                 silencioHastaPorCarrilMs[1] = tiempoMs + MS_SIN_NOTAS_TRAS_TECLA_NUEVA
             }
-            teclas.armar()
+            if (ofertaAutomatica) teclas.anunciar() else teclas.armar()
         }
         for (b in 0 until 3) nivelesDelLider[b] = alturaDeBanda(b)
         lider.avanzar(segundos, golpesDeBanda, nivelesDelLider, carrilesActivos >= 3)
@@ -1641,6 +1721,7 @@ class Partida(
         val enGracia = tiempoMs < graciaHastaMs
         for (k in 0 until CARRILES_DEL_JUEGO) {
             if (tapHuerfano[k] == Double.NEGATIVE_INFINITY || tiempoMs - tapHuerfano[k] < msParaMadurarHuerfano(k)) continue
+            if (k == 1 && separacion.ocupada) continue
             trazo.calificar(k, false, tapHuerfano[k])
             tapHuerfano[k] = Double.NEGATIVE_INFINITY
             ultimoMaloPorCarrilMs[k] = tiempoMs
