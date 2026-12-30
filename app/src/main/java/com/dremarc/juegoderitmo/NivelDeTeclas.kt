@@ -21,6 +21,15 @@ class NivelDeTeclas {
     var segundosEnElEstado = 0f
         private set
 
+    var anunciando = false
+        private set
+    var manual = false
+        private set
+    private var completandoManual = false
+    private var objetivoManual = 0f
+    var segundosAnunciando = 0f
+        private set
+
     private val toques = DoubleArray(TECLAS_DE_LA_SENAL) { Double.NEGATIVE_INFINITY }
     private var enfriamiento = ENFRIAMIENTO_INICIAL_SEGUNDOS
     private var segundosArmado = 0f
@@ -31,7 +40,9 @@ class NivelDeTeclas {
 
     val aviso: Aviso
         get() = when {
+            estado == Estado.SUBIENDO && manual -> Aviso.NINGUNO
             estado == Estado.SUBIENDO -> Aviso.SUBIENDO
+            anunciando -> Aviso.SUBIENDO
             estado == Estado.PREGUNTA -> Aviso.PREGUNTA
             armado -> Aviso.OFRECER
             else -> Aviso.NINGUNO
@@ -49,10 +60,65 @@ class NivelDeTeclas {
         segundosEnElEstado = 0f
         enfriamiento = ENFRIAMIENTO_INICIAL_SEGUNDOS
         segundosArmado = 0f
+        anunciando = false
+        segundosAnunciando = 0f
+        manual = false
+        completandoManual = false
+        objetivoManual = 0f
         olvidarToques()
     }
 
-    fun puedeOfrecer(): Boolean = estado == Estado.TRES && !armado && enfriamiento <= 0f
+    fun puedeOfrecer(): Boolean = estado == Estado.TRES && !armado && !anunciando && enfriamiento <= 0f
+
+    fun anunciar(): Boolean {
+        if (!puedeOfrecer()) return false
+        anunciando = true
+        segundosAnunciando = 0f
+        return true
+    }
+
+    fun listaParaSubirSola(): Boolean = anunciando && segundosAnunciando >= LEAD_IN_SEGUNDOS
+
+    fun subirSolo() {
+        if (!anunciando || estado != Estado.TRES) return
+        anunciando = false
+        subir()
+    }
+
+    fun cancelarAnuncio() {
+        if (!anunciando) return
+        anunciando = false
+        segundosAnunciando = 0f
+        if (estado == Estado.TRES) enfriamiento = ENFRIAMIENTO_SEGUNDOS
+    }
+
+    fun puedeSepararAMano(): Boolean = estado == Estado.TRES && !armado && !anunciando && !manual
+
+    fun empezarManual(): Boolean {
+        if (!puedeSepararAMano()) return false
+        estado = Estado.SUBIENDO
+        manual = true
+        completandoManual = false
+        objetivoManual = 0f
+        segundosEnElEstado = 0f
+        olvidarToques()
+        return true
+    }
+
+    fun moverManual(progreso: Float) {
+        if (manual && !completandoManual) objetivoManual = progreso.coerceIn(0f, 1f)
+    }
+
+    fun completarManual() {
+        if (manual) completandoManual = true
+    }
+
+    fun cancelarManual() {
+        if (!manual || completandoManual) return
+        manual = false
+        estado = Estado.TRES
+        segundosEnElEstado = 0f
+    }
 
     fun armar(): Boolean {
         if (!puedeOfrecer()) return false
@@ -92,6 +158,8 @@ class NivelDeTeclas {
 
     private fun subir() {
         estado = Estado.SUBIENDO
+        manual = false
+        completandoManual = false
         segundosEnElEstado = 0f
         armado = false
         olvidarToques()
@@ -106,12 +174,16 @@ class NivelDeTeclas {
             Estado.PREGUNTA -> segundosEnElEstado = 0f
             Estado.TRES -> {
                 armado = false
+                anunciando = false
                 olvidarToques()
             }
         }
     }
 
     private fun preguntar() {
+        manual = false
+        completandoManual = false
+        anunciando = false
         estado = Estado.PREGUNTA
         segundosEnElEstado = 0f
         armado = true
@@ -123,7 +195,22 @@ class NivelDeTeclas {
         if (segundos <= 0f) return
         segundosEnElEstado += segundos
         when (estado) {
-            Estado.SUBIENDO -> {
+            Estado.SUBIENDO -> if (manual) {
+                if (completandoManual) {
+                    division = min(1f, division + segundos / SEGUNDOS_DE_REMATE)
+                } else {
+                    val objetivo = suavizar(objetivoManual)
+                    division += (objetivo - division) * min(1f, segundos * SEGUIMIENTO_MANUAL)
+                }
+                if (division >= 0.999f) {
+                    estado = Estado.CUATRO
+                    manual = false
+                    completandoManual = false
+                    division = 1f
+                    segundosEnElEstado = 0f
+                    llegoACuatroAhora = true
+                }
+            } else {
                 division = suavizar(min(1f, segundosEnElEstado / SEGUNDOS_DE_SUBIDA))
                 if (segundosEnElEstado >= SEGUNDOS_DE_SUBIDA) {
                     estado = Estado.CUATRO
@@ -146,6 +233,7 @@ class NivelDeTeclas {
             Estado.TRES -> {
                 division = max(0f, division - segundos / SEGUNDOS_DE_UNION)
                 if (enfriamiento > 0f) enfriamiento = max(0f, enfriamiento - segundos)
+                if (anunciando) segundosAnunciando += segundos
                 if (armado) {
                     segundosArmado += segundos
                     if (segundosArmado >= ARMADO_SEGUNDOS) desarmar()
@@ -166,6 +254,11 @@ class NivelDeTeclas {
 
     companion object {
         const val TECLAS_DE_LA_SENAL = 3
+        const val OFERTA_AUTOMATICA = true
+        const val LEAD_IN_SEGUNDOS = 1.2f
+        const val ESPERA_MAXIMA_SEGUNDOS = 4f
+        const val SEGUNDOS_DE_REMATE = 0.4f
+        const val SEGUIMIENTO_MANUAL = 14f
         const val CARRILES = 4
         const val GESTO_MS = 250.0
         const val MULTIPLICADOR_CUATRO = 1.25f

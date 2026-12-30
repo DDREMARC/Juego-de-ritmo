@@ -834,7 +834,13 @@ class JuegoGdx(
                 val y = GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto)
                 when (ruta.alTocar(dedo, xPantalla, y, ancho, alto, conNotas, ranurasDelPiano(), !modo.enPrimeraPersona)) {
                     Zona.MUSICA -> puente.controlDeMusica(ruta.botonDe(dedo))
-                    Zona.NOTA -> tocarUnaNota(NivelDeTeclas.carrilDeRanura(ruta.carrilDe(dedo), partida.hayCuatroTeclas), milisegundosDelToque(dedo))
+                    Zona.NOTA -> {
+                        val carrilTocado = NivelDeTeclas.carrilDeRanura(ruta.carrilDe(dedo), partida.hayCuatroTeclas)
+                        val juzgado = tocarUnaNota(carrilTocado, milisegundosDelToque(dedo))
+                        if (carrilTocado == NivelDeTeclas.CARRIL_DE_LOS_MEDIOS && !partida.hayCuatroTeclas) {
+                            partida.separacionAlTocar(dedo, xPantalla, y, ancho, alto, juzgado != Acierto.NADA)
+                        }
+                    }
                     Zona.ARRASTRE -> {
                         if (enJuego && modo.enOla && !menu.aceptaToques) partida.tocarEnLaOla(milisegundosDelToque(dedo))
                         if (menu.aceptaToques) {
@@ -851,6 +857,9 @@ class JuegoGdx(
                     Zona.PANEL, Zona.NINGUNA -> {}
                 }
             }
+            if (tocado && enJuego && ruta.zonaDe(dedo) == Zona.NOTA && partida.separacion.ocupada) {
+                partida.separacionAlMover(dedo, xPantalla, GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto))
+            }
             if (tocado && enJuego && modo.enMonigote && ruta.zonaDe(dedo) == Zona.ARRASTRE) {
                 aplicarGesto(dedo, arbitro.alMover(dedo, xPantalla, yPantalla, ahoraMs))
             }
@@ -865,6 +874,7 @@ class JuegoGdx(
             }
             if (!tocado && dedoAntes[dedo]) {
                 if (enJuego && modo.enMonigote) aplicarGesto(dedo, arbitro.alSoltar(dedo, xPrevioDelDedo[dedo], yPrevioDelDedo[dedo], ahoraMs))
+                if (ruta.zonaDe(dedo) == Zona.NOTA) partida.separacionAlSoltar(dedo)
                 ruta.alSoltar(dedo)
                 if (dedo == dedoDeArrastre) {
                     dedoDeArrastre = -1
@@ -1020,8 +1030,8 @@ class JuegoGdx(
         return marcaDelCuadroMs + (nanos - marcaDelCuadroNanos) / 1_000_000.0
     }
 
-    private fun tocarUnaNota(carril: Int, tapMs: Double) {
-        partida.tocarNota(carril, tapMs)
+    private fun tocarUnaNota(carril: Int, tapMs: Double): Acierto {
+        return partida.tocarNota(carril, tapMs)
     }
 
     private fun tocarBoton(x: Float, y: Float) {
