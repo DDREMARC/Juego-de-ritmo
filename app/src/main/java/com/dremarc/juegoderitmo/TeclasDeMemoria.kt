@@ -113,13 +113,25 @@ class TeclasDeMemoria(
             else -> 1
         }.coerceAtMost(maximoDeTeclas.coerceIn(1, 3))
         var elegidas = if (candidatas == 0) 0 else 1
-        while (elegidas < candidatas && elegidas < quiero) {
-            val k = orden[elegidas]
-            if (cuentas[k] < MIN_NOTAS_PARA_SUMARSE || puntajes[k] < FRACCION_MINIMA_DEL_MEJOR * puntajes[orden[0]]) break
+        val maxTeclas = maximoDeTeclas.coerceIn(1, 3)
+        for (i in 1 until candidatas) {
+            if (elegidas >= maxTeclas) break
+            val k = orden[i]
+            val propia = cuentas[k] * 1000f / segmentoMs >= NOTAS_POR_SEGUNDO_PROPIAS
+            val admitida = if (propia) {
+                puntajes[k] >= FRACCION_MINIMA_DE_UNA_PROPIA * puntajes[orden[0]]
+            } else {
+                elegidas < quiero && cuentas[k] >= MIN_NOTAS_PARA_SUMARSE && puntajes[k] >= FRACCION_MINIMA_DEL_MEJOR * puntajes[orden[0]]
+            }
+            if (!admitida) continue
+            orden[i] = orden[elegidas]
+            orden[elegidas] = k
             elegidas++
         }
-        if (elegidas >= 3) {
-            if (rachaDeTodas >= RACHA_MAXIMA_CON_TODAS) elegidas = 2
+        if (elegidas >= 3 && rachaDeTodas >= RACHA_MAXIMA_CON_TODAS) {
+            var todasPropias = true
+            for (i in 0 until 3) if (cuentas[orden[i]] * 1000f / segmentoMs < NOTAS_POR_SEGUNDO_PROPIAS) todasPropias = false
+            if (!todasPropias) elegidas = 2
         }
         while (elegidas > 1) {
             var suma = 0
@@ -169,5 +181,7 @@ class TeclasDeMemoria(
         private const val DECAIMIENTO = 0.85f
         private const val INERCIA_DE_LA_PREVIA = 1.15f
         private const val FRACCION_MINIMA_DEL_MEJOR = 0.25f
+        private const val FRACCION_MINIMA_DE_UNA_PROPIA = 0.1f
+        private const val NOTAS_POR_SEGUNDO_PROPIAS = 1f
     }
 }

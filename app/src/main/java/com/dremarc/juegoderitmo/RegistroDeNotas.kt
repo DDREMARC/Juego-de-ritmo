@@ -27,6 +27,29 @@ class NotasGuardadas(
 
     fun conocida(): Boolean = escuchas >= ESCUCHAS_PARA_CONOCER
 
+    @Volatile private var confirmadasPorSegundo: IntArray? = null
+
+    private fun hayConfirmadasCerca(i: Int, minimo: Int, v: ByteArray): Boolean {
+        var c = confirmadasPorSegundo
+        if (c == null) {
+            val ultimo = if (cantidad > 0) tiempos[cantidad - 1] / 1000 else 0
+            c = IntArray((ultimo + 3) * CLAVES_DE_TECLA)
+            for (j in 0 until cantidad) {
+                if (v[j] >= minimo) c[(tiempos[j] / 1000) * CLAVES_DE_TECLA + (teclas[j].toInt() and 3)]++
+            }
+            confirmadasPorSegundo = c
+        }
+        val s = tiempos[i] / 1000
+        val k = teclas[i].toInt() and 3
+        var suma = 0
+        for (d in -1..1) {
+            val x = s + d
+            if (x < 0 || (x + 1) * CLAVES_DE_TECLA > c.size) continue
+            suma += c[x * CLAVES_DE_TECLA + k]
+        }
+        return suma >= CONFIRMADAS_PARA_FILTRAR
+    }
+
     fun primeroDesde(ms: Int): Int {
         var lo = 0
         var hi = cantidad
@@ -54,7 +77,7 @@ class NotasGuardadas(
         val v = votos
         val minimo = if (v == null) 0 else votosMinimos
         while (i < cantidad && n < max && tiempos[i] < fin) {
-            if (minimo > 0 && v != null && v[i] < minimo) {
+            if (minimo > 0 && v != null && v[i] < minimo && hayConfirmadasCerca(i, minimo, v)) {
                 i++
                 continue
             }
@@ -90,6 +113,8 @@ class NotasGuardadas(
         const val MAX_UNIDADES_DE_DURACION = 255
         const val MIN_SOSTENIDA_MS = 250
         const val ESCUCHAS_PARA_CONOCER = 3
+        const val CONFIRMADAS_PARA_FILTRAR = 2
+        private const val CLAVES_DE_TECLA = 4
 
         fun cuantizar(ms: Long): Int {
             if (ms < MIN_SOSTENIDA_MS) return 0
