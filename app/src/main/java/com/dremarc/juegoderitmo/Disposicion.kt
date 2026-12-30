@@ -4,6 +4,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 object Disposicion {
+    const val VIDA_X = 0.017f
+    const val VIDA_ANCHO = 0.016f
+    const val VIDA_ABAJO = 0.47f
+    const val VIDA_ALTO = 0.29f
     const val Y_TITULO = 0.93f
     const val Y_VERSION = 0.814f
     const val Y_BOTON_PRINCIPAL = 0.634f
@@ -42,6 +46,9 @@ object Disposicion {
 
     fun inicioDelAviso(izquierdo: Float, d: Float, derechaDeLaVida: Float): Float =
         max(izquierdo + 32f * d, derechaDeLaVida + 14f * d)
+
+    fun inicioDelAvisoSobreBotones(inicio: Float, derechaDeLosBotones: Float, visibles: Boolean, d: Float): Float =
+        if (visibles) max(inicio, derechaDeLosBotones + 8f * d) else inicio
 
     fun anchoDelAvisoCentrado(centro: Float, izquierda: Float, derecha: Float, minimo: Float): Float {
         val ancho = 2f * min(centro - izquierda, derecha - centro)
