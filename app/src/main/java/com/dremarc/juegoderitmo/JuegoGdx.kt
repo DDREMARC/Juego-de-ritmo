@@ -71,6 +71,9 @@ class JuegoGdx(
     private val etiquetasDeTeclas = Array(RutaDeToques.CARRILES) { TextoEnCache() }
     private val textoDelAviso = TextoEnCache()
     private val pistas = PistasDeModo(puente)
+    private val duracionDeAvisos = DuracionDeAvisos()
+    private val columnaDeAvisos = ColumnaDeAvisos()
+    private val textoDelAvisoLateral = TextoEnCache()
     private val textoDeMemoriaEnCache = TextoEnCache()
     private val textoDeCalibracionTitulo = TextoEnCache()
     private val textoDeCalibracionAyuda = TextoEnCache()
@@ -672,6 +675,7 @@ class JuegoGdx(
         val hercios = Gdx.graphics.displayMode.refreshRate
         calidad.ajustarPeriodo(if (hercios >= 20) 1f / hercios else CalidadAdaptativa.PERIODO_MINIMO)
         ciclo.empezarPartida()
+        duracionDeAvisos.reiniciar()
         menu.jugar()
         ciclo.jugando = true
         tocando = false
@@ -681,6 +685,7 @@ class JuegoGdx(
     private fun volverAlMenu() {
         if (!menu.irAlMenu()) return
         ciclo.empezarPartida()
+        duracionDeAvisos.reiniciar()
         ciclo.jugando = false
         tocando = false
     }
@@ -734,6 +739,7 @@ class JuegoGdx(
     private fun volverDesdeElJuego() {
         if (!menu.salirDelJuego()) return
         ciclo.empezarPartida()
+        duracionDeAvisos.reiniciar()
         ciclo.jugando = false
         tocando = false
         dedoDeArrastre = -1
@@ -3134,14 +3140,30 @@ class JuegoGdx(
                 !oyendo -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
                 partida.fase == FaseDePartida.CALMA -> textoDeCalmaEnCache.de(modo.escena, ciclo.memoria.porcentajeCapturado, ciclo.memoria.activa)
-                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.SUBIENDO -> TEXTO_SUBIENDO
-                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.PREGUNTA -> TEXTO_PREGUNTA_CUATRO
-                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.OFRECER -> TEXTO_OFRECER_CUATRO
-                verPista && pistaDelModo == ClavesDePista.NAVE -> TEXTO_NAVE
-                verPista && pistaDelModo == ClavesDePista.OLA -> TEXTO_OLA
-                verPista && pistaDelModo == ClavesDePista.MONIGOTE -> TEXTO_MONIGOTE
-                modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_TECLA_NUEVA -> TEXTO_PIANO_NUEVA
-                verPista && pistaDelModo == ClavesDePista.PIANO -> if (partida.carrilesActivos < 3) TEXTO_PIANO_BLOQUEADA else TEXTO_PIANO
+                else -> ""
+            }
+            val claveDeAviso = if (aviso.isNotEmpty()) 0 else when {
+                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.SUBIENDO -> DuracionDeAvisos.SUBIENDO
+                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.PREGUNTA -> DuracionDeAvisos.PREGUNTA
+                modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.OFRECER -> DuracionDeAvisos.OFRECER
+                verPista && pistaDelModo == ClavesDePista.NAVE -> DuracionDeAvisos.NAVE
+                verPista && pistaDelModo == ClavesDePista.OLA -> DuracionDeAvisos.OLA
+                verPista && pistaDelModo == ClavesDePista.MONIGOTE -> DuracionDeAvisos.MONIGOTE
+                modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_TECLA_NUEVA -> DuracionDeAvisos.TECLA_NUEVA
+                verPista && pistaDelModo == ClavesDePista.PIANO -> if (partida.carrilesActivos < 3) DuracionDeAvisos.PIANO_BLOQUEADO else DuracionDeAvisos.PIANO
+                else -> 0
+            }
+            val alfaDelAvisoLimitado = duracionDeAvisos.avanzar(claveDeAviso, min(Gdx.graphics.deltaTime, 0.1f))
+            val avisoLimitado = when (claveDeAviso) {
+                DuracionDeAvisos.SUBIENDO -> TEXTO_SUBIENDO
+                DuracionDeAvisos.PREGUNTA -> TEXTO_PREGUNTA_CUATRO
+                DuracionDeAvisos.OFRECER -> TEXTO_OFRECER_CUATRO
+                DuracionDeAvisos.NAVE -> TEXTO_NAVE
+                DuracionDeAvisos.OLA -> TEXTO_OLA
+                DuracionDeAvisos.MONIGOTE -> TEXTO_MONIGOTE
+                DuracionDeAvisos.TECLA_NUEVA -> TEXTO_PIANO_NUEVA
+                DuracionDeAvisos.PIANO -> TEXTO_PIANO
+                DuracionDeAvisos.PIANO_BLOQUEADO -> TEXTO_PIANO_BLOQUEADA
                 else -> ""
             }
             val derechaDeLaVida = margenIzquierdo + ancho * VIDA_X + max(8f * d, ancho * VIDA_ANCHO)
@@ -3151,6 +3173,10 @@ class JuegoGdx(
             val derechaDelAviso = ruta.panelIzquierda - 32f * d
             val xCentrado = Disposicion.inicioDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
             val anchoCentrado = Disposicion.anchoDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
+            if (avisoLimitado.isNotEmpty() && alfaDelAvisoLimitado > 0f) {
+                UbicacionDeBotones.columnaDeAvisos(columnaDeAvisos, ancho, alto, margenDerecho, ruta.panelAbajo, fuentePequena.lineHeight, LINEAS_DEL_AVISO_LATERAL, d)
+                if (columnaDeAvisos.ancho > 60f * d) textoDelAvisoLateral.dibujar(lote, fuentePequena, avisoLimitado, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * alfaDelAvisoLimitado * hud, columnaDeAvisos.x, columnaDeAvisos.arriba, columnaDeAvisos.ancho, Align.right, true)
+            }
             if (aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * hud, xCentrado, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoCentrado, Align.center, true)
             val xDeTextos = margenIzquierdo + 24f * d
             textoDePuntosEnCache.dibujar(lote, fuentePequena, textoDePuntos, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 38f * d, ancho, Align.left, false)
@@ -3525,6 +3551,7 @@ class JuegoGdx(
         const val Y_DE_LA_PALABRA = 0.30f
         const val SUBIDA_DE_LA_PALABRA = 0.07f
         const val ALFA_DEL_AVISO = 0.75f
+        const val LINEAS_DEL_AVISO_LATERAL = 5
         const val ALFA_DE_LA_CAPTURA = 0.6f
         const val VIDA_BRILLO_SEGUNDOS = 0.45f
         const val MS_MAXIMOS_DE_EDAD_DEL_TOQUE = 200.0

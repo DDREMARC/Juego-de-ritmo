@@ -3,6 +3,12 @@ package com.dremarc.juegoderitmo
 import kotlin.math.max
 import kotlin.math.min
 
+class ColumnaDeAvisos {
+    var x = 0f
+    var arriba = 0f
+    var ancho = 0f
+}
+
 class ColocacionDeBotones {
     var volverX = 0f
     var volverY = 0f
@@ -43,6 +49,17 @@ object UbicacionDeBotones {
         max(ancho * 0.5f - RutaDeToques.ANCHO_DE_PISTA * ancho * 0.2f, margenIzquierdo + 150f * d)
 
     fun derechaDeLaCapturaEnJuego(panelIzquierda: Float, d: Float): Float = panelIzquierda - 16f * d
+
+    fun columnaDeAvisos(c: ColumnaDeAvisos, ancho: Float, alto: Float, margenDerecho: Float, panelAbajo: Float, alturaDeLinea: Float, lineas: Int, d: Float) {
+        val arriba = panelAbajo - 6f * d
+        val abajo = arriba - alturaDeLinea * lineas
+        val borde = bordeIzquierdoDeLaPista((abajo / alto).coerceAtLeast(RutaDeToques.BANDA_DE_NOTAS), ancho)
+        val derecha = ancho - margenDerecho - 12f * d
+        val izquierda = ancho - borde + HOLGURA_DE_LA_PISTA_DP * d
+        c.arriba = arriba
+        c.x = izquierda
+        c.ancho = max(0f, derecha - izquierda)
+    }
 
     fun colocar(
         c: ColocacionDeBotones, ancho: Float, alto: Float, margenSuperior: Float, d: Float, xMinimo: Float,

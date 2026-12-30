@@ -160,4 +160,47 @@ class UbicacionDeBotonesTest {
         assertEquals(116f, Disposicion.inicioDelAvisoSobreBotones(40f, 100f, true, 2f), 0.001f)
         assertEquals(140f, Disposicion.inicioDelAvisoSobreBotones(140f, 100f, true, 2f), 0.001f)
     }
+
+    @Test
+    fun laColumnaDeAvisosQuedaFueraDeLasTeclasLasNotasYElPanel() {
+        for (dp in altosEnDp) for (r in proporciones) {
+            val alto = dp * d
+            val ancho = alto * r
+            val ruta = RutaDeToques()
+            ruta.configurarPanel(ancho, alto, 0f, 0f, d)
+            val linea = 0.9f * 16f * d
+            val col = ColumnaDeAvisos()
+            UbicacionDeBotones.columnaDeAvisos(col, ancho, alto, 0f, ruta.panelAbajo, linea, 5, d)
+            assertTrue("ancho $dp x $r", col.ancho >= 60f * d)
+            val caja = Rect(col.x, col.x + col.ancho, col.arriba - linea * 5, col.arriba)
+            val prohibidos = ArrayList<Rect>(teclas(ancho, alto))
+            for (carriles in 3..4) prohibidos.addAll(notasDelCarrilDerecho(ancho, alto, carriles))
+            for (p in prohibidos) assertFalse("cruce $dp x $r", caja.seCruza(p))
+            assertFalse(caja.seCruza(Rect(ruta.panelIzquierda, ancho, ruta.panelAbajo, alto)))
+        }
+    }
+
+    private fun notasDelCarrilDerecho(ancho: Float, alto: Float, carriles: Int): List<Rect> {
+        val lista = ArrayList<Rect>()
+        val rxTecla = RutaDeToques.mediaAnchoDeTecla(ancho, carriles)
+        val ryTecla = RutaDeToques.mediaAltoDeTecla(alto)
+        val cyTecla = RutaDeToques.yCentroDeTecla(alto)
+        val u = carriles - 1
+        val teclaX = RutaDeToques.centroDeCarril(u, ancho, carriles)
+        val carril = RutaDeToques.yDeCarril(u, carriles)
+        for (i in 0..40) {
+            val p = i / 40f
+            val h = CascadaDelPiano.altura(1f - p)
+            val fs = CascadaDelPiano.escalaDeAltura(h)
+            val fx = ancho * (0.5f + (carril - 0.5f) * RutaDeToques.ANCHO_DE_PISTA * fs)
+            val fy = alto * (CascadaDelPiano.PISO + (CascadaDelPiano.CIMA - CascadaDelPiano.PISO) * h)
+            val x = fx + (teclaX - fx) * p * p
+            val y = fy + (cyTecla - fy) * p * p
+            val tamano = 0.55f * (0.35f + 0.65f * (fs / CascadaDelPiano.ESCALA_CERCA).coerceIn(0.3f, 1.2f))
+            val rx = max(3f * d, rxTecla * tamano)
+            val ry = max(3f * d, ryTecla * tamano)
+            lista.add(Rect(x - rx, x + rx, y - ry, y + ry))
+        }
+        return lista
+    }
 }
