@@ -1416,7 +1416,7 @@ class JuegoGdx(
         if (partida.fase == FaseDePartida.TERMINADA && faseAnterior != FaseDePartida.TERMINADA) {
             val total = partida.segundosJugados.toInt()
             textoDeTiempo = "Tiempo: ${total / 60}:${(total % 60).toString().padStart(2, '0')}"
-            textoFinal = "Puntos: ${partida.puntos}   ·   Esquivadas: ${partida.esquivadas}   ·   Mejor racha: ${partida.mejorRacha}" +
+            textoFinal = "Puntos: ${partida.puntos}   ·   Esquivadas: ${partida.esquivadas}   ·   Mejor racha: ${partida.mejorRachaFinal}" +
                 (if (partida.notas.aciertos + partida.notas.fallos > 0) "   ·   Notas: ${partida.notas.aciertos}" else "")
         }
         val notas = partida.notas

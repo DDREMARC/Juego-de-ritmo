@@ -158,6 +158,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     private var buckets = 0
     private var desordenado = false
     private var ultimaMarca = -1L
+    private var ultimaPosicionVista = -1L
     var cantidad = 0
         private set
 
@@ -172,6 +173,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         cantidad = 0
         desordenado = false
         ultimaMarca = -1L
+        ultimaPosicionVista = -1L
         java.util.Arrays.fill(ultimaPorTecla, Long.MIN_VALUE / 2)
         java.util.Arrays.fill(abierta, -1)
     }
@@ -205,6 +207,18 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
             }
         }
         marcar(posMs)
+        ultimaPosicionVista = posMs
+        if (u >= 0L && posMs > u && posMs - u <= MAX_HUECO_MS) cerrarCola()
+    }
+
+    fun cerrarCola() {
+        val p = ultimaPosicionVista
+        if (buckets == 0 || p < 0L || duracion - p > COLA_MS) return
+        var b = (p / BUCKET_MS).toInt()
+        while (b < buckets) {
+            marcarBucket(b)
+            b++
+        }
     }
 
     fun cortar() {
@@ -298,6 +312,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         const val GRACIA_DE_SOSTENIDO_MS = 120L
         const val BUCKET_MS = 1000L
         const val MAX_HUECO_MS = 2500L
+        const val COLA_MS = 3000L
         const val MAX_DURACION_MS = 30L * 60L * 1000L
     }
 }

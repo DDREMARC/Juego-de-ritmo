@@ -139,6 +139,7 @@ class MemoriaDeLaCancion(
     private val golpeHoraMs = DoubleArray(RegistroDeNotas.TECLAS) { Double.NaN }
     private val golpePosMs = LongArray(RegistroDeNotas.TECLAS)
     private val golpeUsado = BooleanArray(RegistroDeNotas.TECLAS)
+    private val umbralDeSostenido = UmbralDeSostenido()
     private var ultimaHoraMs = Double.NaN
     private var oyendoAhora = false
     private var sinMusica = false
@@ -306,6 +307,7 @@ class MemoriaDeLaCancion(
                 if (!golpes[t]) continue
                 if (!sinMusica) {
                     registro.onHit(pos, t)
+                    umbralDeSostenido.nuevoGolpe(t)
                     golpeHoraMs[t] = horaMs - edadMs
                     golpePosMs[t] = pos
                     golpeUsado[t] = false
@@ -314,7 +316,7 @@ class MemoriaDeLaCancion(
             }
         }
         if (!sinMusica && niveles != null && niveles.size >= RegistroDeNotas.TECLAS) {
-            for (t in 0 until RegistroDeNotas.TECLAS) registro.alNivel(pos, t, niveles[t] >= UMBRAL_DE_NIVEL_SOSTENIDO)
+            for (t in 0 until RegistroDeNotas.TECLAS) registro.alNivel(pos, t, umbralDeSostenido.alto(t, niveles[t]))
         }
         if (g != null) refrescarHisteresis()
     }
@@ -366,6 +368,7 @@ class MemoriaDeLaCancion(
         ritmoGuardado = null
         ultimaPosicionMs = 0L
         registro.iniciar(dur)
+        umbralDeSostenido.reiniciar()
         alineador.reiniciar()
         alineadaEstaEscucha = false
         caidaTrasAlinear = false
@@ -413,6 +416,7 @@ class MemoriaDeLaCancion(
         cancionActiva = false
         val alineada = guardadas != null && alineador.confianza >= UMBRAL_DE_CONFIANZA
         val desfase = alineador.desfaseMs
+        registro.cerrarCola()
         val extiende = !alineada && alineadaAlgunaVez && guardadas != null && porcentajeGuardado < 100 && registro.cantidad > 0
         val desfaseDeExtension = desfaseBueno
         alineadaAlgunaVez = false
@@ -527,7 +531,6 @@ class MemoriaDeLaCancion(
         const val USANDO = 3
         const val UMBRAL_DE_CONFIANZA = 0.4f
         const val UMBRAL_DE_ALINEACION_FIRME = 0.6f
-        const val UMBRAL_DE_NIVEL_SOSTENIDO = 0.5f
         const val MAX_CONFIRMADAS = 2048
         const val MINIMO_DE_NOTAS = 20
         const val COBERTURA_MINIMA = 0.3f
