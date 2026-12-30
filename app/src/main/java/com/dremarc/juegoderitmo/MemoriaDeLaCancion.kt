@@ -13,6 +13,9 @@ interface FuenteDeNotasGuardadas {
     fun confirmarDeOido(tecla: Int) {
     }
 
+    fun entreConfirmadas(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int =
+        entre(desdeMs, horizonteMs, tiempos, teclas)
+
     fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray, duraciones: ByteArray): Int {
         val n = entre(desdeMs, horizonteMs, tiempos, teclas)
         java.util.Arrays.fill(duraciones, 0, minOf(n, duraciones.size), 0)
@@ -247,6 +250,12 @@ class MemoriaDeLaCancion(
     }
 
     @Synchronized
+    override fun entreConfirmadas(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray): Int {
+        val g = guardadas ?: return 0
+        return g.entre(desdeMs, horizonteMs, alineador.desfaseMs, tiempos, teclas, null, true)
+    }
+
+    @Synchronized
     override fun entre(desdeMs: Long, horizonteMs: Long, tiempos: IntArray, teclas: ByteArray, duraciones: ByteArray): Int {
         val g = guardadas ?: return 0
         return g.entre(desdeMs, horizonteMs, alineador.desfaseMs, tiempos, teclas, duraciones)
@@ -316,7 +325,9 @@ class MemoriaDeLaCancion(
             }
         }
         if (!sinMusica && niveles != null && niveles.size >= RegistroDeNotas.TECLAS) {
-            for (t in 0 until RegistroDeNotas.TECLAS) registro.alNivel(pos, t, umbralDeSostenido.alto(t, niveles[t]))
+            for (t in 0 until RegistroDeNotas.TECLAS) {
+                if (registro.hayAbierta(t)) registro.alNivel(pos, t, umbralDeSostenido.alto(t, niveles[t])) else umbralDeSostenido.nuevoGolpe(t)
+            }
         }
         if (g != null) refrescarHisteresis()
     }
@@ -416,7 +427,7 @@ class MemoriaDeLaCancion(
         cancionActiva = false
         val alineada = guardadas != null && alineador.confianza >= UMBRAL_DE_CONFIANZA
         val desfase = alineador.desfaseMs
-        registro.cerrarCola()
+        registro.cerrarColaSiContinua()
         val extiende = !alineada && alineadaAlgunaVez && guardadas != null && porcentajeGuardado < 100 && registro.cantidad > 0
         val desfaseDeExtension = desfaseBueno
         alineadaAlgunaVez = false

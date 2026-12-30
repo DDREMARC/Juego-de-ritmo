@@ -4,20 +4,21 @@ import kotlin.math.min
 
 class DuracionDeAvisos {
     private val segundos = FloatArray(CLAVES)
-    private var actual = 0
+    private var anterior = 0
 
     fun reiniciar() {
         for (i in 0 until CLAVES) segundos[i] = 0f
-        actual = 0
+        anterior = 0
     }
 
-    fun avanzar(clave: Int, delta: Float): Float {
-        actual = clave
+    fun avanzar(clave: Int, delta: Float, contar: Boolean = true): Float {
+        if (clave != anterior && (clave == PREGUNTA || clave == OFRECER)) segundos[clave] = 0f
+        anterior = clave
         if (clave <= 0 || clave >= CLAVES) return 0f
         val limite = limiteDe(clave)
         val restante = limite - segundos[clave]
         if (restante <= 0f) return 0f
-        segundos[clave] += delta
+        if (contar) segundos[clave] += delta
         return min(1f, restante / SEGUNDOS_DE_DESVANECE)
     }
 

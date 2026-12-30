@@ -170,4 +170,67 @@ class RachaYCapturaTest {
             assertTrue(r.aNotas().duracionMs(0) >= NotasGuardadas.MIN_SOSTENIDA_MS)
         }
     }
+
+    @Test fun `saltar a los ultimos segundos y terminar no completa la cancion`() {
+        val r = RegistroDeNotas()
+        r.iniciar(213_400L)
+        var t = 0L
+        while (t <= 100_000L) {
+            r.alPosicion(t)
+            t += 500L
+        }
+        r.alPosicion(211_000L)
+        r.cerrarColaSiContinua()
+        assertTrue(r.porcentaje() < 100)
+    }
+
+    @Test fun `escuchar seguido hasta el final y terminar si completa la cancion`() {
+        val r = RegistroDeNotas()
+        r.iniciar(213_400L)
+        var t = 0L
+        while (t <= 210_500L) {
+            r.alPosicion(t)
+            t += 500L
+        }
+        r.cerrarColaSiContinua()
+        assertEquals(100, r.porcentaje())
+    }
+
+    @Test fun `el piso del umbral de sostenido es 0 coma 30`() {
+        assertEquals(0.30f, UmbralDeSostenido.umbral(0.1f), 0f)
+        val u = UmbralDeSostenido()
+        u.nuevoGolpe(2)
+        assertFalse(u.alto(2, 0.29f))
+        assertTrue(u.alto(2, 0.31f))
+    }
+
+    @Test fun `la duracion de una larga no pasa del siguiente golpe de la misma tecla`() {
+        val r = RegistroDeNotas()
+        r.iniciar(60_000L)
+        r.onHit(1000L, 1)
+        r.alNivel(1000L, 1, true)
+        r.alNivel(3000L, 1, true)
+        r.onHit(1500L, 1)
+        val n = r.aNotas()
+        assertEquals(500, n.duracionMs(0))
+    }
+
+    @Test fun `hayAbierta indica si la tecla tiene nota abierta`() {
+        val r = RegistroDeNotas()
+        r.iniciar(60_000L)
+        assertFalse(r.hayAbierta(0))
+        r.onHit(1000L, 0)
+        assertTrue(r.hayAbierta(0))
+        assertFalse(r.hayAbierta(1))
+        r.aNotas()
+        assertFalse(r.hayAbierta(0))
+    }
+
+    @Test fun `las notas sin confirmar se descartan con soloConfirmadas aunque no haya confirmadas cerca`() {
+        val n = NotasGuardadas(intArrayOf(1000, 20000), byteArrayOf(2, 2), 2, byteArrayOf(1, 1), 2)
+        val t = IntArray(8)
+        val k = ByteArray(8)
+        assertEquals(2, n.entre(0L, 60000L, 0, t, k))
+        assertEquals(0, n.entre(0L, 60000L, 0, t, k, null, true))
+    }
 }

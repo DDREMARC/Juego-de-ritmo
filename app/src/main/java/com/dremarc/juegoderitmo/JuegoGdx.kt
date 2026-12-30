@@ -1502,8 +1502,14 @@ class JuegoGdx(
         return false
     }
 
+    private fun hudActual(): Float = when (menu.pantalla) {
+        Pantalla.JUEGO -> 1f
+        Pantalla.SALIENDO -> 1f - menu.visibilidad
+        else -> 0f
+    }
+
     private fun dibujarPalabrasDeAcierto(d: Float) {
-        if (!hayPalabrasDeAcierto()) return
+        if (hudActual() <= 0f || !hayPalabrasDeAcierto()) return
         formas.flush()
         aplicarZoom(1f)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
@@ -2975,11 +2981,7 @@ class JuegoGdx(
         val d = Gdx.graphics.density
         val v = menu.visibilidad
         val enPanel = menu.pantalla != Pantalla.JUEGO
-        val hud = when (menu.pantalla) {
-            Pantalla.JUEGO -> 1f
-            Pantalla.SALIENDO -> 1f - v
-            else -> 0f
-        }
+        val hud = hudActual()
         val subida = (1f - v) * alto * 0.5f
         val centro = ancho / 2f
         val enFin = menu.pantalla == Pantalla.FIN
@@ -3153,7 +3155,9 @@ class JuegoGdx(
                 verPista && pistaDelModo == ClavesDePista.PIANO -> if (partida.carrilesActivos < 3) DuracionDeAvisos.PIANO_BLOQUEADO else DuracionDeAvisos.PIANO
                 else -> 0
             }
-            val alfaDelAvisoLimitado = duracionDeAvisos.avanzar(claveDeAviso, min(Gdx.graphics.deltaTime, 0.1f))
+            if (claveDeAviso != 0) UbicacionDeBotones.columnaDeAvisos(columnaDeAvisos, ancho, alto, margenDerecho, ruta.panelAbajo, fuentePequena.lineHeight, LINEAS_DEL_AVISO_LATERAL, d)
+            val seDibuja = claveDeAviso != 0 && hud >= 0.99f && columnaDeAvisos.ancho > 60f * d
+            val alfaDelAvisoLimitado = duracionDeAvisos.avanzar(claveDeAviso, min(Gdx.graphics.deltaTime, 0.1f), seDibuja)
             val avisoLimitado = when (claveDeAviso) {
                 DuracionDeAvisos.SUBIENDO -> TEXTO_SUBIENDO
                 DuracionDeAvisos.PREGUNTA -> TEXTO_PREGUNTA_CUATRO
@@ -3174,7 +3178,6 @@ class JuegoGdx(
             val xCentrado = Disposicion.inicioDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
             val anchoCentrado = Disposicion.anchoDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
             if (avisoLimitado.isNotEmpty() && alfaDelAvisoLimitado > 0f) {
-                UbicacionDeBotones.columnaDeAvisos(columnaDeAvisos, ancho, alto, margenDerecho, ruta.panelAbajo, fuentePequena.lineHeight, LINEAS_DEL_AVISO_LATERAL, d)
                 if (columnaDeAvisos.ancho > 60f * d) textoDelAvisoLateral.dibujar(lote, fuentePequena, avisoLimitado, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * alfaDelAvisoLimitado * hud, columnaDeAvisos.x, columnaDeAvisos.arriba, columnaDeAvisos.ancho, Align.right, true)
             }
             if (aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * hud, xCentrado, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoCentrado, Align.center, true)

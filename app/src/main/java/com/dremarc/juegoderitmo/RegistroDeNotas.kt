@@ -67,6 +67,7 @@ class NotasGuardadas(
         outTiempos: IntArray,
         outTeclas: ByteArray,
         outDuraciones: ByteArray? = null,
+        soloConfirmadas: Boolean = false,
     ): Int {
         val max = if (outDuraciones == null) minOf(outTiempos.size, outTeclas.size) else minOf(outTiempos.size, outTeclas.size, outDuraciones.size)
         val dur = duraciones
@@ -77,7 +78,7 @@ class NotasGuardadas(
         val v = votos
         val minimo = if (v == null) 0 else votosMinimos
         while (i < cantidad && n < max && tiempos[i] < fin) {
-            if (minimo > 0 && v != null && v[i] < minimo && hayConfirmadasCerca(i, minimo, v)) {
+            if (minimo > 0 && v != null && v[i] < minimo && (soloConfirmadas || hayConfirmadasCerca(i, minimo, v))) {
                 i++
                 continue
             }
@@ -184,6 +185,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
     private var desordenado = false
     private var ultimaMarca = -1L
     private var ultimaPosicionVista = -1L
+    private var ultimaContinua = false
     var cantidad = 0
         private set
 
@@ -199,6 +201,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         desordenado = false
         ultimaMarca = -1L
         ultimaPosicionVista = -1L
+        ultimaContinua = false
         java.util.Arrays.fill(ultimaPorTecla, Long.MIN_VALUE / 2)
         java.util.Arrays.fill(abierta, -1)
     }
@@ -212,18 +215,22 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         }
     }
 
-    private fun cerrar(tecla: Int) {
+    fun hayAbierta(tecla: Int): Boolean = tecla in 0 until TECLAS && abierta[tecla] >= 0
+
+    private fun cerrar(tecla: Int, tope: Long = Long.MAX_VALUE) {
         val i = abierta[tecla]
         if (i < 0) return
         abierta[tecla] = -1
-        duraciones[i] = NotasGuardadas.cuantizar(ultimoAlto[tecla] - tiempos[i]).toByte()
+        duraciones[i] = NotasGuardadas.cuantizar(minOf(ultimoAlto[tecla], tope) - tiempos[i]).toByte()
     }
 
     fun alPosicion(posMs: Long) {
         if (buckets == 0 || posMs < 0L) return
         val u = ultimaMarca
         ultimaMarca = posMs
-        if (u >= 0L && posMs > u && posMs - u <= MAX_HUECO_MS) {
+        val continua = u >= 0L && posMs > u && posMs - u <= MAX_HUECO_MS
+        ultimaContinua = continua
+        if (continua) {
             var b = (u / BUCKET_MS).toInt() + 1
             val fin = (posMs / BUCKET_MS).toInt()
             while (b < fin) {
@@ -233,7 +240,11 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         }
         marcar(posMs)
         ultimaPosicionVista = posMs
-        if (u >= 0L && posMs > u && posMs - u <= MAX_HUECO_MS) cerrarCola()
+        if (continua) cerrarCola()
+    }
+
+    fun cerrarColaSiContinua() {
+        if (ultimaContinua) cerrarCola()
     }
 
     fun cerrarCola() {
@@ -284,7 +295,7 @@ class RegistroDeNotas(private val maxNotas: Int = MAX_NOTAS) {
         val d = posMs - ult
         if (d < DEDUPE_MS && d > -DEDUPE_MS) return
         if (cantidad > 0 && posMs < tiempos[cantidad - 1]) desordenado = true
-        cerrar(tecla)
+        cerrar(tecla, posMs)
         ultimaPorTecla[tecla] = posMs
         tiempos[cantidad] = posMs.toInt()
         teclas[cantidad] = tecla.toByte()

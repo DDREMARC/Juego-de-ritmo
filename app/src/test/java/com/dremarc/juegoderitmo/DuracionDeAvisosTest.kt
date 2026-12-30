@@ -1,6 +1,7 @@
 package com.dremarc.juegoderitmo
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,5 +69,32 @@ class DuracionDeAvisosTest {
         val a = DuracionDeAvisos()
         visibles(a, DuracionDeAvisos.SUBIENDO, 6f)
         assertTrue(a.avanzar(DuracionDeAvisos.PREGUNTA, 0.05f) > 0f)
+    }
+
+    @Test
+    fun unaNuevaOfertaVuelveAMostrarseTrasAgotarse() {
+        val a = DuracionDeAvisos()
+        visibles(a, DuracionDeAvisos.OFRECER, 10f)
+        assertTrue(a.agotado(DuracionDeAvisos.OFRECER))
+        a.avanzar(0, 0.05f)
+        assertTrue(a.avanzar(DuracionDeAvisos.OFRECER, 0.05f) > 0f)
+        assertTrue(visibles(a, DuracionDeAvisos.OFRECER, 10f) >= 3.8f)
+    }
+
+    @Test
+    fun unaNuevaPreguntaVuelveAMostrarse() {
+        val a = DuracionDeAvisos()
+        visibles(a, DuracionDeAvisos.PREGUNTA, 10f)
+        a.avanzar(0, 0.05f)
+        assertTrue(a.avanzar(DuracionDeAvisos.PREGUNTA, 0.05f) > 0f)
+    }
+
+    @Test
+    fun sinDibujarElTiempoNoCorre() {
+        val a = DuracionDeAvisos()
+        for (i in 0 until 200) a.avanzar(DuracionDeAvisos.OFRECER, 0.05f, false)
+        assertFalse(a.agotado(DuracionDeAvisos.OFRECER))
+        assertEquals(1f, a.avanzar(DuracionDeAvisos.OFRECER, 0.05f, true), 0f)
+        assertTrue(visibles(a, DuracionDeAvisos.OFRECER, 10f) >= 3.8f)
     }
 }

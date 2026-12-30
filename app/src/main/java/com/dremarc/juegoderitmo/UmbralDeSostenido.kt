@@ -19,7 +19,7 @@ class UmbralDeSostenido {
 
     companion object {
         const val TECHO = 0.5f
-        const val PISO = 0.25f
+        const val PISO = 0.30f
         const val FRACCION_DEL_PICO = 0.6f
 
         fun umbral(pico: Float): Float = minOf(TECHO, maxOf(PISO, FRACCION_DEL_PICO * pico))
