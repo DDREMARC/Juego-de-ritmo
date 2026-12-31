@@ -303,6 +303,7 @@ class JuegoGdx(
     private var faseAnterior = FaseDePartida.CALMA
     private var esquivadasMostradas = -1
     private var rachaMostrada = -1
+    private var multiplicadorMostrado = 1
     private var textoDeRacha = ""
     private var textoDePuntos = ""
     private var puntosMostrados = -1
@@ -1888,9 +1889,11 @@ class JuegoGdx(
             appDeLaFila.actualizarDesde(JuegoALaVista.activo, m.claveSonando, m.duracionSonando, m.aplicacionSonando, MarcadorDeCaptura.COMPARTIDO, TimeUtils.nanoTime() / 1_000_000.0)
         }
         segundosParaTextoDePuntos -= Gdx.graphics.deltaTime
-        if (partida.puntos != puntosMostrados && (segundosParaTextoDePuntos <= 0f || partida.fase == FaseDePartida.TERMINADA)) {
+        val multiplicadorActual = if (partida.modo.enPrimeraPersona) partida.multiplicadorDeRacha.nivel else 1
+        if ((partida.puntos != puntosMostrados || multiplicadorActual != multiplicadorMostrado) && (segundosParaTextoDePuntos <= 0f || partida.fase == FaseDePartida.TERMINADA)) {
             puntosMostrados = partida.puntos
-            textoDePuntos = "puntos $puntosMostrados"
+            multiplicadorMostrado = multiplicadorActual
+            textoDePuntos = if (multiplicadorActual > 1) "puntos $puntosMostrados  x$multiplicadorActual" else "puntos $puntosMostrados"
             segundosParaTextoDePuntos = 0.1f
         }
         if (textoDeVersion.isEmpty()) {
