@@ -50,7 +50,8 @@ private class SimulacionDeNave(val semilla: Int, val intensidad: Float, val fact
             val golpe = azar.siguiente() < 2f * CUADRO_NAVE
             mundo.avanzar(CUADRO_NAVE, true, 40f, 0.3f + 0.7f * azar.siguiente(), 0.3f + 0.7f * azar.siguiente(), ESPECTRO_NAVE, golpe, 0.7f)
             tiempoMs += CUADRO_NAVE * 1000.0
-            ola.tamano.avanzar(CUADRO_NAVE, intensidad)
+            ola.tamano.agrandar(1f)
+            ola.tamano.avanzar(CUADRO_NAVE)
             if (c > 0 && c % 1500 == 1200) ola.invertida = !ola.invertida
             val xMira = MundoLateral.X_JUGADOR + 0.03f
             val delCentro = (mundo.perfil.sueloEn(xMira) + mundo.perfil.techoEn(xMira)) / 2f

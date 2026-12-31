@@ -9,35 +9,37 @@ import org.junit.Test
 private const val CUADRO_DE_OLA = 1f / 60f
 
 class OlaVariableTest {
-    @Test fun `el tamano es grande con calma y pequeno con intensidad y no parpadea en el medio`() {
+    @Test fun `el tamano normal es pequeno y la intensidad ya no lo cambia`() {
         val t = TamanoDeLaOla()
-        repeat(120) { t.avanzar(CUADRO_DE_OLA, 0.1f) }
-        assertTrue(t.grande)
-        assertEquals(Ola.RADIO_GRANDE, t.radio, 0.001f)
-        repeat(120) { t.avanzar(CUADRO_DE_OLA, 0.9f) }
         assertFalse(t.grande)
-        assertEquals(Ola.RADIO, t.radio, 0.001f)
-        var cambios = 0
-        var antes = t.grande
-        repeat(600) {
-            t.avanzar(CUADRO_DE_OLA, 0.55f)
-            if (t.grande != antes) cambios++
-            antes = t.grande
-        }
-        assertEquals(0, cambios)
+        assertEquals(Ola.RADIO, t.radio, 1e-6f)
+        repeat(600) { t.avanzar(CUADRO_DE_OLA) }
+        assertEquals(Ola.RADIO, t.radio, 1e-6f)
     }
 
-    @Test fun `el radio cambia suave y siempre queda entre el pequeno y el grande`() {
+    @Test fun `agrandar crece suave hasta el grande y vuelve a pequeno al acabar el tiempo`() {
         val t = TamanoDeLaOla()
+        t.agrandar(2f)
         var previo = t.radio
         var salto = 0f
-        for (i in 0 until 1200) {
-            t.avanzar(CUADRO_DE_OLA, if ((i / 200) % 2 == 0) 0.9f else 0.1f)
+        repeat(60 * 3) {
+            t.avanzar(CUADRO_DE_OLA)
             salto = maxOf(salto, abs(t.radio - previo))
             previo = t.radio
             assertTrue(t.radio >= Ola.RADIO - 1e-5f && t.radio <= Ola.RADIO_GRANDE + 1e-5f)
         }
+        assertFalse(t.grande)
         assertTrue("salto $salto", salto < 0.002f)
+        t.agrandar(5f)
+        repeat(60 * 2) { t.avanzar(CUADRO_DE_OLA) }
+        assertTrue(t.grande)
+        assertEquals(Ola.RADIO_GRANDE, t.radio, 0.001f)
+        repeat(60 * 6) { t.avanzar(CUADRO_DE_OLA) }
+        assertEquals(Ola.RADIO, t.radio, 0.001f)
+        t.agrandar(5f)
+        t.reiniciar()
+        assertFalse(t.grande)
+        assertEquals(Ola.RADIO, t.radio, 1e-6f)
     }
 
     @Test fun `la ola grande cabe en el pasillo mas estrecho con holgura`() {
