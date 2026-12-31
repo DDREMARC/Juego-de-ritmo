@@ -444,7 +444,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
                 if (!ProyectilesDeOrbes.dentroDelHueco(diferencia, radios[d], huecos[d], radioDelJugador)) registrarGolpe(d)
             }
         }
-        return radios[d] > origenesX[d] * aspecto + MARGEN_DE_SALIDA
+        return radios[d] > max(origenesX[d] * aspecto + MARGEN_DE_SALIDA, LimitesDePantalla.radioDeRetiroDelAnillo(origenesX[d], origenesY[d], aspecto, ProyectilesDeOrbes.mitadDeLaBandaDelAnillo(escalas[d]), MARGEN_DE_SALIDA))
     }
 
     private fun avanzarElDardo(d: Int, segundos: Float, ritmo: Float, jugadorX: Float, jugadorY: Float, aspecto: Float, radioDelJugador: Float): Boolean {
@@ -465,7 +465,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
             registrarGolpe(d)
             return true
         }
-        return fueraDePantalla(d) || edadesDeDisparo[d] > VIDA_DEL_DARDO
+        return fueraDePantalla(d) || edadesDeDisparo[d] > vidaDelDardo(d, aspecto)
     }
 
     private fun avanzarLaBala(d: Int, ritmo: Float, jugadorX: Float, jugadorY: Float, aspecto: Float, radioDelJugador: Float): Boolean {
@@ -483,6 +483,9 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         }
         return fueraDePantalla(d)
     }
+
+    private fun vidaDelDardo(d: Int, aspecto: Float): Float =
+        max(VIDA_DEL_DARDO, LimitesDePantalla.vidaSegura(LimitesDePantalla.recorridoMaximo(aspecto, MARGEN_DE_SALIDA), RAPIDEZ_DEL_DARDO * rapideces[d]))
 
     private fun fueraDePantalla(d: Int): Boolean = xs[d] < -0.12f || xs[d] > 1.15f || ys[d] < -0.15f || ys[d] > 1.15f
 

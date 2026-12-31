@@ -224,7 +224,7 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
                 rapidezActual = rapidezFija
                 avanzarRecto(segundos, rapidezActual, aspecto)
                 val xa = x * aspecto
-                if (xa < -0.3f || xa > aspecto + 0.3f || y < -0.3f || y > 1.4f) deshacerse(dureza)
+                if (xa < -MARGEN_DE_RETIRO || xa > aspecto + MARGEN_DE_RETIRO || y < -MARGEN_DE_RETIRO || y > 1f + MARGEN_DE_RETIRO) deshacerse(dureza)
             }
             FaseDelSeguidor.SALIENDO -> {
                 val hx = (x - 0.5f) * aspecto
@@ -395,6 +395,7 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
     companion object {
         const val MODELOS = 3
         const val RADIO = 0.035f
+        const val MARGEN_DE_SALIDA = 0.25f
         const val PROBABILIDAD_DE_TRAVESURA = 0.3f
         const val SEGUNDOS_QUIETO = 0.7f
         const val GIRO_MAXIMO = 1.5f
@@ -409,7 +410,6 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
         const val GIRO_AL_SALIR = 1.2f
         const val RAPIDEZ_AL_SALIR = 1.3f
         const val SUAVIZADO_AL_SALIR = 3f
-        const val MARGEN_DE_SALIDA = 0.25f
         const val LIMITE_VISIBLE_MIN = -0.05f
         const val LIMITE_VISIBLE_MAX_X = 1.05f
         const val LIMITE_VISIBLE_MAX_Y = 1.05f
@@ -432,6 +432,7 @@ class Seguidor(semillaInicial: Int = 0x5EED1234, val residente: Boolean = true) 
         const val PUNTOS_DE_RASTRO = 6
         const val VUELTA_DE_NADO = 628.31854f
         const val SEGUNDOS_ENTRE_PUNTOS = 0.04f
+        const val MARGEN_DE_RETIRO = RADIO + PUNTOS_DE_RASTRO * SEGUNDOS_ENTRE_PUNTOS * RAPIDEZ_MAXIMA + 0.1f
     }
 }
 

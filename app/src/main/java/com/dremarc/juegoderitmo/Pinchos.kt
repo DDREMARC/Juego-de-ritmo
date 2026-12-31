@@ -70,10 +70,11 @@ class Pinchos {
         return mejor
     }
 
-    fun limpiar(tMs: Double) {
+    fun limpiar(tMs: Double, velocidad: Float = MundoLateral.VELOCIDAD) {
+        val msVisible = msVisibleDespues(velocidad)
         var escritos = 0
         for (i in 0 until cantidad) {
-            if (resueltos[i] && tMs - llegadas[i] > MS_VISIBLE_DESPUES) continue
+            if (resueltos[i] && tMs - llegadas[i] > msVisible) continue
             if (escritos != i) {
                 llegadas[escritos] = llegadas[i]
                 arriba[escritos] = arriba[i]
@@ -92,6 +93,12 @@ class Pinchos {
         const val CAPACIDAD = 16
         const val ALTURA = 0.10f
         const val MEDIO_ANCHO_MS = 110.0
-        const val MS_VISIBLE_DESPUES = 500.0
+        const val MS_VISIBLE_MINIMO = 500.0
+        const val MS_VISIBLE_MAXIMO = 8000.0
+
+        fun msVisibleDespues(velocidad: Float): Double {
+            val segundos = LimitesDePantalla.segundosParaSalirPorLaIzquierda(MundoLateral.X_JUGADOR, 0f, LimitesDePantalla.MARGEN_X, velocidad)
+            return (segundos * 1000.0).coerceIn(MS_VISIBLE_MINIMO, MS_VISIBLE_MAXIMO)
+        }
     }
 }
