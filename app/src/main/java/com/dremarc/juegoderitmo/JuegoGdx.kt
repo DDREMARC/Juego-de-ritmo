@@ -80,6 +80,10 @@ class JuegoGdx(
         },
     )
     private val corridaParaRecord = CorridaParaRecord()
+    private var segundosParaLeerMemoria = 0f
+    private var identificadaParaRecord = false
+    private var claveParaRecord = 0L
+    private var duracionParaRecord = 0
     private var recordSuperado = false
     private var textoDeRecord = ""
     private var textoDeRecordNuevo = ""
@@ -452,7 +456,14 @@ class JuegoGdx(
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
         if (partida.fase != FaseDePartida.CALMA) {
             val memoriaViva = ciclo.memoria
-            corridaParaRecord.avanzar(partida.segundosJugados, memoriaViva.tituloDeLaCancion.isNotEmpty(), memoriaViva.claveSonando, memoriaViva.duracionSonando, partida.modoParaRecord)
+            segundosParaLeerMemoria -= segundos
+            if (segundosParaLeerMemoria <= 0f) {
+                segundosParaLeerMemoria = 0.25f
+                identificadaParaRecord = memoriaViva.tituloDeLaCancion.isNotEmpty()
+                claveParaRecord = memoriaViva.claveSonando
+                duracionParaRecord = memoriaViva.duracionSonando
+            }
+            corridaParaRecord.avanzar(partida.segundosJugados, identificadaParaRecord, claveParaRecord, duracionParaRecord, partida.modoParaRecord)
             if (partida.fase == FaseDePartida.JUGANDO && corridaParaRecord.superoElRecord(records, partida.puntos)) recordSuperado = true
         }
         avanzarElRitmoVisual(segundos)

@@ -320,4 +320,20 @@ class RecordsDeCancionesTest {
         assertTrue(visible <= 4.1f)
         assertTrue(a.agotado(DuracionDeAvisos.RECORD))
     }
+
+    @Test
+    fun cargaFusionaDuplicadosConMaximoDePuntosYRacha() {
+        val r = nuevo(Memoria("1:100000:0=900,3;1:101000:0=400,20"))
+        assertEquals(1, r.cantidad)
+        assertEquals(900, r.puntosDe(1L, 100000, 0))
+        assertEquals(20, r.rachaDe(1L, 100000, 0))
+    }
+
+    @Test
+    fun cargaFusionaDuplicadosEnOtroOrden() {
+        val r = nuevo(Memoria("1:100000:0=100,30;1:100500:0=800,2"))
+        assertEquals(1, r.cantidad)
+        assertEquals(800, r.puntosDe(1L, 100000, 0))
+        assertEquals(30, r.rachaDe(1L, 100000, 0))
+    }
 }

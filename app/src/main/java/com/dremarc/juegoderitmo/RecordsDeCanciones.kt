@@ -59,8 +59,14 @@ class RecordsDeCanciones(private val almacen: AlmacenDeRecords) {
         val r = numeros[1].toIntOrNull() ?: return
         if (duracion <= 0 || modo !in 0 until ColaDeModos.TOTAL || p < 0 || r < 0) return
         val pos = buscar(hash, duracion, modo)
-        if (pos >= 0) quitar(pos)
-        poner(hash, duracion, modo, p, r)
+        var mejorP = p
+        var mejorR = r
+        if (pos >= 0) {
+            mejorP = max(p, puntos[pos])
+            mejorR = max(r, rachas[pos])
+            quitar(pos)
+        }
+        poner(hash, duracion, modo, mejorP, mejorR)
     }
 
     fun buscar(hash: Long, duracionMs: Int, modo: Int): Int {
