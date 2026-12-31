@@ -36,6 +36,10 @@ class NivelDeTeclas {
 
     val hayCuatro: Boolean get() = estado == Estado.CUATRO
 
+    val aceptaElGesto: Boolean get() = armado || anunciando
+
+    val pidiendoElGesto: Boolean get() = estado == Estado.TRES && (armado || anunciando)
+
     val multiplicador: Float get() = if (estado == Estado.CUATRO) MULTIPLICADOR_CUATRO else 1f
 
     val aviso: Aviso
@@ -92,11 +96,13 @@ class NivelDeTeclas {
         if (estado == Estado.TRES) enfriamiento = ENFRIAMIENTO_SEGUNDOS
     }
 
-    fun puedeSepararAMano(): Boolean = estado == Estado.TRES && !armado && !anunciando && !manual
+    fun puedeSepararAMano(): Boolean = estado == Estado.TRES && !armado && !manual
 
     fun empezarManual(): Boolean {
         if (!puedeSepararAMano()) return false
         estado = Estado.SUBIENDO
+        anunciando = false
+        segundosAnunciando = 0f
         manual = true
         completandoManual = false
         objetivoManual = 0f
@@ -137,7 +143,7 @@ class NivelDeTeclas {
 
     fun registrarToque(carril: Int, ms: Double, hayNotasCerca: Boolean): Boolean {
         if (carril !in 0 until TECLAS_DE_LA_SENAL) return false
-        if (!armado || (estado != Estado.TRES && estado != Estado.PREGUNTA)) return false
+        if (!aceptaElGesto || (estado != Estado.TRES && estado != Estado.PREGUNTA)) return false
         if (hayNotasCerca) {
             olvidarToques()
             return false
@@ -162,6 +168,8 @@ class NivelDeTeclas {
         completandoManual = false
         segundosEnElEstado = 0f
         armado = false
+        anunciando = false
+        segundosAnunciando = 0f
         olvidarToques()
     }
 
@@ -255,8 +263,8 @@ class NivelDeTeclas {
     companion object {
         const val TECLAS_DE_LA_SENAL = 3
         const val OFERTA_AUTOMATICA = true
-        const val LEAD_IN_SEGUNDOS = 1.2f
-        const val ESPERA_MAXIMA_SEGUNDOS = 4f
+        const val LEAD_IN_SEGUNDOS = 3.5f
+        const val ESPERA_MAXIMA_SEGUNDOS = 6f
         const val SEGUNDOS_DE_REMATE = 0.4f
         const val SEGUIMIENTO_MANUAL = 14f
         const val CARRILES = 4

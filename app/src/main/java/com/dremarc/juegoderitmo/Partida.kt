@@ -562,14 +562,14 @@ class Partida(
             trazo.perdonar(carril, tiempoMs)
             if (usandoGuardadas && segundosSostenida[banda] <= 0f) avisarMal(carril)
         }
-        if (resultado == Acierto.NADA && carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) registrarGestoDeLasTresTeclas(carril)
+        if (resultado == Acierto.NADA && carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.aceptaElGesto) registrarGestoDeLasTresTeclas(carril)
         return resultado
     }
 
     private fun separacionPermitida(): Boolean =
         SeparacionConDedos.GESTO_ABRIR_DEDOS_ACTIVO && juegoActivo && modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO &&
             carrilesActivos >= 3 && !hayCuatroTeclas && modo.segundosEnElModo >= SeparacionConDedos.SEGUNDOS_MINIMOS_DE_PIANO &&
-            ((teclas.estado == NivelDeTeclas.Estado.TRES && !teclas.armado && !teclas.anunciando) || teclas.manual)
+            ((teclas.estado == NivelDeTeclas.Estado.TRES && !teclas.armado) || teclas.manual)
 
     fun separacionAlTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, juzgada: Boolean) {
         val antes = separacion.ocupada
@@ -1819,7 +1819,7 @@ class Partida(
     }
 
     private fun msParaMadurarHuerfano(carril: Int): Double =
-        if (carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) MS_DE_TOQUE_ADELANTADO_ARMADO else MS_DE_TOQUE_ADELANTADO
+        if (carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.aceptaElGesto) MS_DE_TOQUE_ADELANTADO_ARMADO else MS_DE_TOQUE_ADELANTADO
 
     private fun oirGolpe(carrilOido: Int, pedir: Boolean = true) {
         val tapAbierto = tiempoMs - tapHuerfano[carrilOido] <= msParaMadurarHuerfano(carrilOido)
