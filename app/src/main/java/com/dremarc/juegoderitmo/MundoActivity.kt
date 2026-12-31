@@ -489,6 +489,10 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
     }
 
     override fun controlDeMusica(boton: Int) {
+        if (boton == RutaDeToques.REPETIR) {
+            runOnUiThread { musica.repetirDesdeElPrincipio() }
+            return
+        }
         val codigo = when (boton) {
             RutaDeToques.ANTERIOR -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
             RutaDeToques.SIGUIENTE -> KeyEvent.KEYCODE_MEDIA_NEXT

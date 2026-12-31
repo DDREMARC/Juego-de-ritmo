@@ -1929,6 +1929,9 @@ class Partida(
         }
     }
 
+    fun hayNotaAlAlcance(carril: Int): Boolean =
+        notas.hayPendienteCerca(carril, tiempoMs, MS_DE_MARGEN_DE_ALCANCE) || hayCaidaPendienteEnElCarril(carril)
+
     private fun hayCaidaPendienteEnElCarril(carril: Int): Boolean {
         if (!notasQueCaen) return false
         for (i in 0 until CAPACIDAD_DE_CAIDAS) {
@@ -2697,6 +2700,7 @@ class Partida(
         private const val MS_DE_MEMORIA_DE_OMITIDAS = 600.0
         private const val MS_DE_ESPERA_DE_PREDICHA_VENCIDA = 200.0
         private const val MS_DE_VENTANA_DE_CAIDA_PENDIENTE = 400.0
+        private const val MS_DE_MARGEN_DE_ALCANCE = 120.0
         private const val MS_DE_VENTANA_DE_CAIDA_TOCADA = 250.0
         private const val MS_MAXIMOS_DE_TOQUE_ATRASADO = 150.0
         private const val MS_MAXIMOS_DE_TOQUE_ADELANTADO = 60.0

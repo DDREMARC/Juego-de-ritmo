@@ -136,6 +136,8 @@ class JuegoGdx(
     )
     private val corridaParaRecord = CorridaParaRecord()
     private val avisoDeFinDeCancion = AvisoDeFinDeCancion()
+    private val pideRepetir = PideRepetir()
+    private val textoDeRepetir = TextoEnCache()
     private var tituloParaRecord = ""
     private var grupoSonando = GrupoDeRitmo.SIN_DATOS
     private var textoDelFinalDeLaCancion = ""
@@ -576,6 +578,7 @@ class JuegoGdx(
         actualizarBotonDeVolver(segundos)
         actualizarBotonDeCambiarModo()
         colocarBotonesDelJuego()
+        actualizarElPedidoDeRepetir(segundos)
         atenderToques()
         animarTeclas(segundos)
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
@@ -596,6 +599,9 @@ class JuegoGdx(
                         AvisoDeFinDeCancion.FIN -> corridaParaRecord.cerrarCancion(records, partida.puntos)
                         AvisoDeFinDeCancion.REINICIO -> corridaParaRecord.reabrirCancion()
                     }
+                    pideRepetir.actualizar(clave, fichaDeFin.duracionMs, fichaDeFin.posicionMs, fichaDeFin.reproduciendo)
+                } else {
+                    pideRepetir.ocultar()
                 }
             }
             if (!zen) {
@@ -647,6 +653,7 @@ class JuegoGdx(
         dibujarBrillos()
         aplicarZoom(1f)
         dibujarPanel()
+        dibujarRepetir()
         dibujarMusica()
         dibujarCalibracion()
     }
@@ -884,6 +891,7 @@ class JuegoGdx(
         duracionDeAvisos.reiniciar()
         corridaParaRecord.reiniciar()
         avisoDeFinDeCancion.reiniciar()
+        pideRepetir.reiniciar()
         recordSuperado = false
         menu.jugar()
         ciclo.jugando = true
@@ -898,6 +906,7 @@ class JuegoGdx(
         duracionDeAvisos.reiniciar()
         corridaParaRecord.reiniciar()
         avisoDeFinDeCancion.reiniciar()
+        pideRepetir.reiniciar()
         recordSuperado = false
         ciclo.jugando = false
         tocando = false
@@ -1071,6 +1080,22 @@ class JuegoGdx(
                 dedoDelBoton = dedo
                 dedoAntes[dedo] = true
                 continue
+            }
+            if (tocado && !dedoAntes[dedo] && pideRepetir.activo) {
+                val yr = GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto)
+                val escala = escalaX()
+                val dentro = PideRepetir.enCirculo(xPantalla, yr, ancho / 2f, alto * (1f - PideRepetir.CENTRO_Y / 1080f), PideRepetir.RADIO_DE_TOQUE * escala)
+                var hayNota = false
+                if (dentro && conNotas) {
+                    val ranura = RutaDeToques.carrilDeNota(xPantalla, yr, ancho, alto, ruta.hayDedoEnArrastre(), ranurasDelPiano())
+                    if (ranura >= 0) hayNota = partida.hayNotaAlAlcance(NivelDeTeclas.carrilDeRanura(ranura, partida.hayCuatroTeclas))
+                }
+                if (pideRepetir.enrutar(dentro, hayNota) == PideRepetir.Destino.BOTON) {
+                    pideRepetir.tocado()
+                    puente.controlDeMusica(RutaDeToques.REPETIR)
+                    dedoAntes[dedo] = true
+                    continue
+                }
             }
             if (tocado && !dedoAntes[dedo]) {
                 val y = GeometriaDeBotones.yDePantalla(yPantalla.toInt(), alto)
@@ -3451,6 +3476,67 @@ class JuegoGdx(
         formas.rectLine(x0 + grueso, y0, x0 + grueso, y0 + largo, 1.2f * d)
     }
 
+    private fun actualizarElPedidoDeRepetir(segundos: Float) {
+        val puedeVerse = !zen && menu.pantalla == Pantalla.JUEGO && partida.fase == FaseDePartida.JUGANDO &&
+            partida.estadoDeCalibracion == CalibradorDeSincronia.Estado.IDLE && !listaAbierta && !menu.enManual
+        pideRepetir.avanzar(segundos, puedeVerse)
+    }
+
+    private fun dibujarRepetir() {
+        val a = pideRepetir.alfa
+        if (a <= 0f) return
+        val d = Gdx.graphics.density
+        val s = escalaX()
+        val cx = ancho / 2f
+        val cy = alto * (1f - PideRepetir.CENTRO_Y / 1080f)
+        val radio = PideRepetir.RADIO * s
+        val grueso = PideRepetir.GROSOR * s
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        empezarFormas()
+        formas.setColor(FONDO, FONDO, FONDO, 0.45f * a)
+        formas.rect(0f, 0f, ancho, alto)
+        val barrido = ARCO_DE_REPETIR
+        for (arco in 0 until 2) {
+            val inicio = pideRepetir.angulo + arco * PI.toFloat() + SEPARACION_DE_FLECHAS
+            var ax = 0f
+            var ay = 0f
+            for (k in 0..PASOS_DE_REPETIR) {
+                val t = k.toFloat() / PASOS_DE_REPETIR
+                val ang = inicio + t * barrido
+                val r = radio + TrazoAMano.ondulacion(t * 2f + arco, 61 + arco, tiempoDeTrazo) * 2.5f * s * amplitud
+                val x = cx + cos(ang) * r
+                val y = cy + sin(ang) * r
+                if (k > 0) {
+                    if (nivelDeCalidad < 2) {
+                        formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.14f * a)
+                        formas.rectLine(ax, ay, x, y, grueso * 1.35f)
+                    }
+                    formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * a)
+                    formas.rectLine(ax, ay, x, y, grueso)
+                    formas.circle(x, y, grueso / 2f, 8)
+                }
+                ax = x
+                ay = y
+            }
+            val fin = inicio + barrido
+            val tx = -sin(fin)
+            val ty = cos(fin)
+            val rx = cos(fin)
+            val ry = sin(fin)
+            val bx = cx + rx * radio
+            val by = cy + ry * radio
+            val ancho2 = grueso * 1.15f
+            val largo = grueso * 1.35f
+            formas.setColor(VERDE_R, VERDE_G, VERDE_B, 0.95f * a)
+            formas.triangle(bx + rx * ancho2, by + ry * ancho2, bx - rx * ancho2, by - ry * ancho2, bx + tx * largo, by + ty * largo)
+        }
+        formas.end()
+        lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        lote.begin()
+        textoDeRepetir.dibujar(lote, fuenteCuerpo, PideRepetir.TEXTO, REPETIR_GRIS_R, REPETIR_GRIS_G, REPETIR_GRIS_B, a, 0f, alto * (1f - PideRepetir.Y_DEL_TEXTO / 1080f) + fuenteCuerpo.capHeight / 2f, ancho, Align.center, false)
+        lote.end()
+    }
+
     private fun dibujarMusica() {
         val d = Gdx.graphics.density
         val enJuego = menu.pantalla == Pantalla.JUEGO
@@ -4599,6 +4685,12 @@ class JuegoGdx(
         const val TEXTO_SIN_NOMBRE = "Canción sin nombre aún"
         val TEXTO_CADUCIDAD_INICIAL = CaducidadDeCanciones.TEXTOS_DE_BOTON[0]
         const val INICIO_DEL_TRAZO = 0.6f
+        const val PASOS_DE_REPETIR = 20
+        const val ARCO_DE_REPETIR = 2.35f
+        const val SEPARACION_DE_FLECHAS = 0.25f
+        const val REPETIR_GRIS_R = 150f / 255f
+        const val REPETIR_GRIS_G = 152f / 255f
+        const val REPETIR_GRIS_B = 144f / 255f
         const val FONDO = 0.055f
         const val TINTA_R = 0.93f
         const val TINTA_G = 0.93f

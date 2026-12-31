@@ -100,6 +100,7 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         const val ANTERIOR = 0
         const val REPRODUCIR = 1
         const val SIGUIENTE = 2
+        const val REPETIR = 3
         const val ANCHO_DE_PISTA = 0.9f
         const val TECLA_ALTO = 2f * PistaRecta.MEDIO_ALTO_TECLA / PistaRecta.ALTO
         const val TECLA_ABAJO = 1f - (PistaRecta.TECLAS_Y + PistaRecta.MEDIO_ALTO_TECLA) / PistaRecta.ALTO
