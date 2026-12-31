@@ -31,12 +31,20 @@ object TextosDeLaLista {
         else -> "$n veces"
     }
 
+    const val REPARTO_VIEJO = "Recapturar para mejor reparto"
+
     fun linea(artista: String, fecha: String, grupo: Int = GrupoDeRitmo.SIN_DATOS): String {
         val g = GrupoDeRitmo.nombre(grupo)
         val resto = if (g.isEmpty()) fecha else "$g · $fecha"
         return if (artista.isEmpty()) resto else "$artista · $resto"
     }
 
+    fun linea(artista: String, fecha: String, repartoViejo: Boolean): String = linea(artista, fecha, GrupoDeRitmo.SIN_DATOS, repartoViejo)
+
+    fun linea(artista: String, fecha: String, grupo: Int, repartoViejo: Boolean): String {
+        val base = linea(artista, fecha, grupo)
+        return if (repartoViejo) "$base · $REPARTO_VIEJO" else base
+    }
 
     fun sonando(aplicacion: String, artista: String, grupo: Int = GrupoDeRitmo.SIN_DATOS): String {
         val a = if (aplicacion.isEmpty()) SONANDO else "$SONANDO · $aplicacion"

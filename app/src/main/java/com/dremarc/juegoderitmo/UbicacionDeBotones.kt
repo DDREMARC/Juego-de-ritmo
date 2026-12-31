@@ -35,10 +35,10 @@ object UbicacionDeBotones {
     const val HUECO_DE_LA_VIDA_DP = 4f
 
     fun bordeIzquierdoDeLaPista(yFraccion: Float, ancho: Float): Float {
-        val borde = 0.5f - RutaDeToques.ANCHO_DE_PISTA / 2f
+        val borde = 0.5f - PistaRecta.MITAD_DE_LA_PISTA
         if (yFraccion <= RutaDeToques.BANDA_DE_NOTAS) return ancho * borde
         val h = ((yFraccion - CascadaDelPiano.PISO) / (CascadaDelPiano.CIMA - CascadaDelPiano.PISO)).coerceIn(0f, 1f)
-        val trapecio = 0.5f - 0.5f * RutaDeToques.ANCHO_DE_PISTA * CascadaDelPiano.escalaDeAltura(h)
+        val trapecio = 0.5f - PistaRecta.MITAD_DE_LA_PISTA * CascadaDelPiano.escalaDeAltura(h)
         val rampa = borde + (yFraccion - RutaDeToques.BANDA_DE_NOTAS) * PENDIENTE_DE_LA_RAMPA
         return ancho * min(trapecio, rampa)
     }

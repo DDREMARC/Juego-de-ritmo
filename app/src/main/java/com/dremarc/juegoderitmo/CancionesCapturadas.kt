@@ -25,6 +25,7 @@ class InstantaneaDeCanciones private constructor(
     val hashes: LongArray,
     val duraciones: IntArray,
     val grupos: IntArray,
+    private val repartoViejo: BooleanArray = BooleanArray(0),
 ) {
     val cantidad: Int get() = titulos.size
 
@@ -33,6 +34,8 @@ class InstantaneaDeCanciones private constructor(
         for (g in grupos) if (filtro.acepta(g)) c++
         return c
     }
+
+    fun conRepartoViejo(i: Int): Boolean = i in repartoViejo.indices && repartoViejo[i]
 
     fun sinNombre(i: Int): Boolean = titulos[i].isEmpty()
 
@@ -60,6 +63,7 @@ class InstantaneaDeCanciones private constructor(
             duraciones: IntArray? = null,
             periodos: FloatArray? = null,
             notas: IntArray? = null,
+            viejas: BooleanArray? = null,
         ): InstantaneaDeCanciones {
             val n = fechasMs.size
             val textos = Array(n) { textoDeFecha(ahoraMs, fechasMs[it]) }
@@ -69,7 +73,7 @@ class InstantaneaDeCanciones private constructor(
             val az = ordenarPorNombre(titulos, artistas)
             val d = duraciones ?: IntArray(n)
             val grupos = IntArray(n) { GrupoDeRitmo.clasificar(periodos?.get(it) ?: 0f, notas?.get(it) ?: 0, d[it], p[it]) }
-            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az, hashes ?: LongArray(n), d, grupos)
+            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az, hashes ?: LongArray(n), d, grupos, viejas ?: BooleanArray(n))
         }
 
         fun textoDeEstado(porcentaje: Int, escuchas: Int): String {

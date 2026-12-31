@@ -336,7 +336,7 @@ class SeparacionConDedosTest {
         return b
     }
 
-    @Test fun `la oferta automatica anuncia y despues de 1,2 s sube sola sin tres teclas ni vida`() {
+    @Test fun `la oferta automatica anuncia y despues de 3,5 s sube sola sin tres teclas ni vida`() {
         val b = conAuto()
         val vida = b.vida()
         repeat(10) { b.partida.notas.acertarSinNota() }
@@ -345,15 +345,33 @@ class SeparacionConDedosTest {
         assertFalse(b.partida.teclas.armado)
         assertEquals(NivelDeTeclas.Aviso.SUBIENDO, b.partida.teclas.aviso)
         assertEquals(NivelDeTeclas.Estado.TRES, b.partida.teclas.estado)
-        b.cuadros(40)
+        b.cuadros(150)
         assertEquals(NivelDeTeclas.Estado.TRES, b.partida.teclas.estado)
-        b.cuadros(50)
+        b.cuadros(100)
         assertEquals(NivelDeTeclas.Estado.SUBIENDO, b.partida.teclas.estado)
         b.cuadros(90)
         assertEquals(NivelDeTeclas.Estado.CUATRO, b.partida.teclas.estado)
         assertTrue(b.partida.hayCuatroTeclas)
         assertEquals(vida, b.vida())
         assertEquals(1.25f, b.partida.multiplicadorDePuntos, 0f)
+    }
+
+    @Test fun `con el anuncio puesto las tres teclas juntas suben ya y sin costar vida`() {
+        val b = conAuto()
+        val vida = b.vida()
+        repeat(10) { b.partida.notas.acertarSinNota() }
+        b.cuadros(3)
+        assertTrue(b.partida.teclas.anunciando)
+        b.partida.tocarNota(0)
+        b.cuadros(1)
+        b.partida.tocarNota(1)
+        b.cuadros(1)
+        b.partida.tocarNota(2)
+        assertEquals(NivelDeTeclas.Estado.SUBIENDO, b.partida.teclas.estado)
+        assertFalse(b.partida.teclas.anunciando)
+        b.cuadros(120)
+        assertEquals(NivelDeTeclas.Estado.CUATRO, b.partida.teclas.estado)
+        assertEquals(vida, b.vida())
     }
 
     @Test fun `la subida automatica no necesita tocar las tres teclas`() {

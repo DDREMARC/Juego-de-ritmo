@@ -101,9 +101,8 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         const val REPRODUCIR = 1
         const val SIGUIENTE = 2
         const val ANCHO_DE_PISTA = 0.9f
-        const val TECLA_ABAJO = 0.09f
-        const val TECLA_ALTO = 0.17f
-        const val TECLA_ANCHO = 0.6f
+        const val TECLA_ALTO = 2f * PistaRecta.MEDIO_ALTO_TECLA / PistaRecta.ALTO
+        const val TECLA_ABAJO = 1f - (PistaRecta.TECLAS_Y + PistaRecta.MEDIO_ALTO_TECLA) / PistaRecta.ALTO
         const val MARGEN_DE_TECLA = 1.3f
         const val BANDA_DE_NOTAS = TECLA_ABAJO + TECLA_ALTO + 0.03f
         const val RADIO_DEL_ORBE = 0.075f
@@ -111,16 +110,30 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         private const val MARGEN_DEL_BOTON = 1.25f
 
         fun carrilDeNota(x: Float, y: Float, ancho: Float, alto: Float, hayArrastre: Boolean, carriles: Int = CARRILES): Int {
-            val u = (x / ancho - 0.5f) / ANCHO_DE_PISTA + 0.5f
-            if (u < 0f || u >= 1f) return -1
-            val carril = (u * carriles).toInt().coerceIn(0, carriles - 1)
+            val carril = carrilMasCercano(x / ancho, carriles)
+            if (carril < 0) return -1
             if (hayArrastre) return carril
             if (y <= alto * BANDA_DE_NOTAS) return carril
             return if (enTecla(x, y, ancho, alto, carril, carriles, MARGEN_DE_TECLA)) carril else -1
         }
 
+        fun carrilMasCercano(fraccionX: Float, carriles: Int): Int {
+            val cuatro = carriles > CARRILES_DEL_PIANO
+            val tope = PistaRecta.separacion(cuatro) * 0.5f / PistaRecta.ANCHO
+            var mejor = -1
+            var distancia = Float.MAX_VALUE
+            for (i in 0 until carriles) {
+                val dist = abs(fraccionX - PistaRecta.centroDeTecla(i, cuatro) / PistaRecta.ANCHO)
+                if (dist < distancia) {
+                    distancia = dist
+                    mejor = i
+                }
+            }
+            return if (distancia <= tope) mejor else -1
+        }
+
         fun mediaAnchoDeTecla(ancho: Float, carriles: Int = CARRILES_DEL_PIANO): Float =
-            ancho * ANCHO_DE_PISTA / carriles * TECLA_ANCHO * 0.5f
+            ancho * PistaRecta.MEDIO_ANCHO_TECLA / PistaRecta.ANCHO
 
         fun mediaAltoDeTecla(alto: Float): Float = alto * TECLA_ALTO * 0.5f
 
@@ -133,9 +146,13 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         }
 
         fun centroDeCarril(i: Int, ancho: Float, carriles: Int = CARRILES): Float =
-            ancho * (0.5f + ((i + 0.5f) / carriles - 0.5f) * ANCHO_DE_PISTA)
+            ancho * PistaRecta.centroDeTecla(i, carriles > CARRILES_DEL_PIANO) / PistaRecta.ANCHO
 
-        fun yDeCarril(i: Int, carriles: Int = CARRILES): Float = (i + 0.5f) / carriles
+        fun yDeCarril(i: Int, carriles: Int = CARRILES): Float =
+            0.5f + (PistaRecta.centroDeTecla(i, carriles > CARRILES_DEL_PIANO) / PistaRecta.ANCHO - 0.5f) / ANCHO_DE_PISTA
+
+        private fun mediaBanda(carriles: Int): Float =
+            PistaRecta.separacion(carriles > CARRILES_DEL_PIANO) * 0.5f / PistaRecta.ANCHO / ANCHO_DE_PISTA
 
         private fun mezclar(a: Float, b: Float, d: Float): Float = a + (b - a) * d.coerceIn(0f, 1f)
 
@@ -153,9 +170,9 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
             mezclar(yDeCarril(ranuraDeTres(carril), CARRILES_DEL_PIANO), yDeCarril(ranuraDeCuatro(carril), CARRILES_DEL_PIANO + 1), d)
 
         fun inicioDeBandaDividida(carril: Int, d: Float): Float =
-            mezclar(ranuraDeTres(carril) / CARRILES_DEL_PIANO.toFloat(), ranuraDeCuatro(carril) / (CARRILES_DEL_PIANO + 1).toFloat(), d)
+            mezclar(yDeCarril(ranuraDeTres(carril), CARRILES_DEL_PIANO) - mediaBanda(CARRILES_DEL_PIANO), yDeCarril(ranuraDeCuatro(carril), CARRILES_DEL_PIANO + 1) - mediaBanda(CARRILES_DEL_PIANO + 1), d)
 
         fun finDeBandaDividida(carril: Int, d: Float): Float =
-            mezclar((ranuraDeTres(carril) + 1) / CARRILES_DEL_PIANO.toFloat(), (ranuraDeCuatro(carril) + 1) / (CARRILES_DEL_PIANO + 1).toFloat(), d)
+            mezclar(yDeCarril(ranuraDeTres(carril), CARRILES_DEL_PIANO) + mediaBanda(CARRILES_DEL_PIANO), yDeCarril(ranuraDeCuatro(carril), CARRILES_DEL_PIANO + 1) + mediaBanda(CARRILES_DEL_PIANO + 1), d)
     }
 }
