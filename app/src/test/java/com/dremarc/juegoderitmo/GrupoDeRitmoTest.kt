@@ -30,29 +30,29 @@ class GrupoDeRitmoTest {
 
     @Test
     fun cuatroGruposSegunPeriodoYNotas() {
-        assertEquals(GrupoDeRitmo.TRANQUILA, GrupoDeRitmo.clasificar(700f, 100, 200000, 100))
-        assertEquals(GrupoDeRitmo.MEDIA, GrupoDeRitmo.clasificar(570f, 400, 200000, 100))
-        assertEquals(GrupoDeRitmo.RAPIDA, GrupoDeRitmo.clasificar(450f, 500, 200000, 100))
-        assertEquals(GrupoDeRitmo.MUY_RAPIDA, GrupoDeRitmo.clasificar(380f, 900, 200000, 100))
+        assertEquals(GrupoDeRitmo.TRANQUILA, GrupoDeRitmo.clasificar(700f, 600, 200000, 100))
+        assertEquals(GrupoDeRitmo.MEDIA, GrupoDeRitmo.clasificar(570f, 1200, 200000, 100))
+        assertEquals(GrupoDeRitmo.RAPIDA, GrupoDeRitmo.clasificar(480f, 1800, 200000, 100))
+        assertEquals(GrupoDeRitmo.MUY_RAPIDA, GrupoDeRitmo.clasificar(430f, 2900, 200000, 100))
     }
 
     @Test
     fun unaCancionMelodicaConPocasNotasEsTranquilaAunqueElPulsoSeaAlto() {
-        assertEquals(GrupoDeRitmo.TRANQUILA, GrupoDeRitmo.clasificar(430f, 60, 240000, 100))
+        assertEquals(GrupoDeRitmo.TRANQUILA, GrupoDeRitmo.clasificar(430f, 150, 240000, 100))
     }
 
     @Test
     fun conUnSoloDatoSeClasificaConEse() {
         assertEquals(GrupoDeRitmo.MEDIA, GrupoDeRitmo.clasificar(570f, 0, 200000, 100))
-        assertEquals(GrupoDeRitmo.MUY_RAPIDA, GrupoDeRitmo.clasificar(0f, 800, 200000, 100))
+        assertEquals(GrupoDeRitmo.MUY_RAPIDA, GrupoDeRitmo.clasificar(0f, 2800, 200000, 100))
         assertEquals(GrupoDeRitmo.SIN_DATOS, GrupoDeRitmo.clasificar(0f, 0, 200000, 100))
         assertEquals(GrupoDeRitmo.SIN_DATOS, GrupoDeRitmo.clasificar(0f, 5, 200000, 100))
     }
 
     @Test
     fun noDependeDeCuantoSeHayaCapturado() {
-        val completa = GrupoDeRitmo.clasificar(500f, 400, 200000, 100)
-        val mitad = GrupoDeRitmo.clasificar(500f, 200, 200000, 50)
+        val completa = GrupoDeRitmo.clasificar(500f, 1800, 200000, 100)
+        val mitad = GrupoDeRitmo.clasificar(500f, 900, 200000, 50)
         assertEquals(completa, mitad)
     }
 
@@ -99,8 +99,8 @@ class GrupoDeRitmoTest {
             intArrayOf(1, 1, 1, 1),
             LongArray(4),
             intArrayOf(200000, 200000, 200000, 200000),
-            floatArrayOf(700f, 570f, 450f, 0f),
-            intArrayOf(100, 400, 500, 0),
+            floatArrayOf(700f, 570f, 480f, 0f),
+            intArrayOf(600, 1200, 1800, 0),
         )
         assertEquals(GrupoDeRitmo.TRANQUILA, s.grupos[0])
         assertEquals(GrupoDeRitmo.MEDIA, s.grupos[1])
@@ -149,5 +149,50 @@ class GrupoDeRitmoTest {
         assertEquals("Aprendiendo · 42 %", EstadoDeCaptura.textoDeLaBarra(42))
         assertEquals("Capturada · 100 %", EstadoDeCaptura.textoDeLaBarra(100))
         assertEquals("", EstadoDeCaptura.textoDeLaBarra(-1))
+    }
+
+    private fun capturaReal(bpm: Float, bajos: Float, medios: Float, agudos: Float, duracionMs: Long = 200000L): IntArray {
+        val r = RegistroDeNotas()
+        r.iniciar(duracionMs)
+        var semilla = 12345L
+        fun azar(): Double {
+            semilla = (semilla * 6364136223846793005L + 1442695040888963407L)
+            return ((semilla ushr 33) and 0xFFFFF).toDouble() / 0x100000
+        }
+        val tasas = floatArrayOf(bajos, medios, agudos)
+        for (t in 0 until 3) {
+            val paso = 1000.0 / tasas[t]
+            var x = azar() * paso
+            while (x < duracionMs) {
+                r.onHit((x + (azar() - 0.5) * 30.0).toLong().coerceAtLeast(0L), t)
+                x += paso * (0.85 + 0.3 * azar())
+            }
+        }
+        val n = r.aNotas()
+        return intArrayOf(n.cantidad, (60000f / bpm).toInt())
+    }
+
+    private fun grupoDe(bpm: Float, bajos: Float, medios: Float, agudos: Float): Int {
+        val c = capturaReal(bpm, bajos, medios, agudos)
+        return GrupoDeRitmo.clasificar(c[1].toFloat(), c[0], 200000, 100)
+    }
+
+    @Test
+    fun capturasRealesDensasSeSeparanEnLosCuatroGrupos() {
+        assertEquals(GrupoDeRitmo.TRANQUILA, grupoDe(70f, 1.2f, 1.5f, 1.0f))
+        assertEquals(GrupoDeRitmo.TRANQUILA, grupoDe(85f, 1.4f, 1.0f, 0.7f))
+        assertEquals(GrupoDeRitmo.MEDIA, grupoDe(105f, 1.8f, 2.4f, 2.0f))
+        assertEquals(GrupoDeRitmo.RAPIDA, grupoDe(125f, 2.1f, 3.4f, 3.4f))
+        assertEquals(GrupoDeRitmo.MUY_RAPIDA, grupoDe(138f, 4.4f, 5.0f, 4.8f))
+    }
+
+    @Test
+    fun lasCapturasDensasYaNoSonTodasMuyRapidas() {
+        val g = HashSet<Int>()
+        g.add(grupoDe(70f, 1.2f, 1.5f, 1.0f))
+        g.add(grupoDe(105f, 1.8f, 2.4f, 2.0f))
+        g.add(grupoDe(125f, 2.1f, 3.4f, 3.4f))
+        g.add(grupoDe(138f, 4.4f, 5.0f, 4.8f))
+        assertEquals(4, g.size)
     }
 }
