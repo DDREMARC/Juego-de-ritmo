@@ -340,6 +340,17 @@ class Partida(
     val multiplicadorDePuntos: Float
         get() = teclas.multiplicador
 
+    val multiplicadorDeRacha = MultiplicadorDeRacha()
+
+    private fun racha(acierto: Acierto) {
+        multiplicadorDeRacha.activo = !zen
+        when (acierto) {
+            Acierto.PERFECTO -> multiplicadorDeRacha.perfecto()
+            Acierto.NADA -> multiplicadorDeRacha.fallo()
+            Acierto.BIEN -> multiplicadorDeRacha.bien()
+        }
+    }
+
     fun alCambiarLaCancion() {
         teclas.cancionTermino()
     }
@@ -461,6 +472,7 @@ class Partida(
         ultimoVuelcoMs = Double.NEGATIVE_INFINITY
         puntos = 0
         puntosPendientes = 0f
+        multiplicadorDeRacha.reiniciar()
         golpesDeMuro = 0
         segundosSinMuro = 0f
         ondasPorGolpe = 0
@@ -535,6 +547,7 @@ class Partida(
         if (resultado != Acierto.NADA) {
             ultimoAciertoPorCarrilMs[carril] = tiempoMs
             trazo.calificar(carril, true, tiempoMs)
+            racha(resultado)
             sumarPuntos(if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN)
             guardarAcierroAnterior()
             acierroPendiente = resultado
@@ -677,7 +690,8 @@ class Partida(
 
     private fun sumarPuntos(base: Int) {
         puntos += base
-        val extra = base * (teclas.multiplicador - 1f)
+        multiplicadorDeRacha.activo = !zen
+        val extra = base * (multiplicadorDeRacha.factor(teclas.multiplicador) - 1f)
         if (extra == 0f) return
         restoDeMultiplicador += extra
         val enteros = restoDeMultiplicador.toInt()
@@ -695,6 +709,7 @@ class Partida(
         aciertoPendientePorCarril[carril] = Acierto.PERFECTO
         deOidoPendientePorCarril[carril] = false
         deOidoPendiente = false
+        racha(Acierto.PERFECTO)
         sumarPuntos(PUNTOS_PERFECTO - PUNTOS_BIEN)
         curar(CURACION_PERFECTO - CURACION_POR_ACIERTO, false)
     }
@@ -848,7 +863,10 @@ class Partida(
         edadActual = edadDelAudioMs.coerceIn(0f, 80f)
         choqueAhora = false
         esquivaAhora = false
-        if (falloDeTocarPendiente) notas.romperRacha()
+        if (falloDeTocarPendiente) {
+            notas.romperRacha()
+            racha(Acierto.NADA)
+        }
         falloDeNotaAhora = falloDeTocarPendiente
         carrilDelFalloAhora = if (falloDeTocarPendiente) carrilDelFalloPendiente else -1
         falloDeTocarPendiente = false
@@ -1794,6 +1812,7 @@ class Partida(
             falloDelCarrilAhora[k] = true
             carrilPendiente = k
             notas.romperRacha()
+            racha(Acierto.NADA)
             if (!enGracia && tiempoMs - ultimoCastigoPorTocarMs >= MS_ENTRE_CASTIGOS_POR_TOCAR) {
                 ultimoCastigoPorTocarMs = tiempoMs
                 agrietar()
@@ -1801,6 +1820,7 @@ class Partida(
         }
         if (notas.falloAhora) {
             falloDeNotaAhora = true
+            racha(Acierto.NADA)
             carrilDelFalloAhora = notas.carrilDelFallo
             for (c in 0 until CARRILES_DEL_JUEGO) if (notas.falloDelCarrilAhora[c]) falloDelCarrilAhora[c] = true
             if (!enGracia) agrietar()
@@ -1821,7 +1841,7 @@ class Partida(
             segundosSostenida[banda] += segundos
             if (segundosSostenida[banda] < SEGUNDOS_PARA_RETENER) continue
             if (teclasAbajo[carril]) {
-                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * teclas.multiplicador
+                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * multiplicadorDeRacha.factor(teclas.multiplicador)
                 val enteros = puntosPendientes.toInt()
                 puntos += enteros
                 puntosPendientes -= enteros
@@ -1839,6 +1859,7 @@ class Partida(
                 retencionFallida[banda] = true
                 trazo.calificar(carril, false, trazo.inicioDelUltimo(carril))
                 notas.romperRacha()
+                racha(Acierto.NADA)
                 falloDeNotaAhora = true
                 carrilDelFalloAhora = carril
                 falloDelCarrilAhora[carril] = true
@@ -1854,7 +1875,7 @@ class Partida(
                 sostenidaGuardadaHasta[k] = Double.NEGATIVE_INFINITY
                 sostenidaPorCompletar[k] = false
             } else if (bandaDelCarril < 0 || segundosSostenida[bandaDelCarril] < SEGUNDOS_PARA_RETENER) {
-                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * teclas.multiplicador
+                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * multiplicadorDeRacha.factor(teclas.multiplicador)
                 val enteros = puntosPendientes.toInt()
                 puntos += enteros
                 puntosPendientes -= enteros
