@@ -1,5 +1,7 @@
 # Juego-de-ritmo
 
+La app se llama **Muxgara** (mux = mezcla, gara = garabato). El repositorio y el archivo del instalador conservan el nombre Juego-de-ritmo.
+
 Un juego para Android que sigue la música que suena en tu teléfono.
 
 **Hoy es una prueba, todavía sin obstáculos:** dos hilos de luz y un polígono que se mueven con el sonido interno del teléfono, sea una canción, un video o un audio, y un contador de golpes. No abre el micrófono y no graba nada. Usa internet solo para buscar versiones nuevas.

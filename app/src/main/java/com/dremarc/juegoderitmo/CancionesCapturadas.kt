@@ -171,16 +171,32 @@ class ConfirmacionDeBorrado {
         titulo = tituloFila
         artista = artistaFila
         recapturando = false
+        borrando = false
         abierta = true
     }
 
     var recapturando = false
         private set
 
+    var borrando = false
+        private set
+
+    val confirmando: Boolean get() = recapturando || borrando
+
+    fun pedirBorrado() {
+        if (abierta) borrando = true
+    }
+
+    fun volver() {
+        recapturando = false
+        borrando = false
+    }
+
     fun confirmar(): Boolean {
         if (!abierta) return false
         abierta = false
         recapturando = false
+        borrando = false
         return true
     }
 
@@ -191,6 +207,7 @@ class ConfirmacionDeBorrado {
     fun cancelar() {
         abierta = false
         recapturando = false
+        borrando = false
     }
 
     companion object {
