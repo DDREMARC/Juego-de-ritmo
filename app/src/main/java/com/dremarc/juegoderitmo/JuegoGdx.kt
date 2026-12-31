@@ -250,6 +250,7 @@ class JuegoGdx(
     )
     private val rastro = FloatArray(PUNTOS_DEL_RASTRO)
     private var rastroListo = 0
+    private var anguloDeLaOla = 0f
     private var relojDelRastro = 0f
     private var aperturaDeLaCapa = 0f
     private val figuraX = FloatArray(FiguraDelMonigote.PUNTOS_DE_LA_CAPA)
@@ -655,6 +656,7 @@ class JuegoGdx(
         dibujarPortal()
         dibujarSeguidor()
         dibujarOrbesAtacantes()
+        dibujarNotasDeLaCaja()
         dibujarJugador()
         formas.end()
         dibujarBrillos()
@@ -2695,16 +2697,22 @@ class JuegoGdx(
         val tam = alto * 0.04f * partida.ola.tamano.escala
         val subiendo = partida.ola.subiendo
         val vertical = if (partida.nave) partida.ola.velocidadVertical else (if (subiendo) 1f else -1f) * partida.velocidadDeLaOla
-        val angulo = if (partida.nave) atan2(vertical * alto, ciclo.mundo.velocidad * ancho) else 0f
+        val anguloMeta = atan2(vertical * alto, ciclo.mundo.velocidad * ancho)
+        anguloDeLaOla += (anguloMeta - anguloDeLaOla) * (1f - exp(-min(Gdx.graphics.deltaTime, 0.1f) / SEGUNDOS_DE_GIRO_DE_LA_OLA))
+        val angulo = anguloDeLaOla
         val visibleDelRastro = if (partida.nave) 0.22f else 1f
         val ca = cos(angulo)
         val sa = sin(angulo)
         val conHalo = nivelDeCalidad < 2
-        var ax = cx
-        var ay = cy
+        val atras = if (partida.nave) tam * 1.6f else tam * 2.6f * 0.43f
+        val colaX = cx - ca * atras
+        val colaY = cy - sa * atras
+        var ax = colaX
+        var ay = colaY
         val paso = PASO_DEL_RASTRO * ciclo.mundo.velocidad * ancho
         for (i in 0 until rastroListo) {
             val x = cx - (i + relojDelRastro / PASO_DEL_RASTRO) * paso
+            if (x >= colaX) continue
             val y = rastro[i] * alto
             val fade = 1f - i.toFloat() / PUNTOS_DEL_RASTRO
             if (conHalo) {
@@ -3510,15 +3518,57 @@ class JuegoGdx(
         val g = 0.55f + 0.45f * sin(fase + 2.094f)
         val b = 0.55f + 0.45f * sin(fase + 4.189f)
         val latido = 0.5f + 0.5f * sin(reloj * 6f)
-        formas.setColor(r, g, b, 0.22f + 0.12f * latido)
+        val apagado = if (partida.portalPerdido) 0.45f else 1f
+        formas.setColor(r, g, b, (0.22f + 0.12f * latido) * apagado)
         formas.ellipse(cx - rx, cy - ry, 2f * rx, 2f * ry)
         val dibOrbe = Dibujos.de("orb_spiral")
         val lado = 2.5f * rx
         dibujarDibujo(
             dibOrbe, cx, cy, lado, lado * (ry / rx) * dibOrbe.alto / dibOrbe.ancho, reloj * 1.3f, false, 200, false,
-            r, g, b, 0.18f + 0.1f * latido, 3.2f * d * pesc,
-            1f, 1f, 1f, 0.92f, 0.5f * d * pesc,
+            r, g, b, (0.18f + 0.1f * latido) * apagado, 3.2f * d * pesc,
+            1f, 1f, 1f, 0.92f * apagado, 0.5f * d * pesc,
         )
+    }
+
+    private fun dibujarNotasDeLaCaja() {
+        val m = partida.modo.mezclaOla
+        if (m < 0.01f) return
+        val d = Gdx.graphics.density
+        val lanzadas = partida.lanzadas
+        val r = NotasLanzadas.RADIO * alto
+        for (i in 0 until NotasLanzadas.CAPACIDAD) {
+            if (!lanzadas.viva(i)) continue
+            val tono = i * 1.7f
+            dibujarNotaDeLaCaja(lanzadas.x(i) * ancho, lanzadas.y(i) * alto, r, 0.6f + 0.4f * sin(tono), 0.6f + 0.4f * sin(tono + 2.094f), 0.6f + 0.4f * sin(tono + 4.189f), 0.95f * m, d)
+        }
+        val ex = partida.expansivas
+        if (!ex.activa) return
+        val cx = ex.xOrigen * ancho
+        val cy = ex.yOrigen * alto
+        for (i in 0 until NotasExpansivas.CANTIDAD) {
+            val radio = ex.radio(i)
+            if (radio <= 0f) continue
+            val desvanece = (1f - radio / NotasExpansivas.RADIO_QUE_CUBRE_TODO).coerceIn(0f, 1f)
+            val tono = i * 1.3f
+            val rojo = 0.6f + 0.4f * sin(tono)
+            val verde = 0.6f + 0.4f * sin(tono + 2.094f)
+            val azul = 0.6f + 0.4f * sin(tono + 4.189f)
+            formas.setColor(rojo, verde, azul, 0.8f * desvanece * m)
+            anilloLimpio(cx, cy, radio * alto, 2.2f * d)
+            val ang = reloj * 3f + i * 1.26f
+            dibujarNotaDeLaCaja(cx + cos(ang) * radio * alto, cy + sin(ang) * radio * alto, r * 1.2f, rojo, verde, azul, 0.9f * desvanece * m, d)
+        }
+    }
+
+    private fun dibujarNotaDeLaCaja(x: Float, y: Float, r: Float, rojo: Float, verde: Float, azul: Float, a: Float, d: Float) {
+        val cabezaAncha = r * 1.4f
+        val cabezaAlta = r
+        formas.setColor(rojo, verde, azul, a)
+        formas.ellipse(x - cabezaAncha, y - cabezaAlta, cabezaAncha * 2f, cabezaAlta * 2f)
+        val xPalo = x + cabezaAncha * 0.85f
+        val yPunta = y + r * 3.2f
+        trazo(xPalo, y, xPalo, yPunta, 1.8f * d)
+        trazo(xPalo, yPunta, xPalo + r * 1.3f, yPunta - r * 1.1f, 1.8f * d)
     }
 
     private fun dibujarRastro() {
@@ -3806,7 +3856,7 @@ class JuegoGdx(
             val modo = partida.modo
             val oyendo = ciclo.estado == Estado.OYENDO
             val pistaDelModo: String? = when {
-                !oyendo || partida.giroProximo || partida.fase == FaseDePartida.CALMA -> null
+                !oyendo || partida.giroProximo || partida.textoDeLaCaja.isNotEmpty() || partida.fase == FaseDePartida.CALMA -> null
                 modo.enOla && !modo.transitando && modo.segundosEnElModo < 6f -> if (partida.nave) ClavesDePista.NAVE else ClavesDePista.OLA
                 modo.enMonigote && !modo.transitando && modo.segundosEnElModo < 6f -> ClavesDePista.MONIGOTE
                 modo.enPrimeraPersona && !modo.transitando && partida.pistaDelPiano == Partida.PISTA_INICIAL -> ClavesDePista.PIANO
@@ -3816,6 +3866,7 @@ class JuegoGdx(
             val aviso = when {
                 !oyendo -> mensaje(ciclo.estado)
                 partida.giroProximo -> TEXTO_GIRO
+                partida.textoDeLaCaja.isNotEmpty() && !zen -> partida.textoDeLaCaja
                 partida.fase == FaseDePartida.CALMA -> textoDeCalma(modo.escena)
                 else -> ""
             }
@@ -4791,6 +4842,7 @@ class JuegoGdx(
         const val TEXTO_OFRECER_CUATRO = "Pulsa las tres teclas a la vez para subir el volumen"
         const val TEXTO_PREGUNTA_CUATRO = "Subiendo el volumen: ¿seguir con cuatro teclas? Pulsa las tres a la vez"
         const val TEXTO_MONIGOTE = "Monigote: toca para saltar y otra vez para el doble salto, mantén para subir con la mochila y soltar notas que rompen obstáculos, arrastra a la derecha y mantén para planear, desliza rápido a la derecha para embestir y desliza arriba o abajo para cambiar la gravedad"
+        const val SEGUNDOS_DE_GIRO_DE_LA_OLA = 0.07f
         const val TEXTO_GIRO = "¡La gravedad se invierte!"
         const val TEXTO_NAVE = "Nave: mantén el dedo para subir y suéltalo para caer"
         const val TEXTO_OLA = "Ola: mantén el dedo para subir y suéltalo para bajar"

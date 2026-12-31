@@ -789,12 +789,13 @@ class PartidaTest {
         val suelo = b.mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
         val techo = b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
         assertTrue(techo - suelo > 2f * Ola.RADIO_GRANDE)
-        b.partida.ola.tamano.avanzar(10f, 1f)
+        b.partida.ola.tamano.avanzar(10f)
         val chico = b.partida.ola.radio
         b.partida.ola.y = techo - chico
         b.partida.sostenido = false
         b.cuadro()
-        b.partida.ola.tamano.avanzar(10f, 0f)
+        b.partida.ola.tamano.agrandar(10f)
+        b.partida.ola.tamano.avanzar(1f)
         b.partida.ola.y = techo - chico
         val vidas = b.partida.vertices
         b.cuadro()
@@ -975,6 +976,53 @@ class PartidaTest {
         assertTrue(recogido)
         assertEquals(destino, b.partida.modo.escena)
         assertTrue(destino != Escena.ORBE)
+    }
+
+    @Test fun `un portal perdido sigue moviendose sin poder recogerse hasta salir entero de la pantalla`() {
+        val b = Banco(bpm = 120)
+        b.partida.conPortal = true
+        jugarHastaEstarJugando(b)
+        var c = 0
+        while (c < 60 * 120 && !b.partida.portalPerdido) {
+            b.cuadro()
+            esquivador(b)
+            val p = b.partida
+            if (p.hayPortal && p.xDelPortal() - MundoLateral.X_JUGADOR < 0.25f && abs(p.yDelPortal - p.jugadorY) < 0.2f) {
+                p.mover(if (p.yDelPortal > 0.5f) 0.1f else 0.9f)
+            }
+            c++
+        }
+        assertTrue(b.partida.portalPerdido)
+        assertTrue(b.partida.hayPortal)
+        val escena = b.partida.modo.escena
+        var xPrevia = b.partida.xDelPortal()
+        var visibleEnElBorde = false
+        var d = 0
+        while (b.partida.hayPortal && d < 60 * 20) {
+            b.cuadro()
+            if (!b.partida.hayPortal) break
+            val x = b.partida.xDelPortal()
+            assertTrue(x < xPrevia)
+            assertFalse(b.partida.portalRecogidoAhora)
+            if (x < 0f) visibleEnElBorde = true
+            xPrevia = x
+            d++
+        }
+        assertTrue(visibleEnElBorde)
+        assertTrue(xPrevia < 0f)
+        assertFalse(b.partida.hayPortal)
+        assertFalse(b.partida.portalPerdido)
+        assertEquals(escena, b.partida.modo.escena)
+    }
+
+    @Test fun `la ola nace arriba y la caja no cambia el tamano por la intensidad`() {
+        val b = Banco(bpm = 120)
+        jugarHastaEstarJugando(b)
+        irAEscena(b, Escena.OLA)
+        assertTrue(b.partida.ola.y > 0.6f)
+        repeat(120) { b.cuadro() }
+        assertFalse(b.partida.ola.tamano.grande)
+        assertEquals(Ola.RADIO, b.partida.ola.radio, 1e-4f)
     }
 
     @Test fun `un portal que se deja pasar no cambia el modo y vuelve a salir otro`() {
