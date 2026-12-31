@@ -50,11 +50,19 @@ class MarcadorDeCaptura {
 class LineaDeCaptura {
     var texto = ""
         private set
+    var textoDeLaBarra = ""
+        private set
+    var porcentaje = -1
+        private set
     private var ultimoPorcentaje = -2
     private var ultimoTitulo = ""
 
     fun actualizar(titulo: String, porcentaje: Int): String {
         if (porcentaje == ultimoPorcentaje && (titulo === ultimoTitulo || titulo == ultimoTitulo)) return texto
+        if (porcentaje != ultimoPorcentaje) {
+            textoDeLaBarra = EstadoDeCaptura.textoDeLaBarra(porcentaje)
+            this.porcentaje = porcentaje
+        }
         ultimoPorcentaje = porcentaje
         ultimoTitulo = titulo
         val base = EstadoDeCaptura.texto(porcentaje)

@@ -75,6 +75,7 @@ class DisposicionDeLaLista {
     fun maximoDeTexto(s: Int): Float = when (s) {
         TITULO -> max(0f, min(2f * (panelIzq - 8f * d - ancho / 2f), ancho - 2f * (izq + 305f * sx())))
         ORDEN_TEXTO -> 0.2f * ancho
+        FILTRO_TEXTO -> 0.26f * ancho - 2f * relleno()
         BORRAR -> 0.3f * ancho - 2f * relleno()
         ETIQ_APRENDIDA, ETIQ_RECORD -> 0.3f * ancho
         PIE -> derechaDeLaLista() - izquierdaDeLaLista()
@@ -158,8 +159,19 @@ class DisposicionDeLaLista {
         ponerIzquierda(ORDEN_SIMBOLO, x0[ORDEN] + relleno, yControl, simbolo, simbolo)
         val xTexto = x0[ORDEN_SIMBOLO] + simbolo + relleno
         ponerRect(ORDEN_TEXTO, xTexto, yControl - capP * 0.75f, x1[ORDEN] - relleno, yControl + capP * 0.75f)
+        val libreParaElFiltro = x0[ORDEN] - 24f * d - l
+        val twF = texto(FILTRO_TEXTO, min(maximoDeTexto(FILTRO_TEXTO), max(0f, libreParaElFiltro - 2f * relleno)))
+        val wFiltro = min(libreParaElFiltro, max(300f * sxx, twF + 2f * relleno))
+        if (wFiltro >= MINIMO_DEL_FILTRO_SX * sxx) {
+            anchoDeTexto[FILTRO_TEXTO] = AjusteDeTexto.ancho(natural[FILTRO_TEXTO], wFiltro - 2f * relleno)
+            ponerDerecha(FILTRO, x0[ORDEN] - 24f * d, yControl, wFiltro, hControl)
+            ponerRect(FILTRO_TEXTO, x0[FILTRO] + relleno, yControl - capP * 0.75f, x1[FILTRO] - relleno, yControl + capP * 0.75f)
+        } else {
+            anchoDeTexto[FILTRO_TEXTO] = 0f
+        }
+        val izquierdaDeControles = if (visible[FILTRO]) x0[FILTRO] else x0[ORDEN]
         if (hayAviso) {
-            val maximo = max(0f, x0[ORDEN] - 24f * d - l)
+            val maximo = max(0f, izquierdaDeControles - 24f * d - l)
             val ta = AjusteDeTexto.ancho(natural[AVISO], maximo)
             anchoDeTexto[AVISO] = ta
             ponerIzquierda(AVISO, l, yControl, ta, capP * 1.5f)
@@ -363,26 +375,29 @@ class DisposicionDeLaLista {
         const val ORDEN = 4
         const val ORDEN_SIMBOLO = 5
         const val ORDEN_TEXTO = 6
-        const val BORRAR = 7
-        const val ETIQ_APRENDIDA = 8
-        const val ETIQ_RECORD = 9
-        const val AREA = 10
-        const val PIE = 11
-        const val PISTA = 12
-        const val CAJA = 13
-        const val CJ_NOMBRE = 14
-        const val CJ_ARTISTA = 15
-        const val CJ_BARRA = 16
-        const val CJ_PCT = 17
-        const val CJ_RECORD = 18
-        const val CJ_MODO0 = 19
-        const val CJ_PREGUNTA = 24
-        const val CJ_AVISO = 25
-        const val CJ_RECAPTURAR = 26
-        const val CJ_BORRAR = 27
-        const val CJ_CERRAR = 28
-        const val CANTIDAD = 29
+        const val FILTRO = 7
+        const val FILTRO_TEXTO = 8
+        const val BORRAR = 9
+        const val ETIQ_APRENDIDA = 10
+        const val ETIQ_RECORD = 11
+        const val AREA = 12
+        const val PIE = 13
+        const val PISTA = 14
+        const val CAJA = 15
+        const val CJ_NOMBRE = 16
+        const val CJ_ARTISTA = 17
+        const val CJ_BARRA = 18
+        const val CJ_PCT = 19
+        const val CJ_RECORD = 20
+        const val CJ_MODO0 = 21
+        const val CJ_PREGUNTA = 26
+        const val CJ_AVISO = 27
+        const val CJ_RECAPTURAR = 28
+        const val CJ_BORRAR = 29
+        const val CJ_CERRAR = 30
+        const val CANTIDAD = 31
         const val MODOS_DE_LA_CAJA = 5
+        const val MINIMO_DEL_FILTRO_SX = 180f
         const val PRIMERO_DE_LA_LISTA = ATRAS
         const val ULTIMO_DE_LA_LISTA = PISTA
         const val RELLENO_DEL_TEXTO_DP = 8f
@@ -400,11 +415,13 @@ class DisposicionDeLaLista {
         val PADRE = IntArray(CANTIDAD) { -1 }.also {
             it[ORDEN_SIMBOLO] = ORDEN
             it[ORDEN_TEXTO] = ORDEN
+            it[FILTRO_TEXTO] = FILTRO
             for (s in CJ_NOMBRE..CJ_CERRAR) it[s] = CAJA
         }
 
         val RECTANGULOS = BooleanArray(CANTIDAD).also {
             it[ORDEN] = true
+            it[FILTRO] = true
             it[BORRAR] = true
             it[CJ_RECAPTURAR] = true
             it[CJ_BORRAR] = true

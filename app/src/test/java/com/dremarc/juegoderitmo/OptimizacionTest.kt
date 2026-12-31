@@ -34,15 +34,4 @@ class OptimizacionTest {
         }
         assertEquals(50, mem.porcentajeCapturado)
     }
-
-    @Test fun `el texto de calma se reusa mientras no cambian los datos`() {
-        val c = TextoDeCalmaEnCache()
-        val a = c.de(Escena.PRIMERA_PERSONA, 40, false)
-        assertEquals(textoDeCalma(Escena.PRIMERA_PERSONA, 40, false), a)
-        assertSame(a, c.de(Escena.PRIMERA_PERSONA, 40, false))
-        assertEquals(textoDeCalma(Escena.PRIMERA_PERSONA, 41, false), c.de(Escena.PRIMERA_PERSONA, 41, false))
-        assertEquals(textoDeCalma(Escena.OLA, 41, false), c.de(Escena.OLA, 41, false))
-        assertEquals(textoDeCalma(Escena.OLA, 41, true), c.de(Escena.OLA, 41, true))
-        assertEquals(textoDeCalma(Escena.ORBE, -1, false), c.de(Escena.ORBE, -1, false))
-    }
 }
