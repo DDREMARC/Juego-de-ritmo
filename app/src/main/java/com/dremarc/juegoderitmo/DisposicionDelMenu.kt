@@ -230,7 +230,7 @@ class DisposicionDelMenu {
         }
     }
 
-    private fun fila(base: Int, arriba: Float, h: Float, l: Float, r: Float, px: Float, relleno: Float, w: Float) {
+    private fun fila(base: Int, arriba: Float, h: Float, l: Float, r: Float, px: Float, relleno: Float, w: Float, conAyuda: Boolean) {
         poner(base, (l + r) / 2f, arriba - h / 2f, w, h)
         val nombreH = capC * 1.4f
         val ayudaH = capP * 1.5f
@@ -243,6 +243,7 @@ class DisposicionDelMenu {
         val tn = AjusteDeTexto.ancho(natural[base + 1], maximo)
         anchoDeTexto[base + 1] = tn
         ponerIzquierda(base + 1, l + px, yNombre, tn, nombreH)
+        if (!conAyuda) return
         val ta = AjusteDeTexto.ancho(natural[base + 2], maximo)
         anchoDeTexto[base + 2] = ta
         ponerIzquierda(base + 2, l + px, yAyuda, ta, ayudaH)
@@ -259,13 +260,15 @@ class DisposicionDelMenu {
         val fondo = 6f * d
         val hT = capT * 1.6f
         val hPie = capP * 1.5f
-        val filas = if (hayMusica) 6 else 5
+        val filas = if (hayMusica) 7 else 6
         val bajoPanel = r > panelIzq - 4f * d
         val bandaMinima = max(hT, alturaDeRectangulo(capC, 0.3f))
         val perdida = if (bajoPanel) max(0f, techo - bandaMinima - (panelAbajo - 4f * d)) else 0f
-        val t = max(hT, capC * 1.4f) + filas * (capC * 1.4f + capP * 1.5f) + hPie + perdida
         val pe = filas * 2f * 7f * d + 2f * 9f * d
         val pg = 6f * d * (filas + 1) + 4f * d
+        val tConAyudas = max(hT, capC * 1.4f) + filas * (capC * 1.4f + capP * 1.5f) - capP * 1.5f + hPie + perdida
+        val apretado = techo - fondo - tConAyudas - MINIMO_DE_RELLENO * (pe + pg) < 0f
+        val t = if (apretado) tConAyudas - (filas - 1) * capP * 1.5f else tConAyudas
         solucion(techo - fondo, t, pe, pg)
         val ke = ks[0]
         val kg = ks[1]
@@ -281,14 +284,16 @@ class DisposicionDelMenu {
 
         val relleno = 7f * d * ke
         val hFila = capC * 1.4f + capP * 1.5f + 2f * relleno
+        val hFilaZen = capC * 1.4f + 2f * relleno
         val hCtrl = altoDeCaja(ke)
         val minimoDeCaja = 96f * d
         var base = PRIMERA_FILA
-        for (n in 0 until 6) {
+        for (n in 0 until 7) {
             val b = PRIMERA_FILA + n * TAMANO_DE_FILA
             if (n == 4 && !hayMusica) continue
             cursor -= 6f * d * kg
-            val yc = cursor - hFila / 2f
+            val hActual = if (b == FILA_ZEN || apretado) hFilaZen else hFila
+            val yc = cursor - hActual / 2f
             when (b) {
                 FILA_SINCRONIA -> {
                     val wCal = caja(b + 3, minimoDeCaja, 0.25f * w)
@@ -319,8 +324,8 @@ class DisposicionDelMenu {
                     ponerDerecha(b + 3, r - px, yc, wCtrl, hCtrl)
                 }
             }
-            fila(b, cursor, hFila, l, r, px, relleno, w)
-            cursor -= hFila
+            fila(b, cursor, hActual, l, r, px, relleno, w, !apretado && b != FILA_ZEN)
+            cursor -= hActual
             base = b
         }
         texto(AVISO, cx, fondo + hPie / 2f, hPie, w)
@@ -348,23 +353,25 @@ class DisposicionDelMenu {
         const val FILA_SINCRONIA = 34
         const val FILA_MUSICA = 41
         const val FILA_ACTUALIZACION = 48
-        const val AVISO = 55
-        const val CANTIDAD = 56
+        const val FILA_ZEN = 55
+        const val AVISO = 62
+        const val CANTIDAD = 63
         const val PRIMERO_DE_PRINCIPAL = SIMBOLO
         const val ULTIMO_DE_PRINCIPAL = VERSION
         const val PRIMERO_DE_AJUSTES = A_VOLVER
         const val ULTIMO_DE_AJUSTES = AVISO
         const val RELLENO_DEL_TEXTO_DP = 8f
+        private const val MINIMO_DE_RELLENO = 0.05f
 
         val PADRE = IntArray(CANTIDAD) { -1 }.also {
             it[FLECHAS] = JUGAR
             it[JUGAR_TEXTO] = JUGAR
-            for (b in intArrayOf(FILA_MANUAL, FILA_SILENCIO, FILA_CAPTURADOR, FILA_SINCRONIA, FILA_MUSICA, FILA_ACTUALIZACION)) for (k in 1..6) it[b + k] = b
+            for (b in intArrayOf(FILA_MANUAL, FILA_SILENCIO, FILA_CAPTURADOR, FILA_SINCRONIA, FILA_MUSICA, FILA_ACTUALIZACION, FILA_ZEN)) for (k in 1..6) it[b + k] = b
         }
 
         val RECTANGULOS = BooleanArray(CANTIDAD).also {
             for (s in intArrayOf(CANCIONES, AJUSTES, ACTUALIZACION)) it[s] = true
-            for (b in intArrayOf(FILA_MANUAL, FILA_SILENCIO, FILA_CAPTURADOR, FILA_MUSICA)) it[b + 3] = true
+            for (b in intArrayOf(FILA_MANUAL, FILA_SILENCIO, FILA_CAPTURADOR, FILA_MUSICA, FILA_ZEN)) it[b + 3] = true
             it[FILA_SINCRONIA + 3] = true
             it[FILA_SINCRONIA + 4] = true
             it[FILA_SINCRONIA + 6] = true

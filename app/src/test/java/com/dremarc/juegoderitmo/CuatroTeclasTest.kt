@@ -509,6 +509,20 @@ class CuatroTeclasTest {
         assertEquals(1, f.ensenadas.size)
     }
 
+    @Test fun `en zen tocar a tiempo no ensenia nada a la memoria de la cancion`() {
+        val f = Fuente(listOf(Triple(3000, 2, 0)))
+        val b = Banco(f)
+        b.partida.zen = true
+        var r = Acierto.NADA
+        while (b.pos < 4000.0) {
+            if (r == Acierto.NADA && b.pos >= 3000.0) r = b.partida.tocarNota(2)
+            b.cuadro()
+        }
+        assertTrue(r != Acierto.NADA)
+        assertEquals(0, f.ensenadas.size)
+        assertEquals(0, b.partida.puntos)
+    }
+
     @Test fun `la geometria de cuatro rombos parte del medio`() {
         val ancho = 1000f
         for (c in 0 until 3) {
@@ -522,11 +536,11 @@ class CuatroTeclasTest {
         val x1 = RutaDeToques.centroDeCarrilDividido(1, ancho, 0.5f)
         val x3 = RutaDeToques.centroDeCarrilDividido(3, ancho, 0.5f)
         assertTrue(x3 > x1)
-        assertTrue(RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 1f) < RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 0f))
+        assertEquals(RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 1f), RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 0f), 0.001f)
         assertEquals(1f / 3f, RutaDeToques.inicioDeBandaDividida(1, 0f), 0.001f)
-        assertEquals(0.25f, RutaDeToques.inicioDeBandaDividida(1, 1f), 0.001f)
-        assertEquals(0.75f, RutaDeToques.inicioDeBandaDividida(2, 1f), 0.001f)
-        assertEquals(1f, RutaDeToques.finDeBandaDividida(2, 1f), 0.001f)
+        assertEquals(RutaDeToques.yDeCarril(1, 4) - 0.11875f / 0.9f, RutaDeToques.inicioDeBandaDividida(1, 1f), 0.001f)
+        assertEquals(RutaDeToques.yDeCarril(3, 4) - 0.11875f / 0.9f, RutaDeToques.inicioDeBandaDividida(2, 1f), 0.001f)
+        assertEquals(RutaDeToques.yDeCarril(3, 4) + 0.11875f / 0.9f, RutaDeToques.finDeBandaDividida(2, 1f), 0.001f)
     }
 
     @Test fun `un toque en la pista con cuatro ranuras cae en cuatro carriles distintos`() {

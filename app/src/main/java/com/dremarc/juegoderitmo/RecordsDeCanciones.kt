@@ -180,66 +180,134 @@ class RecordsDeCanciones(private val almacen: AlmacenDeRecords) {
 }
 
 class CorridaParaRecord {
-    private val hashes = LongArray(CANCIONES)
-    private val duraciones = IntArray(CANCIONES)
-    private val segundos = FloatArray(CANCIONES)
-    private var usadas = 0
+    private var hash = 0L
+    private var duracion = 0
+    private var titulo = ""
+    private var identificada = false
+    private var iniciada = false
+    private var cerrada = false
+    private var reabrir = false
+    private var segundosCancion = 0f
+    private var puntosBase = 0
+    private var rachaMaxima = 0
     private val segundosPorModo = FloatArray(ColaDeModos.TOTAL)
     private var total = 0f
-    private var ultimo = 0f
+    private var ultimoTiempo = 0f
+    private var canciones = 0
+    private var cierrePendiente = false
     private var avisada = false
-    private var cacheCancion = -2
     private var cacheModo = -2
     private var cachePuntos = 0
 
+    var hayUltima = false
+        private set
+    var ultimaPuntos = 0
+        private set
+    var ultimaRacha = 0
+        private set
+    var ultimaSegundos = 0f
+        private set
+    var ultimaTitulo = ""
+        private set
+    var ultimaResultado: ResultadoDeRecord? = null
+        private set
+
     fun reiniciar() {
-        usadas = 0
-        for (i in 0 until CANCIONES) segundos[i] = 0f
+        hash = 0L
+        duracion = 0
+        titulo = ""
+        identificada = false
+        iniciada = false
+        cerrada = false
+        reabrir = false
+        segundosCancion = 0f
+        puntosBase = 0
+        rachaMaxima = 0
         for (i in segundosPorModo.indices) segundosPorModo[i] = 0f
         total = 0f
-        ultimo = 0f
+        ultimoTiempo = 0f
+        canciones = 0
+        cierrePendiente = false
         avisada = false
-        cacheCancion = -2
         cacheModo = -2
         cachePuntos = 0
+        hayUltima = false
+        ultimaPuntos = 0
+        ultimaRacha = 0
+        ultimaSegundos = 0f
+        ultimaTitulo = ""
+        ultimaResultado = null
     }
 
     val segundosTotales: Float get() = total
 
-    fun avanzar(tiempoJugado: Float, identificada: Boolean, hash: Long, duracionMs: Int, modo: Int) {
-        var delta = tiempoJugado - ultimo
-        ultimo = tiempoJugado
+    val cancionesCerradas: Int get() = canciones
+
+    fun consumirCierre(): Boolean {
+        val c = cierrePendiente
+        cierrePendiente = false
+        return c
+    }
+
+    fun reabrirCancion() {
+        if (cerrada) reabrir = true
+    }
+
+    private fun mismaCancion(h: Long, d: Int): Boolean = hash == h && abs(duracion - d) <= MemoriaDeCanciones.TOLERANCIA_MS
+
+    private fun abrir(esIdentificada: Boolean, h: Long, d: Int, t: String, puntos: Int) {
+        identificada = esIdentificada && d > 0
+        hash = h
+        duracion = d
+        titulo = t
+        iniciada = true
+        cerrada = false
+        reabrir = false
+        segundosCancion = 0f
+        puntosBase = puntos
+        rachaMaxima = 0
+        for (i in segundosPorModo.indices) segundosPorModo[i] = 0f
+        avisada = false
+        cacheModo = -2
+        cachePuntos = 0
+    }
+
+    fun avanzar(
+        tiempoJugado: Float,
+        esIdentificada: Boolean,
+        h: Long,
+        d: Int,
+        modo: Int,
+        puntos: Int,
+        racha: Int,
+        t: String,
+        records: RecordsDeCanciones,
+    ) {
+        var delta = tiempoJugado - ultimoTiempo
+        ultimoTiempo = tiempoJugado
         if (delta <= 0f) return
         if (delta > DELTA_MAXIMO) delta = DELTA_MAXIMO
         total += delta
-        if (modo in segundosPorModo.indices) segundosPorModo[modo] += delta
-        if (!identificada || duracionMs <= 0) return
-        var slot = -1
-        for (i in 0 until usadas) {
-            if (hashes[i] == hash && abs(duraciones[i] - duracionMs) <= MemoriaDeCanciones.TOLERANCIA_MS) {
-                slot = i
-                break
+        val ident = esIdentificada && d > 0
+        if (!iniciada) {
+            abrir(ident, h, d, t, puntos)
+        } else if (cerrada) {
+            if (reabrir || (ident && !mismaCancion(h, d))) abrir(ident, h, d, t, puntos)
+        } else if (ident) {
+            if (!identificada) {
+                identificada = true
+                hash = h
+                duracion = d
+                titulo = t
+            } else if (!mismaCancion(h, d)) {
+                cerrarCancion(records, puntos)
+                abrir(true, h, d, t, puntos)
             }
         }
-        if (slot < 0) {
-            slot = if (usadas < CANCIONES) usadas++ else menosEscuchada()
-            hashes[slot] = hash
-            duraciones[slot] = duracionMs
-            segundos[slot] = 0f
-        }
-        segundos[slot] += delta
-    }
-
-    private fun menosEscuchada(): Int {
-        var m = 0
-        for (i in 1 until usadas) if (segundos[i] < segundos[m]) m = i
-        return m
-    }
-
-    private fun cancionDominante(): Int {
-        var m = -1
-        for (i in 0 until usadas) if (segundos[i] >= SEGUNDOS_EN_UNA_CANCION && (m < 0 || segundos[i] > segundos[m])) m = i
-        return m
+        if (cerrada) return
+        segundosCancion += delta
+        if (modo in segundosPorModo.indices) segundosPorModo[modo] += delta
+        if (racha > rachaMaxima) rachaMaxima = racha
     }
 
     private fun modoDominante(): Int {
@@ -249,32 +317,83 @@ class CorridaParaRecord {
     }
 
     fun superoElRecord(records: RecordsDeCanciones, puntos: Int): Boolean {
-        if (avisada) return false
-        val c = cancionDominante()
-        if (c < 0) return false
+        if (avisada || !iniciada || cerrada || !identificada || segundosCancion < SEGUNDOS_EN_UNA_CANCION) return false
         val m = modoDominante()
-        if (c != cacheCancion || m != cacheModo) {
-            cacheCancion = c
+        if (m != cacheModo) {
             cacheModo = m
-            cachePuntos = records.puntosDe(hashes[c], duraciones[c], m)
+            cachePuntos = records.puntosDe(hash, duracion, m)
         }
-        if (cachePuntos <= 0 || puntos <= cachePuntos) return false
+        if (cachePuntos <= 0 || puntos - puntosBase <= cachePuntos) return false
         avisada = true
         return true
     }
 
-    fun cerrar(records: RecordsDeCanciones, puntos: Int, racha: Int): ResultadoDeRecord? {
-        if (total < SEGUNDOS_MINIMOS) return null
-        val c = cancionDominante()
-        if (c < 0) return null
-        return records.registrar(hashes[c], duraciones[c], modoDominante(), puntos, racha)
+    fun cerrarCancion(records: RecordsDeCanciones, puntos: Int): ResultadoDeRecord? {
+        if (!iniciada || cerrada) return null
+        cerrada = true
+        if (segundosCancion < SEGUNDOS_MINIMOS) return null
+        canciones++
+        val p = if (puntos > puntosBase) puntos - puntosBase else 0
+        var r: ResultadoDeRecord? = null
+        if (identificada) {
+            r = records.registrar(hash, duracion, modoDominante(), p, rachaMaxima)
+            cierrePendiente = true
+        }
+        hayUltima = true
+        ultimaPuntos = p
+        ultimaRacha = rachaMaxima
+        ultimaSegundos = segundosCancion
+        ultimaTitulo = titulo
+        ultimaResultado = r
+        return r
+    }
+
+    fun cerrarAlTerminar(records: RecordsDeCanciones, puntos: Int): ResultadoDeRecord? {
+        if (iniciada && !cerrada) cerrarCancion(records, puntos)
+        return if (hayUltima) ultimaResultado else null
     }
 
     companion object {
-        const val CANCIONES = 4
         const val SEGUNDOS_MINIMOS = 15f
         const val SEGUNDOS_EN_UNA_CANCION = 30f
         const val DELTA_MAXIMO = 1f
+    }
+}
+
+class AvisoDeFinDeCancion {
+    private var clave = 0L
+    private var disparado = false
+
+    fun reiniciar() {
+        clave = 0L
+        disparado = false
+    }
+
+    fun actualizar(nuevaClave: Long, duracionMs: Long, posicionMs: Long): Int {
+        if (nuevaClave != clave) {
+            clave = nuevaClave
+            disparado = false
+        }
+        if (duracionMs < DURACION_MINIMA_MS) return NADA
+        if (!disparado) {
+            if (posicionMs > 0L && posicionMs >= duracionMs - ANTES_DEL_FINAL_MS) {
+                disparado = true
+                return FIN
+            }
+        } else if (posicionMs < duracionMs - REARME_MS) {
+            disparado = false
+            return REINICIO
+        }
+        return NADA
+    }
+
+    companion object {
+        const val NADA = 0
+        const val FIN = 1
+        const val REINICIO = 2
+        const val ANTES_DEL_FINAL_MS = 1000L
+        const val REARME_MS = 5000L
+        const val DURACION_MINIMA_MS = 20_000L
     }
 }
 

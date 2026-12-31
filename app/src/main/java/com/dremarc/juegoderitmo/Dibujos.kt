@@ -1,10 +1,15 @@
 package com.dremarc.juegoderitmo
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sin
 
-class Trazo(val grosor: Float, val xs: FloatArray, val ys: FloatArray)
+class Trazo(val grosor: Float, val xs: FloatArray, val ys: FloatArray, val cerrado: Boolean = false, val relleno: Float = 0f) {
+    val triangulos: IntArray = if (cerrado && relleno > 0f) Triangulacion.orejas(xs, ys) else IntArray(0)
+}
 
 class Dibujo(val nombre: String, val ancho: Float, val alto: Float, val trazos: Array<Trazo>) {
     val radioMaximo: Float = run {
@@ -21,7 +26,33 @@ class Dibujo(val nombre: String, val ancho: Float, val alto: Float, val trazos: 
 }
 
 object Dibujos {
-    val todos: Map<String, Dibujo> by lazy { leer(TEXTO) }
+    val todos: Map<String, Dibujo> by lazy {
+        val mapa = LinkedHashMap(leer(TEXTO))
+        mapa["orb_spiral"] = portal()
+        mapa
+    }
+
+    fun portal(): Dibujo {
+        val ancho = 133f
+        val alto = 137f
+        val cx = ancho / 2f
+        val cy = alto / 2f
+        val pasosDelCirculo = 48
+        val cxs = FloatArray(pasosDelCirculo) { cx + (ancho / 2f - 3f) * cos(it * 2f * PI.toFloat() / pasosDelCirculo) }
+        val cys = FloatArray(pasosDelCirculo) { cy + (alto / 2f - 3f) * sin(it * 2f * PI.toFloat() / pasosDelCirculo) }
+        val vueltas = 2.5f
+        val pasosDeLaEspiral = 70
+        val sxs = FloatArray(pasosDeLaEspiral + 1)
+        val sys = FloatArray(pasosDeLaEspiral + 1)
+        for (i in 0..pasosDeLaEspiral) {
+            val u = i.toFloat() / pasosDeLaEspiral
+            val ang = u * vueltas * 2f * PI.toFloat()
+            val f = 0.07f + 0.8f * u
+            sxs[i] = cx + (ancho / 2f - 3f) * f * cos(ang)
+            sys[i] = cy + (alto / 2f - 3f) * f * sin(ang)
+        }
+        return Dibujo("orb_spiral", ancho, alto, arrayOf(Trazo(5f, cxs, cys, true, 0f), Trazo(4f, sxs, sys)))
+    }
 
     fun de(nombre: String): Dibujo = todos.getValue(nombre)
 
@@ -47,7 +78,16 @@ object Dibujos {
                 trazos = ArrayList()
             } else {
                 val grosor = partes[0].toFloat()
-                val puntos = partes[1].removePrefix("M").trim().split(' ').filter { it.isNotEmpty() }
+                var resto = partes[1]
+                var cerrado = false
+                var relleno = 0f
+                if (resto.startsWith("C")) {
+                    val fin = resto.indexOf(' ')
+                    cerrado = true
+                    relleno = resto.substring(1, fin).toFloat()
+                    resto = resto.substring(fin + 1)
+                }
+                val puntos = resto.removePrefix("M").trim().split(' ').filter { it.isNotEmpty() }
                 val xs = FloatArray(puntos.size)
                 val ys = FloatArray(puntos.size)
                 for ((i, p) in puntos.withIndex()) {
@@ -55,11 +95,37 @@ object Dibujos {
                     xs[i] = c[0].toFloat()
                     ys[i] = c[1].toFloat()
                 }
-                trazos.add(simplificar(grosor, xs, ys, 0.018f * max(ancho, alto)))
+                if (cerrado) {
+                    trazos.add(Trazo(grosor, xs, ys, true, relleno))
+                } else if (nombre.startsWith("obstacle_")) {
+                    val simple = simplificar(grosor, xs, ys, 0.018f * max(ancho, alto))
+                    trazos.add(suavizar(simple))
+                } else {
+                    trazos.add(simplificar(grosor, xs, ys, 0.018f * max(ancho, alto)))
+                }
             }
         }
         cerrar()
         return salida
+    }
+
+    fun suavizar(t: Trazo): Trazo {
+        val n = t.xs.size
+        if (n < 3) return t
+        val xs = FloatArray(2 * (n - 1) + 2)
+        val ys = FloatArray(2 * (n - 1) + 2)
+        var k = 0
+        xs[k] = t.xs[0]
+        ys[k++] = t.ys[0]
+        for (i in 0 until n - 1) {
+            xs[k] = 0.75f * t.xs[i] + 0.25f * t.xs[i + 1]
+            ys[k++] = 0.75f * t.ys[i] + 0.25f * t.ys[i + 1]
+            xs[k] = 0.25f * t.xs[i] + 0.75f * t.xs[i + 1]
+            ys[k++] = 0.25f * t.ys[i] + 0.75f * t.ys[i + 1]
+        }
+        xs[k] = t.xs[n - 1]
+        ys[k] = t.ys[n - 1]
+        return Trazo(t.grosor, xs, ys)
     }
 
     fun simplificar(grosor: Float, xs: FloatArray, ys: FloatArray, tolerancia: Float): Trazo {
@@ -110,31 +176,18 @@ object Dibujos {
 
     private const val TEXTO = """
 wave 99x93
- 1.2 M1,2 0,21 1,34 4,37 14,44 3,68
- 1.2 M2,66 2,92
- 2.1 M67,46 58,38 39,24 3,0
- 2.1 M67,51 50,59 33,71 17,84 5,93
- 1.2 M37,14 37,27
- 1.6 M39,65 40,78
- 1.6 M37,13 61,22 80,35 96,44
- 1.6 M99,49 82,58 61,74 40,86
- 1.8 M93,42 97,46
+ 1.6 C0.24 M37,12 99,47 38,87 38,70 71,47 37,26
+ 1.2 C0.12 M1,1 71,47 2,93 15,46
+
 ship 77x37
- 2.4 M7.4,9.8 53.6,15.7 77.1,17.7
- 2.4 M51.3,30.7 68.4,24.4 71.3,24.7
- 2.4 M74.6,21.8
- 1.9 M38.3,13.3 27.5,5.2 19.3,0.5 23.1,10.4 23.3,13.4
- 1.9 M51.4,15 36.2,0.1 39.6,10.5
- 1.9 M66.6,17.1 49.5,0 53.8,15.4
- 1.4 M19.3,27.7 0.6,13.9
- 1.4 M3.1,10.4 16.6,12.2
- 1.4 M7.4,9.3 3.8,11 0,11.2
- 1 M56.2,30.8 39.6,29.5 22,26.3 17,26.7 15.9,25.7
- 1 M18.1,25.6 19,27.3 20.1,27.5 28.1,27.5 57.2,30.7
- 1.2 M23.2,29.1 15,36.8
- 1.2 M15.3,36.3 32.7,29.6
- 1.2 M49.9,17.7 52.6,24.9 58.3,32
- 1.2 M59.4,21
+ 1.6 C0.3 M20,0 39,13.5 24,11.5
+ 1.6 C0.3 M36,0 53,15.5 40,13.5
+ 1.6 C0.3 M50,0 67,17 54.5,15.5
+ 1.4 C0.3 M22,28 15,37 36,29.5
+ 2.0 C0.14 M0,10 8,9.5 77,18.5 58,31 20,27.5
+ 1.2 M51,16 53,24 58,31
+ 1.2 M9,15 36,18.5
+
 stickman 41x55
  1.6 M33.3,2.4 24.1,1.7 20.5,2.5 17,4.4 15,7.4 14.4,13.1 15.3,15.2 19.3,17.5 27.5,19.9 34.9,19.6 38.6,18.3 40,16.8 41.2,12.5 40.1,6.7 36.1,2.3 30.2,0.3 24.9,0.2 19,2.2
  1.6 M25,21.4 24.2,36.5
@@ -147,52 +200,24 @@ stickman 41x55
  1.6 M22,27.3 17,34.8
  1.6 M25.7,28.9 36.6,40.6 41,47.8
 homing_fish 105x59
- 2.9 M0,27 34,11 51,6 67,4 74,0
- 2.9 M5,31 34,39 71,59
- 2.9 M75,2 76,45 75,55 74,56
- 2.9 M71,20 82,18 105,9
- 2.9 M71,43 87,47 105,59
- 2.9 M103,8 103,57
- 2.9 M30,10 33,30 32,41
- 2.9 M45,12 46,27 43,49
- 2.9 M55,38 52,55
- 2.9 M52,9 55,27
- 1.8 M74,29 37,28 12,24
+ 2.4 C0.2 M76,19 104,7 97,33 104,59 76,43
+ 2.8 C0.12 M0,28 34,11 54,5 75,1 78,29 75,57 53,49 33,40
+ 1.8 M0,28 78,29
+ 1.8 M31,12.5 34,27 32,39.5
+ 1.8 M46,7.5 49,27 46,45.5
+ 1.8 M60,4 63,28 60,51.5
+
 homing_dart 114x70
- 2.2 M25,40 68,52
- 2.2 M69,51 72,67
- 2.2 M78,28 78,13
- 2.2 M72,12 99,34
- 2.2 M95,39 73,67
- 1.3 M68,25 69,7
- 1.3 M65,7 82,20 97,37
- 1.3 M98,33 75,65
- 1.3 M64,7 67,23
- 1.3 M64,51 66,68
- 1.3 M63,55 68,70 89,43
- 1.3 M63,5 81,1 103,0
- 1.3 M62,6 110,0
- 1.3 M66,70 79,67 114,64
- 1.3 M82,54 111,61
- 1.3 M79,17 85,15 106,3
- 1.6 M1,35 13,31 75,22
- 1.6 M13,40 53,49 67,51
- 1.6 M61,49 26,39
- 1.6 M0,34 28,30 61,22 77,21
- 2.2 M71,25 82,24
- 2.2 M1,33 15,37
- 1.6 M5,38 17,34
+ 2.0 C0.24 M63,6 113,0 80,18
+ 2.0 C0.24 M71,69 113,64 84,52
+ 2.2 C0.12 M0,34 74,22 63,6 99,34 71,69 68,51
+ 1.4 M0,34 99,34
+
 homing_triangle 176x79
- 3.4 M7,57 35,46 93,16 121,4
- 3.4 M0,61 31,57 92,58
- 3.4 M87,62 76,65
- 3.4 M60,29 50,21
- 3.4 M42,15 137,17
- 3.4 M49,59 55,78 57,79 60,79 111,45 135,23
- 3.4 M116,6 131,23 148,51 158,61 78,60
- 3.4 M45,39 44,23
- 3.4 M129,30 141,27 155,21 163,12 170,0
- 3.4 M138,37 150,36 159,37 164,40 170,48 176,60
+ 3.0 C0.22 M136,28 173,1 152,35 176,61 140,42
+ 3.2 C0.12 M0,61 121,4 158,61
+ 3.0 C0.12 M44,16 138,17 58,79
+
 obstacle_1 85x77
  4.6 M6,75 21,55 29,37 38,10 49,32 56,52 36,60 33,59 6,35 38,26 66,14 52,30 17,65 14,60 12,38 13,14 15,2 26,5 56,20 85,40 57,63 44,77 0,47 22,30 45,0 58,7 69,18 34,51
 obstacle_2 91x91
@@ -209,8 +234,6 @@ obstacle_5 115x104
  4.3 M67,38 61,63 50,81 35,91 30,91 26,88 27,76 30,71 34,71 53,79 58,77 60,74 60,55 58,48 47,46 30,51 26,48 29,40 37,32 41,31 45,32 60,52 63,55 75,56 83,53 88,49 90,37 88,28 83,21 76,16 70,16 65,17 63,21 64,26 71,37 86,51 95,75 95,87 93,94 88,99 82,103 71,104 64,99 58,89 50,69 44,60 37,55 22,50 7,50 1,57 0,66 1,77 7,91 15,99 26,103 34,101 41,92 52,61 58,52 64,48 76,46 86,46 94,48 111,60 115,61 115,51 112,36 107,28 93,13 80,4 71,1 55,1 37,5 36,8 66,85
 obstacle_6 121x126
  4.9 M23,105 31,90 41,48 43,48 52,58 64,79 66,80 65,71 78,85 83,88 85,71 82,31 99,55 108,64 118,70 120,69 121,66 120,53 117,40 114,33 106,28 97,26 84,28 72,32 64,37 63,43 67,49 73,52 79,52 85,47 88,36 87,20 84,8 81,2 78,0 76,0 77,12 84,28 91,38 77,29 63,23 46,20 46,24 55,44 84,103 84,105 74,101 83,111 94,116 76,118 25,126 67,123 114,113 111,110 95,101 74,94 24,90 29,86 48,80 115,63 99,52 82,47 26,42 14,39 29,82 40,104 15,61 0,38 45,72 79,89 97,94 100,70 101,9 63,73 27,119
-orb_spiral 133x137
- 5 M34,18 12,39 5,53 2,69 3,84 7,96 21,110 31,117 45,122 60,123 80,118 95,109 102,102 107,90 110,78 109,59 102,42 92,34 80,29 64,32 51,41 43,52 40,58 41,71 47,81 50,84 60,85 65,84 86,72 93,65 96,58 97,43 96,30 91,19 86,14 74,7 44,0 37,0 16,6 4,13 1,17 0,29 2,48 12,80 19,96 31,112 46,126 54,132 65,136 82,137 95,134 114,122 125,109 131,91 133,74 133,49 127,32 122,23 109,10 90,3 75,3 66,6 45,21 35,35 19,64 15,86 15,97 24,111 43,127 53,132 68,134 79,131 88,122 96,107 99,84 96,75 90,68 80,63 70,63 63,70 61,78 62,88 64,90 68,91
 box 95x148
  5 M19,47 26,135
  5 M7,43 38,55 50,61 59,67

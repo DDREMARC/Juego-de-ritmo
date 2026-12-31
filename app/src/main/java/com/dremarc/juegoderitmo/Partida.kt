@@ -73,6 +73,18 @@ class Partida(
     val embestida = EmbestidaDelMonigote()
     val balas = BalasDeLaNave()
     val orbes = OrbesAtacantes()
+    val efectos = EfectosDeEstado()
+    var zen = false
+    private var bandasAhora = SIN_GOLPES
+    private val pasilloDeOrbes = object : PasilloDeOrbes {
+        override fun suelo(x: Float): Float = mundo.perfil.sueloEn(x)
+        override fun techo(x: Float): Float = mundo.perfil.techoEn(x)
+        override val velocidadDelMundo: Float get() = mundo.velocidad
+    }
+
+    init {
+        orbes.efectos = efectos
+    }
     private var llegadaPlaneadaDeBalaMs = Double.NaN
     private var ultimaLlegadaDeBalaMs = Double.NEGATIVE_INFINITY
     private var segundosDeNave = 0f
@@ -211,6 +223,7 @@ class Partida(
     private fun centinela(e: Escena) = if (e == Escena.OLA || e == Escena.MONIGOTE) Escena.ORBE else e
 
     private fun anotar(m: Int) {
+        if (zen) return
         cola.registrar(m)
         alCambiarElHistorial?.invoke(cola.guardar())
     }
@@ -219,7 +232,9 @@ class Partida(
         private set
     val rastro = RastroDeVoz()
     var puntos = 0
-        private set
+        private set(valor) {
+            if (!zen || valor <= 0) field = valor
+        }
     var sobreElRastro = false
         private set
     private var puntosPendientes = 0f
@@ -419,6 +434,7 @@ class Partida(
         ola.reiniciar()
         reiniciarLasBalas()
         orbes.despejar()
+        efectos.limpiar()
         ultimoGolpeDeAudioMs = Double.NEGATIVE_INFINITY
         ultimoAciertoDeOlaMs = Double.NEGATIVE_INFINITY
         ola.y = 0.5f
@@ -529,14 +545,14 @@ class Partida(
                 sostenidaPorCompletar[carril] = sostenidaDeMemoria
                 sostenidaTomadaPerfecta[carril] = sostenidaDeMemoria && tomaPerfecta
                 deOidoPendiente = false
-                if (deMemoria) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), banda, correccionDeOido(carril, notas.claveDelAcierto))
+                if (deMemoria && !zen) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), banda, correccionDeOido(carril, notas.claveDelAcierto))
                 if (!enRafaga) curarPorAcierto(false, resultado == Acierto.PERFECTO)
             } else {
                 val bono = reflejo.registrar(t - notas.aparicionDelAcierto)
                 sumarPuntos(bono)
                 if (bono > 0) bonoDeReflejoPendiente[carril] = bono
                 deOidoPendiente = true
-                guardadas?.confirmarDeOido(banda)
+                if (!zen) guardadas?.confirmarDeOido(banda)
                 if (!enRafaga) curarPorAcierto(true, resultado == Acierto.PERFECTO)
             }
             deOidoPendientePorCarril[carril] = deOidoPendiente
@@ -562,14 +578,14 @@ class Partida(
             trazo.perdonar(carril, tiempoMs)
             if (usandoGuardadas && segundosSostenida[banda] <= 0f) avisarMal(carril)
         }
-        if (resultado == Acierto.NADA && carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) registrarGestoDeLasTresTeclas(carril)
+        if (resultado == Acierto.NADA && carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.aceptaElGesto) registrarGestoDeLasTresTeclas(carril)
         return resultado
     }
 
     private fun separacionPermitida(): Boolean =
         SeparacionConDedos.GESTO_ABRIR_DEDOS_ACTIVO && juegoActivo && modo.enPrimeraPersona && !modo.transitando && fase == FaseDePartida.JUGANDO &&
             carrilesActivos >= 3 && !hayCuatroTeclas && modo.segundosEnElModo >= SeparacionConDedos.SEGUNDOS_MINIMOS_DE_PIANO &&
-            ((teclas.estado == NivelDeTeclas.Estado.TRES && !teclas.armado && !teclas.anunciando) || teclas.manual)
+            ((teclas.estado == NivelDeTeclas.Estado.TRES && !teclas.armado) || teclas.manual)
 
     fun separacionAlTocar(dedo: Int, x: Float, y: Float, ancho: Float, alto: Float, juzgada: Boolean) {
         val antes = separacion.ocupada
@@ -823,8 +839,11 @@ class Partida(
         golpeDeGraves: Boolean = false,
         golpesDeBanda: BooleanArray = SIN_GOLPES,
         capturaNueva: Boolean = true,
+        pocoGrave: Float = 0f,
     ) {
+        caidas.pocoGrave = pocoGrave
         capturaNuevaAhora = capturaNueva
+        bandasAhora = golpesDeBanda
         juegoActivo = activo
         edadActual = edadDelAudioMs.coerceIn(0f, 80f)
         choqueAhora = false
@@ -906,6 +925,7 @@ class Partida(
         vigilarLaCancion(segundos)
         alimentarCaidas(golpesDeBanda, segundos)
 
+        avanzarLosEfectos(segundos)
         seguirAlDedo(segundos)
 
         if (fase == FaseDePartida.CALMA) {
@@ -951,7 +971,29 @@ class Partida(
     private fun seguirAlDedo(segundos: Float) {
         if (modo.enOla && !modo.transitando) return
         olaActiva = false
-        jugadorY += (objetivoY - jugadorY) * (1f - exp(-segundos / SEGUNDOS_DE_SEGUIMIENTO))
+        val factor = efectos.factorDeMovimiento
+        if (factor <= 0f) return
+        val paso = (objetivoY - jugadorY) * (1f - exp(-segundos / SEGUNDOS_DE_SEGUIMIENTO))
+        val limite = OrbesAtacantes.VELOCIDAD_DEL_JUGADOR_EN_ORBE * factor * segundos
+        jugadorY += if (factor < 1f) paso.coerceIn(-limite, limite) else paso
+    }
+
+    private fun avanzarLosEfectos(segundos: Float) {
+        if (zen || modo.enPrimeraPersona || modo.enMonigote || fase != FaseDePartida.JUGANDO) {
+            efectos.limpiar()
+            return
+        }
+        efectos.avanzar(segundos)
+        while (efectos.tomarQuemadura()) quemar()
+    }
+
+    private fun quemar() {
+        choqueAhora = true
+        grietas++
+        if (grietas >= GRIETAS_POR_VERTICE) {
+            grietas = 0
+            recibirDano(1, false)
+        }
     }
 
     private fun moverLaOlaOElMonigoteSinPeligro(segundos: Float) {
@@ -1123,11 +1165,12 @@ class Partida(
     private fun seguirLaEscena(reentrada: Boolean = false) {
         val escena = modo.escena
         if (escena == escenaAnterior) {
-            if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(jugadorY)
+            if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(CENTRO_DE_ENTRADA_DE_LA_OLA)
             return
         }
         reiniciarLasBalas()
         orbes.despejar()
+        efectos.limpiar()
         if (escena == Escena.OLA) {
             if (!reentrada) nave = decidirLaNave()
             golpesDeMuro = 0
@@ -1135,7 +1178,7 @@ class Partida(
             ola.reiniciar()
             ola.inercia = nave
             segundosParaElGiro = PRIMER_GIRO_MIN + PRIMER_GIRO_EXTRA * azar()
-            ola.y = dentroDelPasillo(jugadorY)
+            ola.y = dentroDelPasillo(CENTRO_DE_ENTRADA_DE_LA_OLA)
         } else if (escenaAnterior == Escena.OLA) {
             jugadorY = ola.y
             objetivoY = ola.y
@@ -1226,7 +1269,7 @@ class Partida(
                 segundosParaElGiro = GIRO_MIN + GIRO_EXTRA * azar()
             }
         }
-        ola.avanzar(segundos, sostenido, velocidadDeLaOla)
+        ola.avanzar(segundos, sostenido, velocidadDeLaOla * efectos.factorDeMovimiento)
         val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
         val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
         val radioAhora = ola.radio
@@ -1252,6 +1295,8 @@ class Partida(
             avanzarLasBalas(segundos, golpe)
             if (fase == FaseDePartida.TERMINADA) return
         }
+        avanzarLosOrbes(segundos, bandasAhora)
+        if (fase == FaseDePartida.TERMINADA) return
         if (modo.pendiente) modo.comenzarCambio()
         cantidadDeObstaculos = 0
         notas.limpiar()
@@ -1467,9 +1512,23 @@ class Partida(
     }
 
     private fun avanzarLosOrbes(segundos: Float, golpesDeBanda: BooleanArray) {
-        val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && modo.escena == Escena.ORBE
-        orbes.avanzar(segundos, puede, golpesDeBanda, intensidad.valor, MundoLateral.X_JUGADOR, yDelJugador, aspecto, R_JUGADOR)
-        if (orbes.golpeAhora && !invulnerable) recibirDano()
+        val enOla = modo.enOla
+        val puede = fase == FaseDePartida.JUGANDO && !modo.transitando && !modo.pendiente && (modo.escena == Escena.ORBE || enOla)
+        orbes.pasillo = if (enOla) pasilloDeOrbes else null
+        orbes.velocidadDelJugador = if (enOla) velocidadDeLaOla else OrbesAtacantes.VELOCIDAD_DEL_JUGADOR_EN_ORBE
+        orbes.fuerzaDeBanda[OrbesAtacantes.TIPO_GRAVE] = nivelGraves
+        orbes.fuerzaDeBanda[OrbesAtacantes.TIPO_MEDIO] = mundo.alturaMedios
+        orbes.fuerzaDeBanda[OrbesAtacantes.TIPO_AGUDO] = nivelAgudos
+        val radio = if (enOla) ola.radio else R_JUGADOR
+        orbes.avanzar(segundos, puede, golpesDeBanda, intensidad.valor, MundoLateral.X_JUGADOR, yDelJugador, aspecto, radio)
+        if (!orbes.golpeAhora || zen || invulnerable) return
+        val elemento = orbes.elementoDelGolpe
+        efectos.aplicar(elemento)
+        if (elemento == EfectosDeEstado.ELEMENTO_FUEGO) return
+        recibirDano()
+        if (elemento == EfectosDeEstado.ELEMENTO_HIELO && efectos.congelado) {
+            invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + (EfectosDeEstado.SEGUNDOS_CONGELADO + MARGEN_TRAS_CONGELAR) * 1000.0)
+        }
     }
 
     private fun cruceDelSeguidorMs(s: Seguidor): Double {
@@ -1819,7 +1878,7 @@ class Partida(
     }
 
     private fun msParaMadurarHuerfano(carril: Int): Double =
-        if (carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.armado) MS_DE_TOQUE_ADELANTADO_ARMADO else MS_DE_TOQUE_ADELANTADO
+        if (carril < NivelDeTeclas.TECLAS_DE_LA_SENAL && teclas.aceptaElGesto) MS_DE_TOQUE_ADELANTADO_ARMADO else MS_DE_TOQUE_ADELANTADO
 
     private fun oirGolpe(carrilOido: Int, pedir: Boolean = true) {
         val tapAbierto = tiempoMs - tapHuerfano[carrilOido] <= msParaMadurarHuerfano(carrilOido)
@@ -1842,7 +1901,7 @@ class Partida(
             aciertoPendientePorCarril[carrilOido] = Acierto.BIEN
             deOidoPendientePorCarril[carrilOido] = true
             deOidoPendiente = true
-            guardadas?.confirmarDeOido(NivelDeTeclas.bandaDeCarril(carrilOido))
+            if (!zen) guardadas?.confirmarDeOido(NivelDeTeclas.bandaDeCarril(carrilOido))
             if (!enRafaga) curarPorAcierto(true, false)
         } else if (pedir) {
             pedirNota(carrilOido)
@@ -1912,6 +1971,7 @@ class Partida(
     }
 
     private fun recibirDano(costo: Int = 1, rompeLaRacha: Boolean = true) {
+        if (zen) return
         vertices -= costo
         choqueAhora = true
         if (rompeLaRacha) rachaActual = 0
@@ -2638,6 +2698,7 @@ class Partida(
         const val UMBRAL_DE_CONFIANZA = 0.35f
         const val CONFIANZA_DE_RITMO_GUARDADO = 0.4f
         const val R_JUGADOR = 0.045f
+        private const val MARGEN_TRAS_CONGELAR = 0.3f
         const val MARGEN_Y = 0.08f
         const val MS_SOLIDO = 450f
         const val LEAD_SUAVE_MS = 1500.0
@@ -2646,6 +2707,7 @@ class Partida(
         private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
         private const val MS_ENTRE_ACIERTOS_EN_OLA = 200.0
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
+        private const val CENTRO_DE_ENTRADA_DE_LA_OLA = 0.5f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3
         const val GRIETAS_DE_VIDA_COMPLETA = (MAXIMO_DE_VERTICES - VERTICES_PARA_PERDER) * GRIETAS_POR_VERTICE

@@ -69,10 +69,8 @@ class UbicacionDeBotonesTest {
             val ajuste = p * p
             val x = fx + (teclaX - fx) * ajuste
             val y = fy + (cyTecla - fy) * ajuste
-            val cerca = (fs / CascadaDelPiano.ESCALA_CERCA).coerceIn(0.3f, 1.2f)
-            val tamano = 0.55f * (0.35f + 0.65f * cerca)
-            val rx = max(3f * d, rxTecla * tamano)
-            val ry = max(3f * d, ryTecla * tamano)
+            val rx = max(2f * d, ancho * PistaRecta.MEDIO_ANCHO_NOTA / PistaRecta.ANCHO * fs)
+            val ry = max(2f * d, alto * PistaRecta.MEDIO_ALTO_NOTA / PistaRecta.ALTO * fs)
             lista.add(Rect(x - rx, x + rx, y - ry, y + ry))
         }
         return lista
@@ -133,7 +131,7 @@ class UbicacionDeBotonesTest {
             assertTrue(borde >= anterior - 0.001f)
             anterior = borde
         }
-        assertEquals(50f, UbicacionDeBotones.bordeIzquierdoDeLaPista(0.1f, 1000f), 0.001f)
+        assertEquals(1000f * (0.5f - PistaRecta.MITAD_DE_LA_PISTA), UbicacionDeBotones.bordeIzquierdoDeLaPista(0.1f, 1000f), 0.001f)
     }
 
     @Test
@@ -196,9 +194,8 @@ class UbicacionDeBotonesTest {
             val fy = alto * (CascadaDelPiano.PISO + (CascadaDelPiano.CIMA - CascadaDelPiano.PISO) * h)
             val x = fx + (teclaX - fx) * p * p
             val y = fy + (cyTecla - fy) * p * p
-            val tamano = 0.55f * (0.35f + 0.65f * (fs / CascadaDelPiano.ESCALA_CERCA).coerceIn(0.3f, 1.2f))
-            val rx = max(3f * d, rxTecla * tamano)
-            val ry = max(3f * d, ryTecla * tamano)
+            val rx = max(2f * d, ancho * PistaRecta.MEDIO_ANCHO_NOTA / PistaRecta.ANCHO * fs)
+            val ry = max(2f * d, alto * PistaRecta.MEDIO_ALTO_NOTA / PistaRecta.ALTO * fs)
             lista.add(Rect(x - rx, x + rx, y - ry, y + ry))
         }
         return lista

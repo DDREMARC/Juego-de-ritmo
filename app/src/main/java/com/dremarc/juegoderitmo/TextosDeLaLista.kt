@@ -7,6 +7,7 @@ object TextosDeLaLista {
     const val RECORD = "Récord"
     const val SONANDO = "Sonando ahora"
     const val CERRAR = "Cerrar"
+    const val SIN_CANCIONES_DEL_RITMO = "Ninguna canción con este ritmo."
     const val PIE_PRIVACIDAD = "Se guarda el nombre y el ritmo, nunca el audio"
 
     fun puntos(n: Int): String {
@@ -30,17 +31,32 @@ object TextosDeLaLista {
         else -> "$n veces"
     }
 
-    fun linea(artista: String, fecha: String): String = when {
-        artista.isEmpty() -> fecha
-        else -> "$artista · $fecha"
+    const val REPARTO_VIEJO = "Recapturar para mejor reparto"
+
+    fun linea(artista: String, fecha: String, grupo: Int = GrupoDeRitmo.SIN_DATOS): String {
+        val g = GrupoDeRitmo.nombre(grupo)
+        val resto = if (g.isEmpty()) fecha else "$g · $fecha"
+        return if (artista.isEmpty()) resto else "$artista · $resto"
     }
 
-    fun sonando(aplicacion: String, artista: String): String {
+    fun linea(artista: String, fecha: String, repartoViejo: Boolean): String = linea(artista, fecha, GrupoDeRitmo.SIN_DATOS, repartoViejo)
+
+    fun linea(artista: String, fecha: String, grupo: Int, repartoViejo: Boolean): String {
+        val base = linea(artista, fecha, grupo)
+        return if (repartoViejo) "$base · $REPARTO_VIEJO" else base
+    }
+
+    fun sonando(aplicacion: String, artista: String, grupo: Int = GrupoDeRitmo.SIN_DATOS): String {
         val a = if (aplicacion.isEmpty()) SONANDO else "$SONANDO · $aplicacion"
-        return if (artista.isEmpty()) a else "$a · $artista"
+        val b = if (artista.isEmpty()) a else "$a · $artista"
+        val g = GrupoDeRitmo.nombre(grupo)
+        return if (g.isEmpty()) b else "$b · $g"
     }
 
     fun pie(cantidad: Int): String = (if (cantidad == 1) "1 canción" else "$cantidad canciones") + " · " + PIE_PRIVACIDAD
+
+    fun total(puntos: Int, tiempo: String, canciones: Int): String =
+        "Puntos: ${puntos(puntos)}   ·   Tiempo: $tiempo   ·   " + (if (canciones == 1) "1 canción" else "$canciones canciones")
 
     fun recordEnFila(modo: Int, racha: Int): String = "${nombreDeModo(modo)} · racha $racha"
 

@@ -64,6 +64,18 @@ class CapturaEnVivoTest {
         assertEquals("", l.actualizar("Tema", -1))
     }
 
+    @Test fun `la barra de arriba dice el aprendizaje una sola vez y con el porcentaje`() {
+        val l = LineaDeCaptura()
+        l.actualizar("Tema", 37)
+        assertEquals("Aprendiendo \u00b7 37 %", l.textoDeLaBarra)
+        assertEquals(37, l.porcentaje)
+        l.actualizar("Tema", 100)
+        assertEquals("Capturada \u00b7 100 %", l.textoDeLaBarra)
+        l.actualizar("Tema", -1)
+        assertEquals("", l.textoDeLaBarra)
+        assertFalse(l.textoDeLaBarra.contains("canci"))
+    }
+
     @Test fun `la linea no reconstruye el texto si nada cambia`() {
         val l = LineaDeCaptura()
         val a = l.actualizar("Tema", 37)
