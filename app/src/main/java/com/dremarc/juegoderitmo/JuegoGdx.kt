@@ -80,6 +80,23 @@ class JuegoGdx(
     private val textoDelAviso = TextoEnCache()
     private val pistas = PistasDeModo(puente)
     private val duracionDeAvisos = DuracionDeAvisos()
+    private val records = RecordsDeCanciones(
+        object : AlmacenDeRecords {
+            override fun leer(): String = puente.textoDeRecords
+
+            override fun escribir(texto: String) = puente.guardarRecords(texto)
+        },
+    )
+    private val corridaParaRecord = CorridaParaRecord()
+    private var segundosParaLeerMemoria = 0f
+    private var identificadaParaRecord = false
+    private var claveParaRecord = 0L
+    private var duracionParaRecord = 0
+    private var recordSuperado = false
+    private var textoDeRecord = ""
+    private var textoDeRecordNuevo = ""
+    private val textoDeRecordEnCache = TextoEnCache()
+    private val textoDeRecordNuevoEnCache = TextoEnCache()
     private val columnaDeAvisos = ColumnaDeAvisos()
     private val textoDelAvisoLateral = TextoEnCache()
     private val textoDeMemoriaEnCache = TextoEnCache()
@@ -304,6 +321,7 @@ class JuegoGdx(
         partida = ciclo.partida
         partida.alCambiarElHistorial = { puente.guardarHistorialDeModos(it) }
         partida.entrar(puente.historialDeModos)
+        records.cargar()
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if (pointer in 0 until MAXIMO_DE_DEDOS) toqueNanos[pointer] = Gdx.input.currentEventTime
@@ -445,6 +463,18 @@ class JuegoGdx(
         atenderToques()
         animarTeclas(segundos)
         ciclo.avanzar(segundos, TimeUtils.nanoTime() / 1_000_000.0)
+        if (partida.fase != FaseDePartida.CALMA) {
+            val memoriaViva = ciclo.memoria
+            segundosParaLeerMemoria -= segundos
+            if (segundosParaLeerMemoria <= 0f) {
+                segundosParaLeerMemoria = 0.25f
+                identificadaParaRecord = memoriaViva.tituloDeLaCancion.isNotEmpty()
+                claveParaRecord = memoriaViva.claveSonando
+                duracionParaRecord = memoriaViva.duracionSonando
+            }
+            corridaParaRecord.avanzar(partida.segundosJugados, identificadaParaRecord, claveParaRecord, duracionParaRecord, partida.modoParaRecord)
+            if (partida.fase == FaseDePartida.JUGANDO && corridaParaRecord.superoElRecord(records, partida.puntos)) recordSuperado = true
+        }
         avanzarElRitmoVisual(segundos)
         marcaDelCuadroNanos = nanosDelCuadro
         marcaDelCuadroMs = partida.tiempoMs
@@ -685,6 +715,8 @@ class JuegoGdx(
         calidad.ajustarPeriodo(if (hercios >= 20) 1f / hercios else CalidadAdaptativa.PERIODO_MINIMO)
         ciclo.empezarPartida()
         duracionDeAvisos.reiniciar()
+        corridaParaRecord.reiniciar()
+        recordSuperado = false
         menu.jugar()
         ciclo.jugando = true
         tocando = false
@@ -695,6 +727,8 @@ class JuegoGdx(
         if (!menu.irAlMenu()) return
         ciclo.empezarPartida()
         duracionDeAvisos.reiniciar()
+        corridaParaRecord.reiniciar()
+        recordSuperado = false
         ciclo.jugando = false
         tocando = false
     }
@@ -749,6 +783,8 @@ class JuegoGdx(
         if (!menu.salirDelJuego()) return
         ciclo.empezarPartida()
         duracionDeAvisos.reiniciar()
+        corridaParaRecord.reiniciar()
+        recordSuperado = false
         ciclo.jugando = false
         tocando = false
         dedoDeArrastre = -1
@@ -1007,6 +1043,7 @@ class JuegoGdx(
                 if (!GeometriaDeBotones.contiene(x, y, botonX[i], botonY[i], botonRx[i], botonRy[i])) continue
                 if (botonId[i] == B_BORRAR_SI && confirmacionDeBorrado.confirmar()) {
                     ciclo.canciones.borrar(confirmacionDeBorrado.hash, confirmacionDeBorrado.duracion)
+                    if (records.borrar(confirmacionDeBorrado.hash, confirmacionDeBorrado.duracion)) records.guardar()
                 } else if (botonId[i] == B_RECAPTURAR && !confirmacionDeBorrado.recapturando) {
                     confirmacionDeBorrado.pedirRecaptura()
                 } else if (botonId[i] == B_RECAPTURAR) {
@@ -1471,6 +1508,15 @@ class JuegoGdx(
             textoDeTiempo = "Tiempo: ${total / 60}:${(total % 60).toString().padStart(2, '0')}"
             textoFinal = "Puntos: ${partida.puntos}   ·   Esquivadas: ${partida.esquivadas}   ·   Mejor racha: ${partida.mejorRachaFinal}" +
                 (if (partida.notas.aciertos + partida.notas.fallos > 0) "   ·   Notas: ${partida.notas.aciertos}" else "")
+            val resultadoDeRecord = corridaParaRecord.cerrar(records, partida.puntos, partida.mejorRachaFinal)
+            if (resultadoDeRecord != null) {
+                textoDeRecord = TextosDeRecord.linea(resultadoDeRecord)
+                textoDeRecordNuevo = TextosDeRecord.nuevo(resultadoDeRecord)
+                records.guardar()
+            } else {
+                textoDeRecord = ""
+                textoDeRecordNuevo = ""
+            }
         }
         val notas = partida.notas
         if (notas.aciertos != notasMostradas || notas.racha != rachaDeNotasMostrada || partida.reflejo.cantidad != reflejosMostrados) {
@@ -3107,6 +3153,8 @@ class JuegoGdx(
             fuenteCuerpo.setColor(TINTA_R, TINTA_G, TINTA_B, v)
             fuenteCuerpo.draw(lote, textoDeTiempo, 0f, alto * 0.68f + subida, ancho, Align.center, false)
             fuenteCuerpo.draw(lote, textoFinal, 0f, alto * 0.58f + subida, ancho, Align.center, false)
+            if (textoDeRecord.isNotEmpty()) textoDeRecordEnCache.dibujar(lote, fuentePequena, textoDeRecord, TINTA_R, TINTA_G, TINTA_B, v, ancho * 0.05f, alto * 0.50f + subida, ancho * 0.9f, Align.center, true)
+            if (textoDeRecordNuevo.isNotEmpty()) textoDeRecordNuevoEnCache.dibujar(lote, fuentePequena, textoDeRecordNuevo, VERDE_R, VERDE_G, VERDE_B, v, ancho * 0.05f, alto * 0.44f + subida, ancho * 0.9f, Align.center, true)
         }
         if (!calibracionActiva) for (i in 0 until cantidadDeBotones) {
             if (esBotonDeCaja(botonId[i])) continue
@@ -3141,6 +3189,7 @@ class JuegoGdx(
                 else -> ""
             }
             val claveDeAviso = if (aviso.isNotEmpty()) 0 else when {
+                recordSuperado && !duracionDeAvisos.agotado(DuracionDeAvisos.RECORD) -> DuracionDeAvisos.RECORD
                 modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.SUBIENDO -> DuracionDeAvisos.SUBIENDO
                 modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.PREGUNTA -> DuracionDeAvisos.PREGUNTA
                 modo.enPrimeraPersona && !modo.transitando && partida.teclas.aviso == NivelDeTeclas.Aviso.OFRECER -> DuracionDeAvisos.OFRECER
@@ -3164,6 +3213,7 @@ class JuegoGdx(
                 DuracionDeAvisos.TECLA_NUEVA -> TEXTO_PIANO_NUEVA
                 DuracionDeAvisos.PIANO -> TEXTO_PIANO
                 DuracionDeAvisos.PIANO_BLOQUEADO -> TEXTO_PIANO_BLOQUEADA
+                DuracionDeAvisos.RECORD -> TextosDeRecord.SUPERADO
                 else -> ""
             }
             val derechaDeLaVida = margenIzquierdo + ancho * VIDA_X + max(8f * d, ancho * VIDA_ANCHO)

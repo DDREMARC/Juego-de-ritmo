@@ -154,6 +154,13 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         preferencias.edit().putString(CLAVE_DE_MODOS, texto).apply()
     }
 
+    override val textoDeRecords: String
+        get() = preferencias.getString(CLAVE_DE_RECORDS, "") ?: ""
+
+    override fun guardarRecords(texto: String) {
+        preferencias.edit().putString(CLAVE_DE_RECORDS, texto).apply()
+    }
+
     override fun pistaVista(clave: String): Boolean = preferencias.getBoolean(clave, false)
 
     override fun marcarPistaVista(clave: String) {
@@ -544,5 +551,6 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         const val LATENCIA_MAXIMA_MS = 600
         const val CLAVE_AJUSTE = "ajuste_"
         const val CLAVE_DE_MODOS = "historial_de_modos"
+        const val CLAVE_DE_RECORDS = "records_de_canciones"
     }
 }
