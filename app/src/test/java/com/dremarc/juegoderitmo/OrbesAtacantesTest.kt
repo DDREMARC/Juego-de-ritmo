@@ -371,4 +371,21 @@ class OrbesAtacantesTest {
             }
         }
     }
+
+    @Test fun `el dardo solo desaparece por un golpe o al cruzar la pantalla`() {
+        for (aspecto in listOf(1.78f, 2.2f, 2.4f)) for (jy in listOf(0.1f, 0.9f)) for (semilla in listOf(1, 2, 3, 4)) {
+            val e = EscenaDeOrbes(OrbesAtacantes.TIPO_MEDIO, jy, aspecto, semilla)
+            assertTrue(e.llegarAlPrimerDisparo())
+            var ultimaX = e.orbes.xDelDisparo(0)
+            var golpes = e.golpesRecibidos
+            var frames = 0
+            while (e.orbes.cantidadDeDisparos > 0 && frames < 60 * 40) {
+                if (e.orbes.tipoDelDisparo(0) == OrbesAtacantes.DISPARO_DARDO) ultimaX = e.orbes.xDelDisparo(0)
+                golpes = e.golpesRecibidos
+                e.paso()
+                frames++
+            }
+            assertTrue("aspecto $aspecto jy $jy semilla $semilla", e.golpesRecibidos > golpes || ultimaX < 0.05f || ultimaX > 1f || frames >= 60 * 40)
+        }
+    }
 }

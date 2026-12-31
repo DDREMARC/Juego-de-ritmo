@@ -1505,7 +1505,7 @@ class Partida(
         if (modo.pendiente) modo.comenzarCambio()
         cantidadDeObstaculos = 0
         notas.limpiar()
-        pinchos.limpiar(tiempoMs)
+        pinchos.limpiar(tiempoMs, mundo.velocidad)
     }
 
     private fun avanzarLaLluviaDeNotas(segundos: Float, golpe: Boolean) {
@@ -2302,7 +2302,7 @@ class Partida(
     private fun limpiar() {
         var escritos = 0
         for (i in 0 until cantidadDeObstaculos) {
-            if (resueltos[i] && xDelObstaculo(i) < MundoLateral.X_JUGADOR - 0.15f) continue
+            if (resueltos[i] && LimitesDePantalla.saliPorLaIzquierda(xDelObstaculo(i), radios[i] / aspecto, LimitesDePantalla.MARGEN_X)) continue
             if (escritos != i) {
                 ys[escritos] = ys[i]
                 radios[escritos] = radios[i]
