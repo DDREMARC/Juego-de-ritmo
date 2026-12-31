@@ -1660,7 +1660,7 @@ class JuegoGdx(
             }
             cacheDeInstantanea = snap
             ordenMostrado = IntArray(n)
-            lineasDeArtista = Array(n) { TextosDeLaLista.linea(snap.artistas[it], snap.textosDeFecha[it]) }
+            lineasDeArtista = Array(n) { TextosDeLaLista.linea(snap.artistas[it], snap.textosDeFecha[it], snap.conRepartoViejo(it)) }
             textosDePorcentaje = Array(n) { TextosDeLaLista.porcentaje(snap.porcentajes[it]) }
             textosDeVeces = Array(n) { TextosDeLaLista.veces(snap.escuchas[it]) }
             textosDeRecord = Array(n) { "" }

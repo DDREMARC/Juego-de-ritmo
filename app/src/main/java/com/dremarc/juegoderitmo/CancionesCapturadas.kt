@@ -24,8 +24,11 @@ class InstantaneaDeCanciones private constructor(
     val ordenAz: IntArray,
     val hashes: LongArray,
     val duraciones: IntArray,
+    private val repartoViejo: BooleanArray = BooleanArray(0),
 ) {
     val cantidad: Int get() = titulos.size
+
+    fun conRepartoViejo(i: Int): Boolean = i in repartoViejo.indices && repartoViejo[i]
 
     fun sinNombre(i: Int): Boolean = titulos[i].isEmpty()
 
@@ -51,6 +54,7 @@ class InstantaneaDeCanciones private constructor(
             escuchas: IntArray? = null,
             hashes: LongArray? = null,
             duraciones: IntArray? = null,
+            viejas: BooleanArray? = null,
         ): InstantaneaDeCanciones {
             val n = fechasMs.size
             val textos = Array(n) { textoDeFecha(ahoraMs, fechasMs[it]) }
@@ -58,7 +62,7 @@ class InstantaneaDeCanciones private constructor(
             val e = escuchas ?: IntArray(n) { 1 }
             val estados = Array(n) { textoDeEstado(p[it], e[it]) }
             val az = ordenarPorNombre(titulos, artistas)
-            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az, hashes ?: LongArray(n), duraciones ?: IntArray(n))
+            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az, hashes ?: LongArray(n), duraciones ?: IntArray(n), viejas ?: BooleanArray(n))
         }
 
         fun textoDeEstado(porcentaje: Int, escuchas: Int): String {

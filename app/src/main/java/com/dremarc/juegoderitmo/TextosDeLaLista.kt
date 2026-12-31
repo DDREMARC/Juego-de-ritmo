@@ -30,9 +30,16 @@ object TextosDeLaLista {
         else -> "$n veces"
     }
 
+    const val REPARTO_VIEJO = "Recapturar para mejor reparto"
+
     fun linea(artista: String, fecha: String): String = when {
         artista.isEmpty() -> fecha
         else -> "$artista · $fecha"
+    }
+
+    fun linea(artista: String, fecha: String, repartoViejo: Boolean): String {
+        val base = linea(artista, fecha)
+        return if (repartoViejo) "$base · $REPARTO_VIEJO" else base
     }
 
     fun sonando(aplicacion: String, artista: String): String {

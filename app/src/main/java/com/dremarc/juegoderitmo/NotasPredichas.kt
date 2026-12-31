@@ -39,6 +39,8 @@ class NotasPredichas {
     var duracionDeCaidaS = DURACION_NEUTRA
         private set
 
+    var pocoGrave = 0f
+
     val factorDeVelocidad: Float get() = (DURACION_NEUTRA / duracionDeCaidaS).toFloat()
 
     var emitidas = 0
@@ -588,7 +590,8 @@ class NotasPredichas {
 
     private fun suavizarDuracion(dtS: Double) {
         if (dtS <= 0.0) return
-        val meta = if (bpm > 0.0 && confianzaDeTempo > 0.1f) duracionParaBpm(bpm) else DURACION_NEUTRA
+        val base = if (bpm > 0.0 && confianzaDeTempo > 0.1f) duracionParaBpm(bpm) else DURACION_NEUTRA
+        val meta = base * (1.0 + EXTRA_DE_CAIDA_EN_CALMA * pocoGrave.coerceIn(0f, 1f))
         duracionDeCaidaS += (meta - duracionDeCaidaS) * (1.0 - exp(-dtS / SEGUNDOS_DE_SUAVIZADO))
     }
 
@@ -669,6 +672,7 @@ class NotasPredichas {
         const val BPM_LENTO = 70.0
         const val BPM_RAPIDO = 180.0
         const val TOLERANCIA_DE_NOTA_MS = 110.0
+        const val EXTRA_DE_CAIDA_EN_CALMA = 0.25
 
         fun duracionParaBpm(bpm: Double): Double {
             val x = ((bpm - BPM_LENTO) / (BPM_RAPIDO - BPM_LENTO)).coerceIn(0.0, 1.0)

@@ -100,12 +100,14 @@ class CicloDelMundo(
         val claveDeLaFicha = if (ficha != null && ficha.esMusica) "${ficha.titulo}|${ficha.artista}|${ficha.duracionMs}" else null
         if (claveDeLaFicha != null) {
             if (claveDeLaCancion != null && claveDeLaFicha != claveDeLaCancion) partida.alCambiarLaCancion()
+            if (claveDeLaFicha != claveDeLaCancion) analisis.reiniciarReparto()
             claveDeLaCancion = claveDeLaFicha
         }
         val accesoALaMusica = seguimiento.accesoALaMusica
         val posicionMusical = seguimiento.posicion(horaMs)
         partida.posicionDeLaCancionMs = if (activo && ficha?.reproduciendo == true) posicionMusical else -1L
         memoria.avanzar(ficha, posicionMusical, accesoALaMusica, activo, edad.toFloat(), golpesDeBandaAhora, procesada, horaMs, analisis.alturasDeBanda)
+        analisis.repartoAdaptativo = memoria.repartoAdaptativo
         if (activo) {
             perfil.avanzar(segundos, caracteristicas)
             partes.avanzar(segundos, caracteristicas)
@@ -128,7 +130,7 @@ class CicloDelMundo(
         if (jugando) {
             partida.avanzar(
                 segundos, activo, if (capturaNueva) golpes.ultimaSubida.toFloat() else 0f, golpeAhora, golpes.espectro,
-                edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora, capturaNueva,
+                edad.toFloat(), golpeDeGravesAhora, golpesDeBandaAhora, capturaNueva, analisis.pocoGrave,
             )
             val guardado = memoria.ritmoGuardado
             if (guardado != null && guardado !== ritmoAplicado && partida.sembrarRitmo(guardado.periodoMs, guardado.faseMs)) {
