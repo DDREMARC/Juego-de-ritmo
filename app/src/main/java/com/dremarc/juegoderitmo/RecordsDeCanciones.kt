@@ -86,6 +86,20 @@ class RecordsDeCanciones(private val almacen: AlmacenDeRecords) {
         return if (i < 0) 0 else rachas[i]
     }
 
+    fun mejorDe(hash: Long, duracionMs: Int, salida: IntArray): Boolean {
+        var hay = false
+        for (i in 0 until cantidad) {
+            if (hashes[i] != hash || abs(duraciones[i] - duracionMs) > MemoriaDeCanciones.TOLERANCIA_MS) continue
+            if (!hay || puntos[i] > salida[1]) {
+                salida[0] = modos[i]
+                salida[1] = puntos[i]
+                salida[2] = rachas[i]
+                hay = true
+            }
+        }
+        return hay
+    }
+
     fun registrar(hash: Long, duracionMs: Int, modo: Int, nuevosPuntos: Int, nuevaRacha: Int): ResultadoDeRecord {
         val p = max(0, nuevosPuntos)
         val r = max(0, nuevaRacha)

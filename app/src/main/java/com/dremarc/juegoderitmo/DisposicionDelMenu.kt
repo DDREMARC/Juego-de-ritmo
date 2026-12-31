@@ -87,7 +87,6 @@ class DisposicionDelMenu {
             ACTUALIZACION -> 0.45f * ancho - 2f * relleno
             INFO -> 0.8f * ancho
             VERSION -> 0.3f * ancho
-            A_VOLVER -> 0.25f * w - 2f * relleno
             A_TITULO -> min(columna(), limiteDelPanel())
             AVISO -> w
             else -> {
@@ -271,10 +270,10 @@ class DisposicionDelMenu {
         val ke = ks[0]
         val kg = ks[1]
 
-        val hVolver = alturaDeRectangulo(capC, ke)
-        val wVolver = caja(A_VOLVER, 80f * d, 0.25f * w)
+        val hVolver = min(124f * vertical(), max(alturaDeRectangulo(capC, ke), 60f * d))
+        val wVolver = 230f * horizontal()
         val yBanda = techo - max(hT, hVolver) / 2f
-        ponerIzquierda(A_VOLVER, max(izq, 0f) + 12f * d, yBanda, wVolver, hVolver)
+        ponerIzquierda(A_VOLVER, max(izq, 0f) + 75f * horizontal(), yBanda, wVolver, hVolver)
         val libre = 2f * (cx - x1[A_VOLVER] - 8f * d)
         texto(A_TITULO, cx, yBanda, hT, min(min(columna(), limiteDelPanel()), max(0f, libre)))
         var cursor = techo - max(hT, hVolver)
@@ -363,7 +362,7 @@ class DisposicionDelMenu {
         }
 
         val RECTANGULOS = BooleanArray(CANTIDAD).also {
-            for (s in intArrayOf(CANCIONES, AJUSTES, ACTUALIZACION, A_VOLVER)) it[s] = true
+            for (s in intArrayOf(CANCIONES, AJUSTES, ACTUALIZACION)) it[s] = true
             for (b in intArrayOf(FILA_SILENCIO, FILA_CAPTURADOR, FILA_MUSICA)) it[b + 3] = true
             it[FILA_SINCRONIA + 3] = true
             it[FILA_SINCRONIA + 4] = true

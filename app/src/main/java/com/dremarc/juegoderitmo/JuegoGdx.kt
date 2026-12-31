@@ -246,38 +246,63 @@ class JuegoGdx(
     private val textoDeCalmaEnCache = TextoDeCalmaEnCache()
     private val ritmoDeLaLinea = RitmoDeMuestreo(0.25f)
     private val textoDeCapturaDelHud = TextoEnCache()
-    private val textoDeCapturaDeLaLista = TextoEnCache()
-    private var anchoDelTituloDeLaLista = 0f
     private var segundosParaTextoDePuntos = 0f
     private var textoFinal = ""
     private var textoDeTiempo = ""
     private var listaAbierta = false
     private var atrasCapturado = false
-    private val textoDelTituloDeLaLista = TextoEnCache()
-    private val textoDeLaAyudaDeLaLista = TextoEnCache()
     private val textoCentralDeLaLista = TextoEnCache()
     private val titulosDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
     private val artistasDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
-    private val fechasDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
-    private val estadosDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
     private val ordenDeLaLista = OrdenDeLaLista()
     private var selectorDeCaducidad: SelectorDeCaducidad? = null
     private val confirmacionDeBorrado = ConfirmacionDeBorrado()
     private val textoDeLaCajaTitulo = TextoEnCache()
+    private val textosDeLaCajaModo = Array(DisposicionDeLaLista.MODOS_DE_LA_CAJA) { TextoEnCache() }
+    private val textoDeLaCajaRecord = TextoEnCache()
+    private val textoDeLaCajaPorcentaje = TextoEnCache()
     private val textoDeLaCajaArtista = TextoEnCache()
     private val textoDeLaCajaPregunta = TextoEnCache()
     private val textoDeLaCajaAviso = TextoEnCache()
     private val textoDeLaCajaBorrar = TextoEnCache()
     private val textoDeLaCajaCancelar = TextoEnCache()
     private val textoDeLaCajaRecapturar = TextoEnCache()
-    private var cajaX0 = 0f
-    private var cajaY0 = 0f
-    private var cajaX1 = 0f
-    private var cajaY1 = 0f
-    private var cajaYTitulo = 0f
-    private var cajaYArtista = 0f
-    private var cajaYPregunta = 0f
-    private var cajaYAviso = 0f
+    private val layL = DisposicionDeLaLista()
+    private val textoL = Array(DisposicionDeLaLista.CANTIDAD) { "" }
+    private val fuenteL = arrayOfNulls<BitmapFont>(DisposicionDeLaLista.CANTIDAD)
+    private val cachesL = Array(DisposicionDeLaLista.CANTIDAD) { TextoEnCache() }
+    private val pctsDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
+    private val vecesDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
+    private val recordsDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
+    private val modosDeLaLista = Array(FILAS_EN_CACHE) { TextoEnCache() }
+    private var cacheDeInstantanea: InstantaneaDeCanciones? = null
+    private var ordenMostrado = IntArray(0)
+    private var lineasDeArtista: Array<String> = emptyArray()
+    private var textosDePorcentaje: Array<String> = emptyArray()
+    private var textosDeVeces: Array<String> = emptyArray()
+    private var textosDeRecord: Array<String> = emptyArray()
+    private var textosDeModoDeRecord: Array<String> = emptyArray()
+    private var recordModo = IntArray(0)
+    private var recordPuntos = IntArray(0)
+    private var recordRacha = IntArray(0)
+    private var textoDelPie = ""
+    private var recordsSucios = true
+    private var avisoDeLaListaEsAmbar = false
+    private var ordenCacheadoPorNombre = false
+    private var claveCacheada = 0L
+    private var duracionCacheada = -1
+    private var aplicacionCacheada = ""
+    private var filaSonando = -1
+    private var textoDeSonando = ""
+    private var filaDelTextoDeSonando = -1
+    private val salidaDeRecord = IntArray(3)
+    private var cajaFila = -1
+    private var cajaPorcentaje = -1
+    private var cajaTextoPorcentaje = ""
+    private var cajaTextoRecord = ""
+    private val cajaTextosDeModo = Array(DisposicionDeLaLista.MODOS_DE_LA_CAJA) { "" }
+    private var cajaCantidadDeModos = 0
+    private val textosDeBorrar = Array(CaducidadDeCanciones.ETIQUETAS.size) { TextosDeLaLista.borrarDe(it) }
     private var yInicialDeLaLista = 0f
     private var seMovioLaLista = false
     private var desplazamientoDeLaLista = 0f
@@ -689,6 +714,7 @@ class JuegoGdx(
     private fun abrirLaLista() {
         if (!menu.aceptaToques || menu.pantalla != Pantalla.MENU) return
         listaAbierta = true
+        recordsSucios = true
         desplazamientoDeLaLista = 0f
         dedoDeLaLista = -1
         confirmacionDeBorrado.cancelar()
@@ -1009,7 +1035,7 @@ class JuegoGdx(
                 }
             } else if (tocado && dedo == dedoDeLaLista) {
                 val total = ciclo.canciones.instantanea?.cantidad ?: 0
-                val maximo = Disposicion.maximoDelDesplazamiento(total, arribaDeLaLista, abajoDeLaLista, d)
+                val maximo = layL.maximoDelDesplazamiento(total)
                 desplazamientoDeLaLista = (desplazamientoDeLaLista + yPrevioDeLaLista - yPantalla).coerceIn(0f, maximo)
                 yPrevioDeLaLista = yPantalla
                 if (Math.abs(yPantalla - yInicialDeLaLista) > 10f * d) seMovioLaLista = true
@@ -1028,32 +1054,59 @@ class JuegoGdx(
     private fun tocarFilaDeLaLista(y: Float) {
         if (confirmacionDeBorrado.abierta) return
         val snap = ciclo.canciones.instantanea ?: return
-        if (y > arribaDeLaLista || y < abajoDeLaLista) return
-        val fila = Disposicion.FILA_DE_LA_LISTA_DP * Gdx.graphics.density
-        val i = ((desplazamientoDeLaLista + (arribaDeLaLista - y)) / fila).toInt()
-        if (i < 0 || i >= snap.cantidad) return
-        val r = snap.indiceDeFila(i, ordenDeLaLista.porNombre)
+        if (cacheDeInstantanea !== snap) return
+        val i = layL.filaEn(y, desplazamientoDeLaLista, snap.cantidad)
+        if (i < 0) return
+        val r = ordenMostrado[i]
         confirmacionDeBorrado.preguntar(snap.hashes[r], snap.duraciones[r], snap.titulos[r], snap.artistas[r])
+        prepararLaCaja(snap, r)
+    }
+
+    private fun prepararLaCaja(snap: InstantaneaDeCanciones, r: Int) {
+        cajaFila = r
+        cajaPorcentaje = snap.porcentajes[r]
+        cajaTextoPorcentaje = TextosDeLaLista.porcentaje(cajaPorcentaje)
+        cajaCantidadDeModos = 0
+        var mejorP = 0
+        var mejorR = 0
+        for (m in 0 until ColaDeModos.TOTAL) {
+            val p = records.puntosDe(snap.hashes[r], snap.duraciones[r], m)
+            if (p <= 0) continue
+            val ra = records.rachaDe(snap.hashes[r], snap.duraciones[r], m)
+            if (p > mejorP) mejorP = p
+            if (ra > mejorR) mejorR = ra
+            if (cajaCantidadDeModos < cajaTextosDeModo.size) cajaTextosDeModo[cajaCantidadDeModos++] = TextosDeLaLista.detalleDeModo(m, p, ra)
+        }
+        cajaTextoRecord = if (mejorP > 0) TextosDeLaLista.recordDeLaCaja(mejorP, mejorR) else TextosDeLaLista.SIN_RECORD
     }
 
     private fun tocarConLaCajaAbierta(x: Float, y: Float) {
-        if (x >= cajaX0 && x <= cajaX1 && y >= cajaY0 && y <= cajaY1) {
+        val L = DisposicionDeLaLista
+        if (x >= layL.x0[L.CAJA] && x <= layL.x1[L.CAJA] && y >= layL.y0[L.CAJA] && y <= layL.y1[L.CAJA]) {
             for (i in 0 until cantidadDeBotones) {
                 if (!esBotonDeCaja(botonId[i])) continue
                 if (!GeometriaDeBotones.contiene(x, y, botonX[i], botonY[i], botonRx[i], botonRy[i])) continue
-                if (botonId[i] == B_BORRAR_SI && confirmacionDeBorrado.confirmar()) {
-                    ciclo.canciones.borrar(confirmacionDeBorrado.hash, confirmacionDeBorrado.duracion)
-                    if (records.borrar(confirmacionDeBorrado.hash, confirmacionDeBorrado.duracion)) records.guardar()
-                } else if (botonId[i] == B_RECAPTURAR && !confirmacionDeBorrado.recapturando) {
-                    confirmacionDeBorrado.pedirRecaptura()
-                } else if (botonId[i] == B_RECAPTURAR) {
-                    val h = confirmacionDeBorrado.hash
-                    val du = confirmacionDeBorrado.duracion
-                    if (confirmacionDeBorrado.confirmar()) {
-                        ciclo.memoria.olvidarLoAprendido(h, du) { ciclo.canciones.reiniciar(h, du) }
+                val c = confirmacionDeBorrado
+                if (botonId[i] == B_BORRAR_SI) {
+                    if (!c.borrando) {
+                        c.pedirBorrado()
+                    } else if (c.confirmar()) {
+                        ciclo.canciones.borrar(c.hash, c.duracion)
+                        if (records.borrar(c.hash, c.duracion)) records.guardar()
+                        recordsSucios = true
                     }
+                } else if (botonId[i] == B_RECAPTURAR) {
+                    if (!c.recapturando) {
+                        c.pedirRecaptura()
+                    } else {
+                        val h = c.hash
+                        val du = c.duracion
+                        if (c.confirmar()) ciclo.memoria.olvidarLoAprendido(h, du) { ciclo.canciones.reiniciar(h, du) }
+                    }
+                } else if (c.confirmando) {
+                    c.volver()
                 } else {
-                    confirmacionDeBorrado.cancelar()
+                    c.cancelar()
                 }
                 return
             }
@@ -1293,7 +1346,6 @@ class JuegoGdx(
             puente.avisoDeActualizacion.isNotEmpty() -> puente.avisoDeActualizacion
             else -> TextosDeCaptura.aviso(capturador, puente.accesoALaMusica, puente.avisoDeCaptura)
         }
-        fijarTexto(L.A_VOLVER, TEXTO_VOLVER, fuenteCuerpo, fuentePequena)
         fijarTexto(L.A_TITULO, TEXTO_DE_AJUSTES, fuenteTitulo, fuenteCuerpo)
         fijarFila(L.FILA_SILENCIO, TEXTO_SILENCIO_JUGANDO, TEXTO_AYUDA_SILENCIO, if (silencio) TEXTO_ENCENDIDO else TEXTO_APAGADO)
         fijarFila(L.FILA_CAPTURADOR, TEXTO_MODO_CAPTURADOR, TEXTO_AYUDA_CAPTURADOR, if (capturador) TEXTO_ENCENDIDO else TEXTO_APAGADO)
@@ -1344,59 +1396,154 @@ class JuegoGdx(
         }
     }
 
+    private fun fijarTextoL(slot: Int, t: String, f0: BitmapFont, f1: BitmapFont?, maximo: Float) {
+        textoL[slot] = t
+        val a0 = anchoDe(f0, t)
+        if (f1 != null && a0 > maximo) {
+            fuenteL[slot] = f1
+            layL.natural[slot] = anchoDe(f1, t)
+        } else {
+            fuenteL[slot] = f0
+            layL.natural[slot] = a0
+        }
+    }
+
+    private fun botonDeLaLista(id: Int, slot: Int) {
+        if (cantidadDeBotones >= MAXIMO_DE_BOTONES || !layL.visible[slot]) return
+        val i = cantidadDeBotones++
+        botonId[i] = id
+        botonTexto[i] = ""
+        botonX[i] = (layL.x0[slot] + layL.x1[slot]) / 2f
+        botonY[i] = (layL.y0[slot] + layL.y1[slot]) / 2f
+        botonRx[i] = (layL.x1[slot] - layL.x0[slot]) / 2f
+        botonRy[i] = (layL.y1[slot] - layL.y0[slot]) / 2f
+        botonGrande[i] = false
+        botonAnchoDeTexto[i] = 0f
+        botonAltoDeTexto[i] = 0f
+        botonOcupado[i] = false
+        botonFila[i] = true
+        botonFuente[i] = null
+    }
+
     private fun construirBotonesDeLaLista(centro: Float) {
+        val L = DisposicionDeLaLista
         val d = Gdx.graphics.density
-        val ry = fuenteCuerpo.capHeight * 0.5f + 18f * d
-        val y = Disposicion.yDeLosBotonesDeLaLista(ry, d)
-        agregarBoton(B_LISTA_ATRAS, TEXTO_ATRAS, centro, y, false)
-        agregarBoton(B_CADUCIDAD, selectorDeCaducidad?.textoDelBoton ?: TEXTO_CADUCIDAD_INICIAL, centro, y, false)
-        agregarBoton(B_ORDEN, ordenDeLaLista.textoDelBoton, centro, y, false)
-        GeometriaDeBotones.repartirEnFila(centro, 24f * d, botonRx, botonX, 0, cantidadDeBotones)
-        val yTitulo = Disposicion.yDelTituloDeLaLista(alto, margenSuperior, d)
-        val yAyuda = Disposicion.yDeLaAyudaDeLaLista(yTitulo, fuenteCuerpo.capHeight, d)
-        arribaDeLaLista = Disposicion.arribaDeLaLista(yAyuda, fuentePequena.capHeight, d, ruta.panelAbajo)
-        abajoDeLaLista = Disposicion.abajoDeLaLista(y, ry, d)
-        val total = ciclo.canciones.instantanea?.cantidad ?: 0
-        desplazamientoDeLaLista = desplazamientoDeLaLista.coerceIn(0f, Disposicion.maximoDelDesplazamiento(total, arribaDeLaLista, abajoDeLaLista, d))
-        if (confirmacionDeBorrado.abierta) construirCajaDeBorrado(centro, d)
+        ruta.configurarPanel(ancho, alto, margenDerecho, margenSuperior, d)
+        layL.configurar(ancho, alto, d, margenIzquierdo, margenSuperior, margenDerecho, ruta.panelIzquierda, ruta.panelAbajo, fuenteTitulo.capHeight, fuenteCuerpo.capHeight, fuentePequena.capHeight)
+        val snap = ciclo.canciones.instantanea
+        if (snap != null) prepararLaLista(snap)
+        val aviso = (selectorDeCaducidad?.aviso ?: "").ifEmpty { ciclo.canciones.aviso }
+        val textoVivo = lineaDeCaptura.texto
+        val textoDeAviso = aviso.ifEmpty { textoVivo }
+        avisoDeLaListaEsAmbar = aviso.isNotEmpty()
+        layL.hayAviso = textoDeAviso.isNotEmpty()
+        fijarTextoL(L.TITULO, TEXTO_TITULO_DE_LA_LISTA, fuenteTitulo, fuenteCuerpo, layL.maximoDeTexto(L.TITULO))
+        val sel = selectorDeCaducidad
+        val indiceBorrar = if (sel == null) 0 else if (sel.pendiente >= 0) sel.pendiente else sel.indice
+        fijarTextoL(L.BORRAR, textosDeBorrar[CaducidadDeCanciones.valido(indiceBorrar)], fuenteCuerpo, fuentePequena, layL.maximoDeTexto(L.BORRAR))
+        fijarTextoL(L.ORDEN_TEXTO, if (ordenDeLaLista.porNombre) TEXTO_DE_ORDEN_AZ else TEXTO_DE_ORDEN_RECIENTES, fuentePequena, null, 0f)
+        fijarTextoL(L.ETIQ_APRENDIDA, TextosDeLaLista.APRENDIDA, fuentePequena, null, 0f)
+        fijarTextoL(L.ETIQ_RECORD, TextosDeLaLista.RECORD, fuentePequena, null, 0f)
+        fijarTextoL(L.PIE, textoDelPie, fuentePequena, null, 0f)
+        if (textoDeAviso.isNotEmpty()) fijarTextoL(L.AVISO, textoDeAviso, fuentePequena, null, 0f)
+        layL.lista()
+        arribaDeLaLista = layL.arribaDeLaLista()
+        abajoDeLaLista = layL.abajoDeLaLista()
+        val total = snap?.cantidad ?: 0
+        desplazamientoDeLaLista = desplazamientoDeLaLista.coerceIn(0f, layL.maximoDelDesplazamiento(total))
+        layL.calcularPulgar(desplazamientoDeLaLista, total)
+        botonDeLaLista(B_LISTA_ATRAS, L.ATRAS)
+        botonDeLaLista(B_ORDEN, L.ORDEN)
+        botonDeLaLista(B_CADUCIDAD, L.BORRAR)
+        if (confirmacionDeBorrado.abierta) construirCajaDeLaLista()
+    }
+
+    private fun construirCajaDeLaLista() {
+        val L = DisposicionDeLaLista
+        val c = confirmacionDeBorrado
+        val snapTitulo = if (c.titulo.isEmpty()) TEXTO_SIN_NOMBRE else c.titulo
+        fijarTextoL(L.CJ_NOMBRE, snapTitulo, fuenteCuerpo, null, 0f)
+        fijarTextoL(L.CJ_ARTISTA, c.artista, fuentePequena, null, 0f)
+        fijarTextoL(L.CJ_PCT, cajaTextoPorcentaje, fuentePequena, null, 0f)
+        fijarTextoL(L.CJ_RECORD, cajaTextoRecord, fuenteCuerpo, null, 0f)
+        for (k in 0 until cajaCantidadDeModos) fijarTextoL(L.CJ_MODO0 + k, cajaTextosDeModo[k], fuentePequena, null, 0f)
+        fijarTextoL(L.CJ_PREGUNTA, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_PREGUNTA_RECAPTURA else ConfirmacionDeBorrado.TEXTO_PREGUNTA, fuenteCuerpo, null, 0f)
+        fijarTextoL(L.CJ_AVISO, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_AVISO_RECAPTURA else TEXTO_AVISO_DE_BORRADO, fuentePequena, null, 0f)
+        fijarTextoL(L.CJ_RECAPTURAR, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, fuenteCuerpo, null, 0f)
+        fijarTextoL(L.CJ_BORRAR, ConfirmacionDeBorrado.TEXTO_BORRAR, fuenteCuerpo, null, 0f)
+        fijarTextoL(L.CJ_CERRAR, if (c.confirmando) ConfirmacionDeBorrado.TEXTO_CANCELAR else TextosDeLaLista.CERRAR, fuenteCuerpo, null, 0f)
+        layL.caja(cajaCantidadDeModos, c.confirmando, !c.borrando, !c.recapturando)
+        botonDeLaLista(B_RECAPTURAR, L.CJ_RECAPTURAR)
+        botonDeLaLista(B_BORRAR_SI, L.CJ_BORRAR)
+        botonDeLaLista(B_BORRAR_NO, L.CJ_CERRAR)
+    }
+
+    private fun prepararLaLista(snap: InstantaneaDeCanciones) {
+        val n = snap.cantidad
+        val nuevaInstantanea = cacheDeInstantanea !== snap
+        if (nuevaInstantanea) {
+            cacheDeInstantanea = snap
+            ordenMostrado = IntArray(n)
+            lineasDeArtista = Array(n) { TextosDeLaLista.linea(snap.artistas[it], snap.textosDeFecha[it]) }
+            textosDePorcentaje = Array(n) { TextosDeLaLista.porcentaje(snap.porcentajes[it]) }
+            textosDeVeces = Array(n) { TextosDeLaLista.veces(snap.escuchas[it]) }
+            textosDeRecord = Array(n) { "" }
+            textosDeModoDeRecord = Array(n) { "" }
+            recordModo = IntArray(n)
+            recordPuntos = IntArray(n)
+            recordRacha = IntArray(n)
+            textoDelPie = TextosDeLaLista.pie(n)
+            recordsSucios = true
+            claveCacheada = -1L
+            ordenCacheadoPorNombre = !ordenDeLaLista.porNombre
+        }
+        if (recordsSucios) {
+            recordsSucios = false
+            for (r in 0 until n) {
+                if (records.mejorDe(snap.hashes[r], snap.duraciones[r], salidaDeRecord)) {
+                    recordModo[r] = salidaDeRecord[0]
+                    recordPuntos[r] = salidaDeRecord[1]
+                    recordRacha[r] = salidaDeRecord[2]
+                    textosDeRecord[r] = TextosDeLaLista.puntos(salidaDeRecord[1])
+                    textosDeModoDeRecord[r] = TextosDeLaLista.recordEnFila(salidaDeRecord[0], salidaDeRecord[2])
+                } else {
+                    recordModo[r] = -1
+                    textosDeRecord[r] = TextosDeLaLista.SIN_RECORD
+                    textosDeModoDeRecord[r] = ""
+                }
+            }
+        }
+        val clave = appDeLaFila.claveActual
+        val duracion = appDeLaFila.duracionActual
+        val aplicacion = appDeLaFila.aplicacionActual
+        if (nuevaInstantanea || ordenCacheadoPorNombre != ordenDeLaLista.porNombre || clave != claveCacheada || duracion != duracionCacheada || aplicacion !== aplicacionCacheada) {
+            ordenCacheadoPorNombre = ordenDeLaLista.porNombre
+            claveCacheada = clave
+            duracionCacheada = duracion
+            aplicacionCacheada = aplicacion
+            var sonando = -1
+            if (aplicacion.isNotEmpty()) {
+                for (r in 0 until n) {
+                    if (snap.hashes[r] == clave && Math.abs(snap.duraciones[r] - duracion) <= MemoriaDeCanciones.TOLERANCIA_MS) {
+                        sonando = r
+                        break
+                    }
+                }
+            }
+            filaSonando = sonando
+            var k = 0
+            if (sonando >= 0) {
+                ordenMostrado[k++] = sonando
+                textoDeSonando = TextosDeLaLista.sonando(aplicacion, snap.artistas[sonando])
+            }
+            for (i in 0 until n) {
+                val r = snap.indiceDeFila(i, ordenDeLaLista.porNombre)
+                if (r != sonando) ordenMostrado[k++] = r
+            }
+        }
     }
 
     private fun esBotonDeCaja(id: Int): Boolean = id == B_BORRAR_SI || id == B_BORRAR_NO || id == B_RECAPTURAR
-
-    private fun construirCajaDeBorrado(centro: Float, d: Float) {
-        val capCuerpo = fuenteCuerpo.capHeight
-        val capPequena = fuentePequena.capHeight
-        val ry = capCuerpo * 0.5f + 14f * d
-        val mitadAncha = min(ancho * 0.36f, 270f * d)
-        val relleno = 16f * d
-        val alto0 = relleno + capCuerpo + 8f * d + capPequena + 12f * d + capCuerpo + 8f * d + capPequena + 14f * d + 2f * ry + relleno
-        val cy = ((arribaDeLaLista + abajoDeLaLista) / 2f).coerceIn(alto0 / 2f + 4f * d, alto - alto0 / 2f - 4f * d)
-        cajaX0 = centro - mitadAncha
-        cajaX1 = centro + mitadAncha
-        cajaY1 = cy + alto0 / 2f
-        cajaY0 = cy - alto0 / 2f
-        cajaYTitulo = cajaY1 - relleno
-        cajaYArtista = cajaYTitulo - capCuerpo - 8f * d
-        cajaYPregunta = cajaYArtista - capPequena - 12f * d
-        cajaYAviso = cajaYPregunta - capCuerpo - 8f * d
-        val yBotones = cajaY0 + relleno + ry
-        val rx = (mitadAncha - relleno - 12f * d) / 2f
-        val antes = cantidadDeBotones
-        val tres = !confirmacionDeBorrado.recapturando
-        val rxB = if (tres) (mitadAncha - relleno - 24f * d) / 3f else rx
-        if (tres) {
-            agregarBoton(B_BORRAR_SI, ConfirmacionDeBorrado.TEXTO_BORRAR, centro - 2f * rxB - 12f * d, yBotones, false)
-            agregarBoton(B_RECAPTURAR, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, centro, yBotones, false)
-            agregarBoton(B_BORRAR_NO, ConfirmacionDeBorrado.TEXTO_CANCELAR, centro + 2f * rxB + 12f * d, yBotones, false)
-        } else {
-            agregarBoton(B_RECAPTURAR, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, centro - rx - 12f * d, yBotones, false)
-            agregarBoton(B_BORRAR_NO, ConfirmacionDeBorrado.TEXTO_CANCELAR, centro + rx + 12f * d, yBotones, false)
-        }
-        for (i in antes until cantidadDeBotones) {
-            botonRx[i] = rxB
-            botonRy[i] = ry
-        }
-    }
 
     private fun construirBotonesDeCalibracion(centro: Float) {
         val y = alto * Disposicion.Y_CAL_BOTONES
@@ -3086,7 +3233,7 @@ class JuegoGdx(
                 else elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], botonId[i] * 17 + 3, TINTA_R, TINTA_G, TINTA_B, a, d, v)
             }
         }
-        if (enPanel && listaAbierta && !calibracionActiva) dibujarSeparadoresDeLaLista(v, d)
+        if (enPanel && listaAbierta && !calibracionActiva) dibujarFormasDeLaLista(v, d)
         val ficha = if (hud > 0f) puente.musicaSonando else null
         if (ficha != null) {
             val segundo = (ficha.posicionMs / 1000L)
@@ -3341,6 +3488,10 @@ class JuegoGdx(
         val primero = if (menu.enAjustes) DisposicionDelMenu.PRIMERO_DE_AJUSTES else DisposicionDelMenu.PRIMERO_DE_PRINCIPAL
         val ultimo = if (menu.enAjustes) DisposicionDelMenu.ULTIMO_DE_AJUSTES else DisposicionDelMenu.ULTIMO_DE_PRINCIPAL
         val grosor = max(1.6f * d, 5f * alto / 1080f)
+        if (menu.enAjustes && lay.visible[DisposicionDelMenu.A_VOLVER]) {
+            val av = DisposicionDelMenu.A_VOLVER
+            dibujarRetroceso((lay.x0[av] + lay.x1[av]) / 2f, (lay.y0[av] + lay.y1[av]) / 2f + subida, 155f * horizontalDelMenu(), 100f * alto / 1080f, v, d)
+        }
         if (!menu.enAjustes) {
             val u = DisposicionDelMenu.SUBRAYADO
             if (lay.visible[u]) lineaOndulada(lay.x0[u], lay.x1[u], (lay.y0[u] + lay.y1[u]) / 2f + subida, 11, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, d)
@@ -3397,137 +3548,278 @@ class JuegoGdx(
         }
     }
 
-    private fun dibujarSeparadoresDeLaLista(v: Float, d: Float) {
-        val snap = ciclo.canciones.instantanea ?: return
-        val fila = Disposicion.FILA_DE_LA_LISTA_DP * d
-        val x0 = margenIzquierdo + 24f * d
-        val x1 = ancho - margenDerecho - 24f * d
-        formas.setColor(TINTA_R, TINTA_G, TINTA_B, 0.18f * v)
-        var i = (desplazamientoDeLaLista / fila).toInt()
-        var yFila = arribaDeLaLista + desplazamientoDeLaLista - i * fila
-        while (i < snap.cantidad && yFila > abajoDeLaLista) {
-            val yLinea = yFila - fila + 2f * d
-            if (yLinea > abajoDeLaLista && yLinea < arribaDeLaLista) formas.rectLine(x0, yLinea, x1, yLinea, d)
-            i++
-            yFila -= fila
+    private fun escalaX(): Float = min(alto / 1080f, ancho / 2400f)
+
+    private fun horizontalDelMenu(): Float = escalaX()
+
+    private fun rectanguloRaw(xa: Float, ya: Float, xb: Float, yb: Float, semilla: Int, c: FloatArray, a: Float, grosor: Float, d: Float) {
+        val sobra = 3f * d
+        formas.setColor(c[0], c[1], c[2], a)
+        ladoAMano(xa - sobra, yb, xb + sobra, yb, semilla, grosor, d)
+        ladoAMano(xb, yb + sobra, xb, ya - sobra, semilla + 1, grosor, d)
+        ladoAMano(xb + sobra, ya, xa - sobra, ya, semilla + 2, grosor, d)
+        ladoAMano(xa, ya - sobra, xa, yb + sobra, semilla + 3, grosor, d)
+    }
+
+    private fun dibujarRetroceso(cx: Float, cy: Float, w: Float, h: Float, a: Float, d: Float) {
+        val c = GRIS_DE_TEXTO
+        val grosor = max(1.8f * d, 7f * alto / 1080f)
+        val hueco = w * 0.05f
+        val t = (w - hueco) / 2f
+        val xa = cx - w / 2f
+        val ya = cy - h / 2f
+        val yb = cy + h / 2f
+        formas.setColor(c[0], c[1], c[2], a)
+        ladoAMano(xa + t, yb, xa, cy, 81, grosor, d)
+        ladoAMano(xa, cy, xa + t, ya, 82, grosor, d)
+        ladoAMano(xa + t, ya, xa + t, yb, 83, grosor, d)
+        val x2 = xa + t + hueco
+        ladoAMano(x2 + t, yb, x2, cy, 84, grosor, d)
+        ladoAMano(x2, cy, x2 + t, ya, 85, grosor, d)
+        ladoAMano(x2 + t, ya, x2 + t, yb, 86, grosor, d)
+    }
+
+    private fun dibujarBucle(cx: Float, cy: Float, r: Float, a: Float, d: Float) {
+        val c = GRIS_DE_TEXTO
+        val grosor = max(1.6f * d, 5f * alto / 1080f)
+        formas.setColor(c[0], c[1], c[2], a)
+        for (arco in 0 until 2) {
+            val signo = if (arco == 0) 1f else -1f
+            val inicio = if (arco == 0) 150f else 330f
+            var ax = cx + r * cos(Math.toRadians(inicio.toDouble())).toFloat()
+            var ay = cy + r * sin(Math.toRadians(inicio.toDouble())).toFloat()
+            var ex = ax
+            var ey = ay
+            var dx = 0f
+            var dy = 0f
+            for (k in 1..8) {
+                val ang = Math.toRadians((inicio - signo * 120f * k / 8f).toDouble())
+                val bx = cx + r * cos(ang).toFloat()
+                val by = cy + r * sin(ang).toFloat()
+                ladoAMano(ax, ay, bx, by, 87 + arco * 8 + k, grosor, d)
+                dx = bx - ax
+                dy = by - ay
+                ax = bx
+                ay = by
+                ex = bx
+                ey = by
+            }
+            val largo = max(1f, sqrt(dx * dx + dy * dy))
+            val ux = dx / largo
+            val uy = dy / largo
+            val punta = r * 0.42f
+            ladoAMano(ex, ey, ex - punta * (ux * 0.87f - uy * 0.5f), ey - punta * (uy * 0.87f + ux * 0.5f), 120 + arco, grosor, d)
+            ladoAMano(ex, ey, ex - punta * (ux * 0.87f + uy * 0.5f), ey - punta * (uy * 0.87f - ux * 0.5f), 122 + arco, grosor, d)
         }
     }
 
-    private fun dibujarLaLista(v: Float, d: Float) {
-        val x0 = margenIzquierdo + 24f * d
-        val yTitulo = Disposicion.yDelTituloDeLaLista(alto, margenSuperior, d)
-        val yAyuda = Disposicion.yDeLaAyudaDeLaLista(yTitulo, fuenteCuerpo.capHeight, d)
-        val anchoDelEncabezado = max(120f * d, ruta.panelIzquierda - x0 - 16f * d)
-        textoDelTituloDeLaLista.dibujar(lote, fuenteCuerpo, TEXTO_TITULO_DE_LA_LISTA, TINTA_R, TINTA_G, TINTA_B, v, x0, yTitulo, anchoDelEncabezado, Align.left, false, "…")
-        val textoVivo = lineaDeCaptura.texto
-        if (textoVivo.isNotEmpty()) {
-            if (anchoDelTituloDeLaLista == 0f) {
-                medida.setText(fuenteCuerpo, TEXTO_TITULO_DE_LA_LISTA)
-                anchoDelTituloDeLaLista = medida.width
-            }
-            val xVivo = x0 + anchoDelTituloDeLaLista + 24f * d
-            val anchoVivo = x0 + anchoDelEncabezado - xVivo
-            if (anchoVivo > 80f * d) {
-                textoDeCapturaDeLaLista.dibujar(lote, fuentePequena, textoVivo, VERDE_R, VERDE_G, VERDE_B, 0.9f * v, xVivo, yTitulo - (fuenteCuerpo.capHeight - fuentePequena.capHeight) / 2f, anchoVivo, Align.right, false, "…")
-            }
+    private fun rellenoDeGarabato(xa: Float, xb: Float, ya: Float, yb: Float, c: FloatArray, a: Float, d: Float) {
+        if (xb - xa < 1f) return
+        formas.setColor(c[0], c[1], c[2], a)
+        val medio = max(4f * d, (yb - ya) * 0.8f)
+        val g = max(1.2f, 1.5f * d)
+        var ax = xa
+        var ay = ya
+        var arriba = true
+        while (ax < xb) {
+            val bx = min(xb, ax + medio)
+            val by = if (arriba) yb else ya
+            formas.rectLine(ax, ay, bx, by, g)
+            ax = bx
+            ay = by
+            arriba = !arriba
         }
-        val aviso = (selectorDeCaducidad?.aviso ?: "").ifEmpty { ciclo.canciones.aviso }
-        if (aviso.isNotEmpty()) {
-            textoDeLaAyudaDeLaLista.dibujar(lote, fuentePequena, aviso, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, yAyuda, anchoDelEncabezado, Align.left, false, "…")
-        } else {
-            textoDeLaAyudaDeLaLista.dibujar(lote, fuentePequena, TEXTO_PRIVACIDAD_DE_LA_LISTA, TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, yAyuda, anchoDelEncabezado, Align.left, false, "…")
-        }
+    }
+
+    private fun dibujarFormasDeLaLista(v: Float, d: Float) {
+        val L = DisposicionDeLaLista
+        val sxx = escalaX()
+        val grosor = max(1.6f * d, 5f * alto / 1080f)
+        if (layL.visible[L.ATRAS]) dibujarRetroceso((layL.x0[L.ATRAS] + layL.x1[L.ATRAS]) / 2f, (layL.y0[L.ATRAS] + layL.y1[L.ATRAS]) / 2f, 155f * sxx, 100f * alto / 1080f, v, d)
+        lineaOndulada(layL.x0[L.SUBRAYADO], layL.x1[L.SUBRAYADO], (layL.y0[L.SUBRAYADO] + layL.y1[L.SUBRAYADO]) / 2f, 11, COLORES_DE_LISTA[0][0], COLORES_DE_LISTA[0][1], COLORES_DE_LISTA[0][2], 0.8f * v, d)
+        rectanguloRaw(layL.x0[L.ORDEN], layL.y0[L.ORDEN], layL.x1[L.ORDEN], layL.y1[L.ORDEN], 301, GRIS_DE_BORDE, v, grosor, d)
+        dibujarBucle((layL.x0[L.ORDEN_SIMBOLO] + layL.x1[L.ORDEN_SIMBOLO]) / 2f, (layL.y0[L.ORDEN_SIMBOLO] + layL.y1[L.ORDEN_SIMBOLO]) / 2f, (layL.x1[L.ORDEN_SIMBOLO] - layL.x0[L.ORDEN_SIMBOLO]) * 0.4f, v, d)
+        rectanguloRaw(layL.x0[L.BORRAR], layL.y0[L.BORRAR], layL.x1[L.BORRAR], layL.y1[L.BORRAR], 305, GRIS_DE_BORDE, v, grosor, d)
         val snap = ciclo.canciones.instantanea
-        val anchoCentral = ancho - margenIzquierdo - margenDerecho - 48f * d
-        val yCentro = (arribaDeLaLista + abajoDeLaLista) / 2f + fuenteCuerpo.capHeight
+        if (snap == null || snap.cantidad == 0 || cacheDeInstantanea !== snap) return
+        formas.flush()
+        Gdx.gl.glEnable(GL20.GL_SCISSOR_TEST)
+        Gdx.gl.glScissor(0, layL.abajoDeLaLista().toInt(), ancho.toInt(), (layL.arribaDeLaLista() - layL.abajoDeLaLista()).toInt().coerceAtLeast(0))
+        val primera = layL.primeraFila(desplazamientoDeLaLista)
+        var i = primera
+        val x1 = layL.x1[L.AREA]
+        val x0 = layL.x0[L.AREA]
+        while (i < snap.cantidad) {
+            val arriba = layL.arribaDeLaFila(i, desplazamientoDeLaLista)
+            if (arriba <= layL.abajoDeLaLista()) break
+            val r = ordenMostrado[i]
+            val barra = L.F_BARRA
+            val ya = arriba - layL.fy1[barra]
+            val yb = arriba - layL.fy0[barra]
+            val sonando = r == filaSonando
+            val sinNombre = snap.sinNombre(r)
+            val p = snap.porcentajes[r]
+            val colorDeBarra = if (p >= 100) COLORES_DE_LISTA[1] else COLORES_DE_LISTA[2]
+            val xa = layL.fx0[barra]
+            val xb = layL.fx1[barra]
+            rectanguloRaw(xa, ya, xb, yb, 400 + (i and 7) * 4, if (sinNombre) GRIS_DE_BORDE else colorDeBarra, 0.9f * v, max(1.2f * d, 3f * alto / 1080f), d)
+            if (p > 0) rellenoDeGarabato(xa + 2f * d, xa + (xb - xa) * min(p, 100) / 100f - 2f * d, ya + 2f * d, yb - 2f * d, if (sinNombre) GRIS_DE_BORDE else colorDeBarra, 0.85f * v, d)
+            val yLinea = arriba - layL.filaAlto + 1f * d
+            formas.setColor(GRIS_DE_BORDE[0], GRIS_DE_BORDE[1], GRIS_DE_BORDE[2], 0.35f * v)
+            ladoAMano(x0 + 20f * sxx, yLinea, x1 - 20f * sxx, yLinea, 500 + (i and 7), max(1f, d), d)
+            if (sonando) {
+                val ox0 = layL.fx0[L.F_ONDAS]
+                val oy0 = arriba - layL.fy1[L.F_ONDAS]
+                val oy1 = arriba - layL.fy0[L.F_ONDAS]
+                val ancho3 = (layL.fx1[L.F_ONDAS] - ox0) / 5f
+                for (k in 0 until 3) {
+                    val nivel = 0.25f + 0.75f * nivelesDeBarras[k].coerceIn(0f, 1f)
+                    val bx = ox0 + ancho3 * (1f + 2f * k) - ancho3 / 2f
+                    formas.setColor(COLORES_DE_LISTA[1][0], COLORES_DE_LISTA[1][1], COLORES_DE_LISTA[1][2], v)
+                    formas.rect(bx, oy0, ancho3, (oy1 - oy0) * nivel)
+                }
+            }
+            i++
+        }
+        formas.flush()
+        Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
+        layL.calcularPulgar(desplazamientoDeLaLista, snap.cantidad)
+        if (layL.pulgarArriba > layL.pulgarAbajo) {
+            val px1 = layL.x1[L.PISTA]
+            val px0 = layL.x0[L.PISTA]
+            formas.setColor(GRIS_DE_BORDE[0], GRIS_DE_BORDE[1], GRIS_DE_BORDE[2], 0.7f * v)
+            formas.rect(px0, layL.pulgarAbajo, px1 - px0, layL.pulgarArriba - layL.pulgarAbajo)
+        }
+    }
+
+    private fun textoDeLista(slot: Int, color: FloatArray, a: Float, alinear: Int) {
+        val L = DisposicionDeLaLista
+        if (!layL.visible[slot]) return
+        val f = fuenteL[slot] ?: return
+        val w = layL.anchoDeTexto[slot]
+        if (w <= 0f) return
+        val cy = (layL.y0[slot] + layL.y1[slot]) / 2f
+        val x = if (alinear == Align.center) (layL.x0[slot] + layL.x1[slot]) / 2f - w / 2f else layL.x0[slot]
+        cachesL[slot].dibujar(lote, f, textoL[slot], color[0], color[1], color[2], a, x, cy + f.capHeight / 2f, w, Align.left, false, "…")
+    }
+
+    private fun dibujarLaLista(v: Float, d: Float) {
+        val L = DisposicionDeLaLista
+        val blanco = COLORES_DE_LISTA[0]
+        val gris = GRIS_DE_TEXTO
+        textoDeLista(L.TITULO, blanco, v, Align.center)
+        textoDeLista(L.ORDEN_TEXTO, gris, v, Align.left)
+        textoDeLista(L.BORRAR, gris, v, Align.center)
+        textoDeLista(L.ETIQ_APRENDIDA, GRIS_DE_BORDE, v, Align.left)
+        textoDeLista(L.ETIQ_RECORD, GRIS_DE_BORDE, v, Align.left)
+        textoDeLista(L.PIE, GRIS_DE_BORDE, v, Align.center)
+        textoDeLista(L.AVISO, if (avisoDeLaListaEsAmbar) AMBAR_DE_LISTA else COLORES_DE_LISTA[1], v, Align.left)
+        val snap = ciclo.canciones.instantanea
+        val anchoCentral = layL.x1[L.AREA] - layL.x0[L.AREA]
+        val yCentro = (layL.arribaDeLaLista() + layL.abajoDeLaLista()) / 2f + fuenteCuerpo.capHeight
         if (snap == null) {
-            textoCentralDeLaLista.dibujar(lote, fuenteCuerpo, TEXTO_CARGANDO_LISTA, TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, yCentro, anchoCentral, Align.center, false)
+            textoCentralDeLaLista.dibujar(lote, fuenteCuerpo, TEXTO_CARGANDO_LISTA, TINTA_R, TINTA_G, TINTA_B, 0.7f * v, layL.x0[L.AREA], yCentro, anchoCentral, Align.center, false)
             return
         }
         if (snap.cantidad == 0) {
-            textoCentralDeLaLista.dibujar(lote, fuenteCuerpo, TEXTO_LISTA_VACIA, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, x0, yCentro + fuenteCuerpo.capHeight, anchoCentral, Align.center, true)
+            textoCentralDeLaLista.dibujar(lote, fuenteCuerpo, TEXTO_LISTA_VACIA, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, layL.x0[L.AREA], yCentro + fuenteCuerpo.capHeight, anchoCentral, Align.center, true)
             return
         }
-        val fila = Disposicion.FILA_DE_LA_LISTA_DP * d
-        val anchoDeFecha = 150f * d
-        val porNombre = ordenDeLaLista.porNombre
-        val xFecha = ancho - margenDerecho - 24f * d - anchoDeFecha
-        val anchoDeTexto = xFecha - x0 - 12f * d
+        if (cacheDeInstantanea !== snap) return
         lote.flush()
         Gdx.gl.glEnable(GL20.GL_SCISSOR_TEST)
-        Gdx.gl.glScissor(0, abajoDeLaLista.toInt(), ancho.toInt(), (arribaDeLaLista - abajoDeLaLista).toInt().coerceAtLeast(0))
-        var i = (desplazamientoDeLaLista / fila).toInt()
-        var yFila = arribaDeLaLista + desplazamientoDeLaLista - i * fila
-        while (i < snap.cantidad && yFila > abajoDeLaLista) {
-            val yTexto = yFila - 6f * d
+        Gdx.gl.glScissor(0, layL.abajoDeLaLista().toInt(), ancho.toInt(), (layL.arribaDeLaLista() - layL.abajoDeLaLista()).toInt().coerceAtLeast(0))
+        var i = layL.primeraFila(desplazamientoDeLaLista)
+        while (i < snap.cantidad) {
+            val arriba = layL.arribaDeLaFila(i, desplazamientoDeLaLista)
+            if (arriba <= layL.abajoDeLaLista()) break
             val c = i and (FILAS_EN_CACHE - 1)
-            val r = snap.indiceDeFila(i, porNombre)
-            if (snap.sinNombre(r)) {
-                titulosDeLaLista[c].dibujar(lote, fuenteCuerpo, TEXTO_SIN_NOMBRE, TINTA_R, TINTA_G, TINTA_B, 0.45f * v, x0, yTexto, anchoDeTexto, Align.left, false, "…")
+            val r = ordenMostrado[i]
+            val sonando = r == filaSonando
+            val sinNombre = snap.sinNombre(r)
+            val nombre = L.F_NOMBRE
+            val yN = arriba - (layL.fy0[nombre] + layL.fy1[nombre]) / 2f + fuenteCuerpo.capHeight / 2f
+            val wN = layL.fx1[nombre] - layL.fx0[nombre]
+            if (sinNombre) {
+                titulosDeLaLista[c].dibujar(lote, fuenteCuerpo, TEXTO_SIN_NOMBRE, GRIS_DE_BORDE[0], GRIS_DE_BORDE[1], GRIS_DE_BORDE[2], v, layL.fx0[nombre], yN, wN, Align.left, false, "…")
             } else {
-                titulosDeLaLista[c].dibujar(lote, fuenteCuerpo, snap.titulos[r], TINTA_R, TINTA_G, TINTA_B, v, x0, yTexto, anchoDeTexto, Align.left, false, "…")
-                if (snap.artistas[r].isNotEmpty()) {
-                    artistasDeLaLista[c].dibujar(lote, fuentePequena, snap.artistas[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeTexto, Align.left, false, "…")
+                val col = if (sonando) COLORES_DE_LISTA[1] else blanco
+                titulosDeLaLista[c].dibujar(lote, fuenteCuerpo, snap.titulos[r], col[0], col[1], col[2], v, layL.fx0[nombre], yN, wN, Align.left, false, "…")
+            }
+            val art = L.F_ARTISTA
+            val yA = arriba - (layL.fy0[art] + layL.fy1[art]) / 2f + fuentePequena.capHeight / 2f
+            if (sonando) {
+                val dx = layL.ondasAncho + 8f * d
+                artistasDeLaLista[c].dibujar(lote, fuentePequena, textoDeSonando, COLORES_DE_LISTA[1][0], COLORES_DE_LISTA[1][1], COLORES_DE_LISTA[1][2], v, layL.fx0[art] + dx, yA, layL.fx1[art] - layL.fx0[art] - dx, Align.left, false, "…")
+            } else {
+                artistasDeLaLista[c].dibujar(lote, fuentePequena, lineasDeArtista[r], gris[0], gris[1], gris[2], v, layL.fx0[art], yA, layL.fx1[art] - layL.fx0[art], Align.left, false, "…")
+            }
+            val pct = L.F_PCT
+            val yP = arriba - (layL.fy0[pct] + layL.fy1[pct]) / 2f + fuentePequena.capHeight / 2f
+            val completo = snap.porcentajes[r] >= 100
+            val colP = if (completo) COLORES_DE_LISTA[1] else gris
+            pctsDeLaLista[c].dibujar(lote, fuentePequena, textosDePorcentaje[r], colP[0], colP[1], colP[2], v, layL.fx0[pct], yP, layL.fx1[pct] - layL.fx0[pct], Align.left, false)
+            val vec = L.F_VECES
+            if (layL.fx1[vec] - layL.fx0[vec] > fuentePequena.capHeight * 3f && textosDeVeces[r].isNotEmpty()) {
+                vecesDeLaLista[c].dibujar(lote, fuentePequena, textosDeVeces[r], GRIS_DE_BORDE[0], GRIS_DE_BORDE[1], GRIS_DE_BORDE[2], v, layL.fx0[vec], yP, layL.fx1[vec] - layL.fx0[vec], Align.left, false, "…")
+            }
+            val rec = L.F_RECORD
+            val yR = arriba - (layL.fy0[rec] + layL.fy1[rec]) / 2f + fuenteCuerpo.capHeight / 2f
+            val sinRecord = recordModo[r] < 0
+            val colR = if (sinRecord) GRIS_DE_BORDE else blanco
+            recordsDeLaLista[c].dibujar(lote, fuenteCuerpo, textosDeRecord[r], colR[0], colR[1], colR[2], v, layL.fx0[rec], yR, layL.fx1[rec] - layL.fx0[rec], Align.right, false, "…")
+            if (!sinRecord) {
+                val mo = L.F_MODO
+                val yM = arriba - (layL.fy0[mo] + layL.fy1[mo]) / 2f + fuentePequena.capHeight / 2f
+                if (anchoDe(fuentePequena, textosDeModoDeRecord[r]) <= layL.fx1[mo] - layL.fx0[mo]) {
+                    modosDeLaLista[c].dibujar(lote, fuentePequena, textosDeModoDeRecord[r], gris[0], gris[1], gris[2], v, layL.fx0[mo], yM, layL.fx1[mo] - layL.fx0[mo], Align.right, false)
                 }
             }
-            val appSonando = appDeLaFila.deLaFila(snap.hashes[r], snap.duraciones[r])
-            if (appSonando.isEmpty()) {
-                fechasDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeFecha[r], VERDE_R, VERDE_G, VERDE_B, 0.8f * v, xFecha, yTexto, anchoDeFecha, Align.right, false)
-            } else {
-                fechasDeLaLista[c].dibujar(lote, fuentePequena, appSonando, AMBAR_R, AMBAR_G, AMBAR_B, 0.9f * v, xFecha, yTexto, anchoDeFecha, Align.right, false, "…")
-            }
-            estadosDeLaLista[c].dibujar(lote, fuentePequena, snap.textosDeEstado[r], TINTA_R, TINTA_G, TINTA_B, 0.7f * v, xFecha, yTexto - fuenteCuerpo.capHeight - 6f * d, anchoDeFecha, Align.right, false)
             i++
-            yFila -= fila
         }
         lote.flush()
         Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
     }
 
+    private fun textoDeCaja(slot: Int, color: FloatArray, a: Float, alinear: Int) {
+        textoDeLista(slot, color, a, alinear)
+    }
+
     private fun dibujarCajaDeBorrado(v: Float, d: Float) {
+        val L = DisposicionDeLaLista
+        val c = confirmacionDeBorrado
         lote.flush()
         lote.end()
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         empezarFormas()
-        formas.setColor(FONDO, FONDO, FONDO, 0.55f * v)
+        formas.setColor(FONDO, FONDO, FONDO, 0.7f * v)
         formas.rect(0f, 0f, ancho, alto)
-        formas.setColor(FONDO, FONDO, FONDO, 0.98f * v)
-        formas.rect(cajaX0, cajaY0, cajaX1 - cajaX0, cajaY1 - cajaY0)
-        lineaDeCaja(cajaX0, cajaY1, cajaX1, cajaY1, 31, AMBAR_R, AMBAR_G, AMBAR_B, v, d)
-        lineaDeCaja(cajaX0, cajaY0, cajaX1, cajaY0, 37, AMBAR_R, AMBAR_G, AMBAR_B, v, d)
-        lineaDeCaja(cajaX0, cajaY0, cajaX0, cajaY1, 41, AMBAR_R, AMBAR_G, AMBAR_B, v, d)
-        lineaDeCaja(cajaX1, cajaY0, cajaX1, cajaY1, 43, AMBAR_R, AMBAR_G, AMBAR_B, v, d)
-        for (i in 0 until cantidadDeBotones) {
-            if (botonId[i] == B_BORRAR_SI || botonId[i] == B_RECAPTURAR) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], 53, AMBAR_R, AMBAR_G, AMBAR_B, v, d, v)
-            else if (botonId[i] == B_BORRAR_NO) elipseAMano(botonX[i], botonY[i], botonRx[i], botonRy[i], 59, TINTA_R, TINTA_G, TINTA_B, v, d, v)
-        }
+        formas.setColor(FONDO, FONDO, FONDO, 0.99f * v)
+        formas.rect(layL.x0[L.CAJA], layL.y0[L.CAJA], layL.x1[L.CAJA] - layL.x0[L.CAJA], layL.y1[L.CAJA] - layL.y0[L.CAJA])
+        val grosor = max(1.6f * d, 5f * alto / 1080f)
+        rectanguloRaw(layL.x0[L.CAJA], layL.y0[L.CAJA], layL.x1[L.CAJA], layL.y1[L.CAJA], 601, GRIS_DE_TEXTO, v, grosor, d)
+        val ba = layL.y0[L.CJ_BARRA]
+        val bb = layL.y1[L.CJ_BARRA]
+        val sinNombre = c.titulo.isEmpty()
+        val colorDeBarra = if (cajaPorcentaje >= 100) COLORES_DE_LISTA[1] else COLORES_DE_LISTA[2]
+        rectanguloRaw(layL.x0[L.CJ_BARRA], ba, layL.x1[L.CJ_BARRA], bb, 611, if (sinNombre) GRIS_DE_BORDE else colorDeBarra, v, grosor * 0.7f, d)
+        if (cajaPorcentaje > 0) rellenoDeGarabato(layL.x0[L.CJ_BARRA] + 2f * d, layL.x0[L.CJ_BARRA] + (layL.x1[L.CJ_BARRA] - layL.x0[L.CJ_BARRA]) * min(cajaPorcentaje, 100) / 100f - 2f * d, ba + 2f * d, bb - 2f * d, colorDeBarra, 0.85f * v, d)
+        if (layL.visible[L.CJ_RECAPTURAR]) rectanguloRaw(layL.x0[L.CJ_RECAPTURAR], layL.y0[L.CJ_RECAPTURAR], layL.x1[L.CJ_RECAPTURAR], layL.y1[L.CJ_RECAPTURAR], 621, COLORES_DE_LISTA[1], v, grosor, d)
+        if (layL.visible[L.CJ_BORRAR]) rectanguloRaw(layL.x0[L.CJ_BORRAR], layL.y0[L.CJ_BORRAR], layL.x1[L.CJ_BORRAR], layL.y1[L.CJ_BORRAR], 631, COLORES_DE_LISTA[5], v, grosor, d)
+        rectanguloRaw(layL.x0[L.CJ_CERRAR], layL.y0[L.CJ_CERRAR], layL.x1[L.CJ_CERRAR], layL.y1[L.CJ_CERRAR], 641, GRIS_DE_BORDE, v, grosor, d)
         formas.end()
         lote.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         lote.begin()
-        val x0 = cajaX0 + 16f * d
-        val anchoDeTexto = cajaX1 - cajaX0 - 32f * d
-        val c = confirmacionDeBorrado
-        if (c.titulo.isEmpty()) {
-            textoDeLaCajaTitulo.dibujar(lote, fuenteCuerpo, TEXTO_SIN_NOMBRE, TINTA_R, TINTA_G, TINTA_B, 0.6f * v, x0, cajaYTitulo, anchoDeTexto, Align.center, false, "…")
-        } else {
-            textoDeLaCajaTitulo.dibujar(lote, fuenteCuerpo, c.titulo, TINTA_R, TINTA_G, TINTA_B, v, x0, cajaYTitulo, anchoDeTexto, Align.center, false, "…")
-        }
-        if (c.artista.isNotEmpty()) {
-            textoDeLaCajaArtista.dibujar(lote, fuentePequena, c.artista, TINTA_R, TINTA_G, TINTA_B, 0.7f * v, x0, cajaYArtista, anchoDeTexto, Align.center, false, "…")
-        }
-        textoDeLaCajaPregunta.dibujar(lote, fuenteCuerpo, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_PREGUNTA_RECAPTURA else ConfirmacionDeBorrado.TEXTO_PREGUNTA, AMBAR_R, AMBAR_G, AMBAR_B, v, x0, cajaYPregunta, anchoDeTexto, Align.center, false, "…")
-        textoDeLaCajaAviso.dibujar(lote, fuentePequena, if (c.recapturando) ConfirmacionDeBorrado.TEXTO_AVISO_RECAPTURA else ConfirmacionDeBorrado.TEXTO_AVISO, TINTA_R, TINTA_G, TINTA_B, 0.8f * v, x0, cajaYAviso, anchoDeTexto, Align.center, false, "…")
-        val fuenteBoton = if (c.recapturando) fuenteCuerpo else fuentePequena
-        for (i in 0 until cantidadDeBotones) {
-            val yTexto = botonY[i] + fuenteBoton.capHeight / 2f
-            if (botonId[i] == B_BORRAR_SI) {
-                textoDeLaCajaBorrar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_BORRAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
-            } else if (botonId[i] == B_RECAPTURAR) {
-                textoDeLaCajaRecapturar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_RECAPTURAR, AMBAR_R, AMBAR_G, AMBAR_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
-            } else if (botonId[i] == B_BORRAR_NO) {
-                textoDeLaCajaCancelar.dibujar(lote, fuenteBoton, ConfirmacionDeBorrado.TEXTO_CANCELAR, TINTA_R, TINTA_G, TINTA_B, v, botonX[i] - botonRx[i], yTexto, botonRx[i] * 2f, Align.center, false, "…")
-            }
-        }
+        textoDeCaja(L.CJ_NOMBRE, if (sinNombre) GRIS_DE_BORDE else COLORES_DE_LISTA[0], v, Align.center)
+        textoDeCaja(L.CJ_ARTISTA, GRIS_DE_TEXTO, v, Align.center)
+        textoDeCaja(L.CJ_PCT, GRIS_DE_TEXTO, v, Align.left)
+        textoDeCaja(L.CJ_RECORD, if (cajaTextoRecord == TextosDeLaLista.SIN_RECORD) GRIS_DE_BORDE else COLORES_DE_LISTA[0], v, Align.left)
+        for (k in 0 until DisposicionDeLaLista.MODOS_DE_LA_CAJA) textoDeCaja(L.CJ_MODO0 + k, GRIS_DE_TEXTO, v, Align.left)
+        textoDeCaja(L.CJ_PREGUNTA, AMBAR_DE_LISTA, v, Align.center)
+        textoDeCaja(L.CJ_AVISO, GRIS_DE_TEXTO, v, Align.center)
+        textoDeCaja(L.CJ_RECAPTURAR, COLORES_DE_LISTA[1], v, Align.center)
+        textoDeCaja(L.CJ_BORRAR, COLORES_DE_LISTA[5], v, Align.center)
+        textoDeCaja(L.CJ_CERRAR, GRIS_DE_TEXTO, v, Align.center)
     }
 
     private fun lineaDeCaja(x1: Float, y1: Float, x2: Float, y2: Float, semilla: Int, r: Float, g: Float, b: Float, a: Float, d: Float) {
@@ -3818,6 +4110,19 @@ class JuegoGdx(
         const val TEXTO_VER_LA_CANCION = "Ver la canción"
         const val TEXTO_BUSCAR_ACTUALIZACION = "Buscar actualización"
         const val ALFA_DEL_FONDO_EN_EL_MENU = 0.2f
+        val GRIS_DE_TEXTO = floatArrayOf(172f / 255f, 171f / 255f, 162f / 255f)
+        val AMBAR_DE_LISTA = floatArrayOf(1f, 0.75f, 0.25f)
+        val COLORES_DE_LISTA = arrayOf(
+            floatArrayOf(240f / 255f, 238f / 255f, 225f / 255f),
+            floatArrayOf(62f / 255f, 1f, 160f / 255f),
+            floatArrayOf(34f / 255f, 140f / 255f, 94f / 255f),
+            floatArrayOf(122f / 255f, 122f / 255f, 115f / 255f),
+            floatArrayOf(172f / 255f, 171f / 255f, 162f / 255f),
+            floatArrayOf(1f, 0.3f, 0.22f),
+        )
+        const val TEXTO_DE_ORDEN_RECIENTES = "Recientes"
+        const val TEXTO_DE_ORDEN_AZ = "A-Z"
+        const val TEXTO_AVISO_DE_BORRADO = "Se pierde su ritmo y su récord."
         const val B_AJUSTES_DEL_MENU = 28
         const val B_ATRAS_DE_AJUSTES = 29
         const val B_ACTUALIZACION = 30

@@ -101,6 +101,12 @@ class AppDeLaFila {
         }
     }
 
+    val claveActual: Long get() = clave
+
+    val duracionActual: Int get() = duracion
+
+    val aplicacionActual: String get() = aplicacion
+
     fun deLaFila(hash: Long, duracionMs: Int): String =
         if (aplicacion.isEmpty() || hash != clave || Math.abs(duracionMs - duracion) > MemoriaDeCanciones.TOLERANCIA_MS) "" else aplicacion
 }
