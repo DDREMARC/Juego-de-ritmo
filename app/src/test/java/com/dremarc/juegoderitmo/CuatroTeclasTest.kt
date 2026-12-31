@@ -536,11 +536,12 @@ class CuatroTeclasTest {
         val x1 = RutaDeToques.centroDeCarrilDividido(1, ancho, 0.5f)
         val x3 = RutaDeToques.centroDeCarrilDividido(3, ancho, 0.5f)
         assertTrue(x3 > x1)
-        assertEquals(RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 1f), RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 0f), 0.001f)
-        assertEquals(1f / 3f, RutaDeToques.inicioDeBandaDividida(1, 0f), 0.001f)
-        assertEquals(RutaDeToques.yDeCarril(1, 4) - 0.11875f / 0.9f, RutaDeToques.inicioDeBandaDividida(1, 1f), 0.001f)
-        assertEquals(RutaDeToques.yDeCarril(3, 4) - 0.11875f / 0.9f, RutaDeToques.inicioDeBandaDividida(2, 1f), 0.001f)
-        assertEquals(RutaDeToques.yDeCarril(3, 4) + 0.11875f / 0.9f, RutaDeToques.finDeBandaDividida(2, 1f), 0.001f)
+        assertEquals(ancho * 352f / 2400f, RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 0f), 0.001f)
+        assertEquals(ancho * 264f / 2400f, RutaDeToques.mediaAnchoDeTeclaDividida(ancho, 1f), 0.001f)
+        assertEquals(0.5f - 0.1525f / 0.9f, RutaDeToques.inicioDeBandaDividida(1, 0f), 0.001f)
+        assertEquals(RutaDeToques.yDeCarril(1, 4) - 0.115f / 0.9f, RutaDeToques.inicioDeBandaDividida(1, 1f), 0.001f)
+        assertEquals(RutaDeToques.yDeCarril(3, 4) - 0.115f / 0.9f, RutaDeToques.inicioDeBandaDividida(2, 1f), 0.001f)
+        assertEquals(RutaDeToques.yDeCarril(3, 4) + 0.115f / 0.9f, RutaDeToques.finDeBandaDividida(2, 1f), 0.001f)
     }
 
     @Test fun `un toque en la pista con cuatro ranuras cae en cuatro carriles distintos`() {

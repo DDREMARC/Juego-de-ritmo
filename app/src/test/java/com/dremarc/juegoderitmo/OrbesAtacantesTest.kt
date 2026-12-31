@@ -371,4 +371,33 @@ class OrbesAtacantesTest {
             }
         }
     }
+
+    @Test fun `el dardo solo desaparece por un golpe o al cruzar la pantalla`() {
+        for (aspecto in listOf(1.78f, 2.2f, 2.4f)) for (jy in listOf(0.1f, 0.9f)) for (semilla in listOf(1, 2, 3, 4)) {
+            val e = EscenaDeOrbes(OrbesAtacantes.TIPO_MEDIO, jy, aspecto, semilla)
+            assertTrue(e.llegarAlPrimerDisparo())
+            var ultimaX = e.orbes.xDelDisparo(0)
+            var golpes = e.golpesRecibidos
+            var frames = 0
+            while (e.orbes.cantidadDeDisparos > 0 && frames < 60 * 40) {
+                if (e.orbes.tipoDelDisparo(0) == OrbesAtacantes.DISPARO_DARDO) ultimaX = e.orbes.xDelDisparo(0)
+                golpes = e.golpesRecibidos
+                e.paso()
+                frames++
+            }
+            assertTrue("aspecto $aspecto jy $jy semilla $semilla", e.golpesRecibidos > golpes || ultimaX < 0.05f || ultimaX > 1f || frames >= 60 * 40)
+        }
+    }
+
+    @Test fun `quitar un solo disparo deja los demas y quitar un orbe deja los otros orbes`() {
+        val e = EscenaDeOrbes(0, 0.5f, 2.2f)
+        assertTrue(e.llegarAlPrimerDisparo())
+        val antes = e.orbes.cantidadDeDisparos
+        val orbesAntes = e.orbes.cantidadDeOrbes
+        e.orbes.quitarElDisparo(0)
+        assertEquals(antes - 1, e.orbes.cantidadDeDisparos)
+        assertEquals(orbesAntes, e.orbes.cantidadDeOrbes)
+        e.orbes.quitarElOrbe(0)
+        assertEquals(orbesAntes - 1, e.orbes.cantidadDeOrbes)
+    }
 }

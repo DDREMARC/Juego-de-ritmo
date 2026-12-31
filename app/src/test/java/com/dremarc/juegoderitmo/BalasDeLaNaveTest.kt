@@ -50,7 +50,8 @@ private class SimulacionDeNave(val semilla: Int, val intensidad: Float, val fact
             val golpe = azar.siguiente() < 2f * CUADRO_NAVE
             mundo.avanzar(CUADRO_NAVE, true, 40f, 0.3f + 0.7f * azar.siguiente(), 0.3f + 0.7f * azar.siguiente(), ESPECTRO_NAVE, golpe, 0.7f)
             tiempoMs += CUADRO_NAVE * 1000.0
-            ola.tamano.avanzar(CUADRO_NAVE, intensidad)
+            ola.tamano.agrandar(1f)
+            ola.tamano.avanzar(CUADRO_NAVE)
             if (c > 0 && c % 1500 == 1200) ola.invertida = !ola.invertida
             val xMira = MundoLateral.X_JUGADOR + 0.03f
             val delCentro = (mundo.perfil.sueloEn(xMira) + mundo.perfil.techoEn(xMira)) / 2f
@@ -205,5 +206,20 @@ class BalasDeLaNaveTest {
         assertEquals(x0 - 0.1f, b.x(0), 1e-4f)
         b.avanzar(10f, 0.2f, 0.5f, Ola.RADIO_GRANDE, 2.2f)
         assertEquals(0, b.cantidad)
+    }
+
+    @Test fun `quitar una compuerta deja las demas en su sitio`() {
+        val sim = SimulacionDeNave(3, 0.8f, 1f)
+        var guardia = 0
+        while (sim.balas.cantidad < 2 && guardia < 600) {
+            sim.correr(0.5f)
+            guardia++
+        }
+        assertTrue(sim.balas.cantidad >= 2)
+        val n = sim.balas.cantidad
+        val idDeLaOtra = sim.balas.id(1)
+        sim.balas.quitar(0)
+        assertEquals(n - 1, sim.balas.cantidad)
+        assertEquals(idDeLaOtra, sim.balas.id(0))
     }
 }

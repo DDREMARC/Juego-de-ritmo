@@ -138,6 +138,13 @@ class JuegoDeNotas {
         return false
     }
 
+    fun hayPendienteCerca(carril: Int, tMs: Double, margenMs: Double): Boolean {
+        for (i in 0 until cantidad) {
+            if (estados[i] == PENDIENTE && carriles[i] == carril && abs(tiempos[i] - tMs) <= VENTANA_BIEN_MS + margenMs) return true
+        }
+        return false
+    }
+
     fun tocar(carril: Int, tMs: Double, ventanaDeCaidaMs: Double = VENTANA_PERFECTO_MS): Acierto {
         var mejor = -1
         var mejorDistancia = Double.MAX_VALUE

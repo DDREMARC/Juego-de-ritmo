@@ -2,6 +2,7 @@ package com.dremarc.juegoderitmo
 
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -72,6 +73,15 @@ class Partida(
     var planeoPedido = false
     val embestida = EmbestidaDelMonigote()
     val balas = BalasDeLaNave()
+    val caja = CajaSorpresa()
+    val lanzadas = NotasLanzadas()
+    val expansivas = NotasExpansivas()
+    var resultadoDeLaCaja = -1
+        private set
+    var segundosDelResultado = 0f
+        private set
+    var portalPerdido = false
+        private set
     val orbes = OrbesAtacantes()
     val efectos = EfectosDeEstado()
     var zen = false
@@ -340,6 +350,17 @@ class Partida(
     val multiplicadorDePuntos: Float
         get() = teclas.multiplicador
 
+    val multiplicadorDeRacha = MultiplicadorDeRacha()
+
+    private fun racha(acierto: Acierto) {
+        multiplicadorDeRacha.activo = !zen
+        when (acierto) {
+            Acierto.PERFECTO -> multiplicadorDeRacha.perfecto()
+            Acierto.NADA -> multiplicadorDeRacha.fallo()
+            Acierto.BIEN -> multiplicadorDeRacha.bien()
+        }
+    }
+
     fun alCambiarLaCancion() {
         teclas.cancionTermino()
     }
@@ -461,6 +482,7 @@ class Partida(
         ultimoVuelcoMs = Double.NEGATIVE_INFINITY
         puntos = 0
         puntosPendientes = 0f
+        multiplicadorDeRacha.reiniciar()
         golpesDeMuro = 0
         segundosSinMuro = 0f
         ondasPorGolpe = 0
@@ -481,8 +503,10 @@ class Partida(
         sobreElRastro = false
         vozActivaAntes = false
         rastro.reiniciar()
+        reiniciarLaCaja()
         seguirLaEscena(true)
         hayPortal = false
+        portalPerdido = false
         portalRecogidoAhora = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
         segundosDesdeElPortal = PORTAL_ESPACIO_MINIMO
@@ -535,6 +559,7 @@ class Partida(
         if (resultado != Acierto.NADA) {
             ultimoAciertoPorCarrilMs[carril] = tiempoMs
             trazo.calificar(carril, true, tiempoMs)
+            racha(resultado)
             sumarPuntos(if (resultado == Acierto.PERFECTO) PUNTOS_PERFECTO else PUNTOS_BIEN)
             guardarAcierroAnterior()
             acierroPendiente = resultado
@@ -677,7 +702,8 @@ class Partida(
 
     private fun sumarPuntos(base: Int) {
         puntos += base
-        val extra = base * (teclas.multiplicador - 1f)
+        multiplicadorDeRacha.activo = !zen
+        val extra = base * (multiplicadorDeRacha.factor(teclas.multiplicador) - 1f)
         if (extra == 0f) return
         restoDeMultiplicador += extra
         val enteros = restoDeMultiplicador.toInt()
@@ -695,6 +721,7 @@ class Partida(
         aciertoPendientePorCarril[carril] = Acierto.PERFECTO
         deOidoPendientePorCarril[carril] = false
         deOidoPendiente = false
+        racha(Acierto.PERFECTO)
         sumarPuntos(PUNTOS_PERFECTO - PUNTOS_BIEN)
         curar(CURACION_PERFECTO - CURACION_POR_ACIERTO, false)
     }
@@ -848,7 +875,10 @@ class Partida(
         edadActual = edadDelAudioMs.coerceIn(0f, 80f)
         choqueAhora = false
         esquivaAhora = false
-        if (falloDeTocarPendiente) notas.romperRacha()
+        if (falloDeTocarPendiente) {
+            notas.romperRacha()
+            racha(Acierto.NADA)
+        }
         falloDeNotaAhora = falloDeTocarPendiente
         carrilDelFalloAhora = if (falloDeTocarPendiente) carrilDelFalloPendiente else -1
         falloDeTocarPendiente = false
@@ -914,7 +944,7 @@ class Partida(
         velocidadCancion.avanzar(segundos, predictor.bpm, intensidad.valor)
         mundo.factorDeVelocidad = velocidadCancion.factor
         ritmoDeLaOla.avanzar(segundos, cancionReconocida(), predictor.bpm, intensidad.valor)
-        ola.tamano.avanzar(segundos, intensidad.valor)
+        ola.tamano.avanzar(segundos)
         mundo.aspecto = aspecto
         val suavizado = 1f - exp(-segundos / SEGUNDOS_DE_NIVEL)
         nivelGraves += (mundo.alturaGraves - nivelGraves) * suavizado
@@ -1101,20 +1131,28 @@ class Partida(
             return
         }
         if (hayPortal) {
+            if (portalPerdido) {
+                if (xDelPortal() < PORTAL_X_DE_RETIRO) {
+                    hayPortal = false
+                    portalPerdido = false
+                }
+                return
+            }
             if (hayPinchoCerca(portalLlegadaMs, PORTAL_SEPARACION_MS / 2)) {
                 hayPortal = false
                 segundosParaElPortal = PORTAL_REINTENTO
                 return
             }
             if (tiempoMs < portalLlegadaMs) return
-            hayPortal = false
             segundosDesdeElPortal = 0f
             val alcance = if (modo.enOla) PORTAL_ALCANCE_EN_OLA else if (modo.enMonigote) PORTAL_ALCANCE_EN_MONIGOTE else PORTAL_RADIO + R_JUGADOR
             if (abs(yDelPortal - yDelJugador) < alcance) {
+                hayPortal = false
                 portalRecogidoAhora = true
                 puntos += PUNTOS_DEL_PORTAL
-                irAlDestinoDelPortal()
+                abrirLaCaja()
             } else {
+                portalPerdido = true
                 segundosParaElPortal = PORTAL_ESPERA_TRAS_FALLAR
             }
             return
@@ -1141,8 +1179,101 @@ class Partida(
         }
         portalLlegadaMs = llegada
         destinoDelPortal = otroModo()
+        portalPerdido = false
         hayPortal = true
         segundosDesdeElPortal = 0f
+    }
+
+    private fun abrirLaCaja() {
+        if (!modo.enOla || zen || modo.transitando) {
+            irAlDestinoDelPortal()
+            return
+        }
+        val resultado = caja.sortear(vertices >= MAXIMO_DE_VERTICES, ola.tamano.grande)
+        resultadoDeLaCaja = resultado
+        segundosDelResultado = 0f
+        when (resultado) {
+            CajaSorpresa.NOTAS_LANZADAS -> lanzadas.lanzar()
+            CajaSorpresa.NOTAS_EXPANSIVAS -> {
+                expansivas.iniciar(MundoLateral.X_JUGADOR, ola.y)
+                invulnerableHastaMs = max(invulnerableHastaMs, tiempoMs + NotasExpansivas.DURACION * 1000.0)
+            }
+            CajaSorpresa.GRANDE -> ola.tamano.agrandar(CajaSorpresa.SEGUNDOS_GRANDE)
+            CajaSorpresa.VIDA -> {
+                vertices = CajaSorpresa.vidaTras(vertices, MAXIMO_DE_VERTICES)
+                grietas = 0
+                curacionParcial = 0f
+            }
+            CajaSorpresa.INVERTIR -> caja.invertir()
+            else -> {
+                irAlDestinoDelPortal()
+                return
+            }
+        }
+        segundosParaElPortal = PORTAL_ESPERA_INICIAL
+        modoDelPortal = -1
+    }
+
+    val textoDeLaCaja: String
+        get() = if (resultadoDeLaCaja >= 0 && segundosDelResultado < CajaSorpresa.SEGUNDOS_DEL_TEXTO) CajaSorpresa.texto(resultadoDeLaCaja) else ""
+
+    private fun reiniciarLaCaja() {
+        caja.reiniciar()
+        lanzadas.reiniciar()
+        expansivas.reiniciar()
+        resultadoDeLaCaja = -1
+        segundosDelResultado = 0f
+    }
+
+    private fun avanzarLasNotasDeLaCaja(segundos: Float) {
+        caja.avanzar(segundos)
+        if (resultadoDeLaCaja >= 0) segundosDelResultado += segundos
+        lanzadas.avanzar(segundos, MundoLateral.X_JUGADOR, ola.y)
+        for (i in 0 until NotasLanzadas.CAPACIDAD) {
+            if (!lanzadas.viva(i)) continue
+            if (choncaLaNota(lanzadas.x(i), lanzadas.y(i))) {
+                lanzadas.consumir(i)
+                notasRotas++
+                puntos += PUNTOS_POR_ROMPER
+            }
+        }
+        expansivas.avanzar(segundos)
+        if (expansivas.limpiarAhora) limpiarElMapa()
+    }
+
+    private fun choncaLaNota(x: Float, y: Float): Boolean {
+        val radio = NotasLanzadas.RADIO
+        for (i in 0 until balas.cantidad) {
+            if (balas.resuelta(i)) continue
+            val dx = (balas.x(i) - x) * aspecto
+            if (balas.hayBajaEn(i) && hypot(dx, balas.yBaja(i) - y) < radio + BalasDeLaNave.RADIO_BALA) {
+                balas.quitar(i)
+                return true
+            }
+            if (balas.hayAltaEn(i) && hypot(dx, balas.yAlta(i) - y) < radio + BalasDeLaNave.RADIO_BALA) {
+                balas.quitar(i)
+                return true
+            }
+        }
+        for (i in 0 until orbes.cantidadDeOrbes) {
+            if (hypot((orbes.xDelOrbe(i) - x) * aspecto, orbes.yDelOrbe(i) - y) < radio + OrbesAtacantes.RADIO_DEL_ORBE) {
+                orbes.quitarElOrbe(i)
+                return true
+            }
+        }
+        for (i in 0 until orbes.cantidadDeDisparos) {
+            if (hypot((orbes.xDelDisparo(i) - x) * aspecto, orbes.yDelDisparo(i) - y) < radio + OrbesAtacantes.RADIO_DEL_ORBE) {
+                orbes.quitarElDisparo(i)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun limpiarElMapa() {
+        balas.reiniciar()
+        orbes.despejar()
+        efectos.limpiar()
     }
 
     private fun otroModo(): Escena {
@@ -1269,7 +1400,7 @@ class Partida(
                 segundosParaElGiro = GIRO_MIN + GIRO_EXTRA * azar()
             }
         }
-        ola.avanzar(segundos, sostenido, velocidadDeLaOla * efectos.factorDeMovimiento)
+        ola.avanzar(segundos, caja.controles(sostenido), velocidadDeLaOla * efectos.factorDeMovimiento)
         val suelo = mundo.perfil.sueloEn(MundoLateral.X_JUGADOR)
         val techo = mundo.perfil.techoEn(MundoLateral.X_JUGADOR)
         val radioAhora = ola.radio
@@ -1291,6 +1422,7 @@ class Partida(
         }
         jugadorY = ola.y
         objetivoY = ola.y
+        avanzarLasNotasDeLaCaja(segundos)
         if (nave) {
             avanzarLasBalas(segundos, golpe)
             if (fase == FaseDePartida.TERMINADA) return
@@ -1303,6 +1435,7 @@ class Partida(
     }
 
     private fun reiniciarLasBalas() {
+        reiniciarLaCaja()
         balas.reiniciar()
         llegadaPlaneadaDeBalaMs = Double.NaN
         ultimaLlegadaDeBalaMs = Double.NEGATIVE_INFINITY
@@ -1372,7 +1505,7 @@ class Partida(
         if (modo.pendiente) modo.comenzarCambio()
         cantidadDeObstaculos = 0
         notas.limpiar()
-        pinchos.limpiar(tiempoMs)
+        pinchos.limpiar(tiempoMs, mundo.velocidad)
     }
 
     private fun avanzarLaLluviaDeNotas(segundos: Float, golpe: Boolean) {
@@ -1794,6 +1927,7 @@ class Partida(
             falloDelCarrilAhora[k] = true
             carrilPendiente = k
             notas.romperRacha()
+            racha(Acierto.NADA)
             if (!enGracia && tiempoMs - ultimoCastigoPorTocarMs >= MS_ENTRE_CASTIGOS_POR_TOCAR) {
                 ultimoCastigoPorTocarMs = tiempoMs
                 agrietar()
@@ -1801,6 +1935,7 @@ class Partida(
         }
         if (notas.falloAhora) {
             falloDeNotaAhora = true
+            racha(Acierto.NADA)
             carrilDelFalloAhora = notas.carrilDelFallo
             for (c in 0 until CARRILES_DEL_JUEGO) if (notas.falloDelCarrilAhora[c]) falloDelCarrilAhora[c] = true
             if (!enGracia) agrietar()
@@ -1821,7 +1956,7 @@ class Partida(
             segundosSostenida[banda] += segundos
             if (segundosSostenida[banda] < SEGUNDOS_PARA_RETENER) continue
             if (teclasAbajo[carril]) {
-                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * teclas.multiplicador
+                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * multiplicadorDeRacha.factor(teclas.multiplicador)
                 val enteros = puntosPendientes.toInt()
                 puntos += enteros
                 puntosPendientes -= enteros
@@ -1839,6 +1974,7 @@ class Partida(
                 retencionFallida[banda] = true
                 trazo.calificar(carril, false, trazo.inicioDelUltimo(carril))
                 notas.romperRacha()
+                racha(Acierto.NADA)
                 falloDeNotaAhora = true
                 carrilDelFalloAhora = carril
                 falloDelCarrilAhora[carril] = true
@@ -1854,7 +1990,7 @@ class Partida(
                 sostenidaGuardadaHasta[k] = Double.NEGATIVE_INFINITY
                 sostenidaPorCompletar[k] = false
             } else if (bandaDelCarril < 0 || segundosSostenida[bandaDelCarril] < SEGUNDOS_PARA_RETENER) {
-                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * teclas.multiplicador
+                puntosPendientes += PUNTOS_POR_SEGUNDO_RETENIENDO * segundos * multiplicadorDeRacha.factor(teclas.multiplicador)
                 val enteros = puntosPendientes.toInt()
                 puntos += enteros
                 puntosPendientes -= enteros
@@ -1907,6 +2043,9 @@ class Partida(
             pedirNota(carrilOido)
         }
     }
+
+    fun hayNotaAlAlcance(carril: Int): Boolean =
+        notas.hayPendienteCerca(carril, tiempoMs, MS_DE_MARGEN_DE_ALCANCE) || hayCaidaPendienteEnElCarril(carril)
 
     private fun hayCaidaPendienteEnElCarril(carril: Int): Boolean {
         if (!notasQueCaen) return false
@@ -2163,7 +2302,7 @@ class Partida(
     private fun limpiar() {
         var escritos = 0
         for (i in 0 until cantidadDeObstaculos) {
-            if (resueltos[i] && xDelObstaculo(i) < MundoLateral.X_JUGADOR - 0.15f) continue
+            if (resueltos[i] && LimitesDePantalla.saliPorLaIzquierda(xDelObstaculo(i), radios[i] / aspecto, LimitesDePantalla.MARGEN_X)) continue
             if (escritos != i) {
                 ys[escritos] = ys[i]
                 radios[escritos] = radios[i]
@@ -2561,7 +2700,7 @@ class Partida(
             val h = bufferDeTiempos[j] - q + retrasoMs
             val clave = (bufferDeTiempos[j] - desfase).toDouble()
             val largo = ((bufferDeDuraciones[j].toInt() and 0xFF) * NotasGuardadas.UNIDAD_DE_DURACION_MS).toDouble()
-            val sostenida = if (NotasGuardadas.esSostenida(largo.toInt())) largo else 0.0
+            val sostenida = NotasGuardadas.duracionRecortada(largo, msHastaLaSiguienteDeLaTecla(fuente, j, n, banda))
             val i = buscarCaida(lead, clave, true)
             if (i >= 0) {
                 cVisto[i] = true
@@ -2576,6 +2715,16 @@ class Partida(
             }
         }
         for (k in 0 until 3) if (golpes[k]) confirmarGuardada(fuente, k, n, q)
+    }
+
+    private fun msHastaLaSiguienteDeLaTecla(fuente: FuenteDeNotasGuardadas, j: Int, n: Int, banda: Int): Double {
+        if (!NotasGuardadas.esSostenida(((bufferDeDuraciones[j].toInt() and 0xFF) * NotasGuardadas.UNIDAD_DE_DURACION_MS))) return Double.POSITIVE_INFINITY
+        for (m in j + 1 until n) {
+            if (bufferDeTeclas[m].toInt() != banda || bufferDeTiempos[m] <= bufferDeTiempos[j]) continue
+            if (!liderDeMemoria.admite(fuente, bufferDeTiempos[m].toLong(), banda)) continue
+            return (bufferDeTiempos[m] - bufferDeTiempos[j]).toDouble()
+        }
+        return Double.POSITIVE_INFINITY
     }
 
     private fun confirmarGuardada(fuente: FuenteDeNotasGuardadas, lead: Int, n: Int, q: Double) {
@@ -2658,7 +2807,7 @@ class Partida(
         const val FUENTE_GUARDADAS = 2
         const val TOCADA = 3
         private const val CAPACIDAD_DE_CAIDAS = 32
-        private const val MS_MINIMOS_ENTRE_GUARDADAS_DE_UNA_TECLA = 100.0
+        private const val MS_MINIMOS_ENTRE_GUARDADAS_DE_UNA_TECLA = NotasGuardadas.MS_MINIMOS_ENTRE_GOLPES_DE_UNA_TECLA
         private const val CALMA_CON_CANCION_CONOCIDA = 1f
         private const val CAPACIDAD_DE_DESTELLOS = 8
         private const val CAPACIDAD_DE_OMITIDAS = 8
@@ -2666,6 +2815,7 @@ class Partida(
         private const val MS_DE_MEMORIA_DE_OMITIDAS = 600.0
         private const val MS_DE_ESPERA_DE_PREDICHA_VENCIDA = 200.0
         private const val MS_DE_VENTANA_DE_CAIDA_PENDIENTE = 400.0
+        private const val MS_DE_MARGEN_DE_ALCANCE = 120.0
         private const val MS_DE_VENTANA_DE_CAIDA_TOCADA = 250.0
         private const val MS_MAXIMOS_DE_TOQUE_ATRASADO = 150.0
         private const val MS_MAXIMOS_DE_TOQUE_ADELANTADO = 60.0
@@ -2707,7 +2857,8 @@ class Partida(
         private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
         private const val MS_ENTRE_ACIERTOS_EN_OLA = 200.0
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
-        private const val CENTRO_DE_ENTRADA_DE_LA_OLA = 0.5f
+        private const val CENTRO_DE_ENTRADA_DE_LA_OLA = 0.82f
+        const val PORTAL_X_DE_RETIRO = -0.15f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3
         const val GRIETAS_DE_VIDA_COMPLETA = (MAXIMO_DE_VERTICES - VERTICES_PARA_PERDER) * GRIETAS_POR_VERTICE
@@ -2771,7 +2922,7 @@ class Partida(
         private const val MS_SIN_NOTAS_PARA_EL_GESTO = 600.0
         private const val MS_DE_GRACIA_AL_SUBIR = 3000.0
         private const val MS_DE_TOLERANCIA_AL_SOLTAR_SOSTENIDA = 120.0
-        const val TOPE_DE_NOTAS_CON_CUATRO = 12f
+        const val TOPE_DE_NOTAS_CON_CUATRO = 20f
         private const val RACHA_PARA_TECLA_NUEVA = 8
         private const val SEGUNDOS_DE_LA_PISTA = 7f
         private const val UMBRAL_DE_SOSTENIDO = 0.5f

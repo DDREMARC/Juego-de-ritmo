@@ -100,6 +100,7 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         const val ANTERIOR = 0
         const val REPRODUCIR = 1
         const val SIGUIENTE = 2
+        const val REPETIR = 3
         const val ANCHO_DE_PISTA = 0.9f
         const val TECLA_ALTO = 2f * PistaRecta.MEDIO_ALTO_TECLA / PistaRecta.ALTO
         const val TECLA_ABAJO = 1f - (PistaRecta.TECLAS_Y + PistaRecta.MEDIO_ALTO_TECLA) / PistaRecta.ALTO
@@ -133,16 +134,21 @@ class RutaDeToques(private val maximoDeDedos: Int = 6) {
         }
 
         fun mediaAnchoDeTecla(ancho: Float, carriles: Int = CARRILES_DEL_PIANO): Float =
-            ancho * PistaRecta.MEDIO_ANCHO_TECLA / PistaRecta.ANCHO
+            ancho * PistaRecta.medioAnchoDeTecla(carriles > CARRILES_DEL_PIANO) / PistaRecta.ANCHO
 
         fun mediaAltoDeTecla(alto: Float): Float = alto * TECLA_ALTO * 0.5f
 
         fun yCentroDeTecla(alto: Float): Float = alto * (TECLA_ABAJO + TECLA_ALTO * 0.5f)
 
+        fun inclinacionDeTecla(cx: Float, ancho: Float, alto: Float): Float =
+            PistaRecta.inclinacion(cx * PistaRecta.ANCHO / ancho) * (ancho / PistaRecta.ANCHO) / (alto / PistaRecta.ALTO)
+
         fun enTecla(x: Float, y: Float, ancho: Float, alto: Float, carril: Int, carriles: Int, margen: Float): Boolean {
             val rx = mediaAnchoDeTecla(ancho, carriles) * margen
             val ry = mediaAltoDeTecla(alto) * margen
-            return abs(x - centroDeCarril(carril, ancho, carriles)) / rx + abs(y - yCentroDeTecla(alto)) / ry <= 1f
+            val cx = centroDeCarril(carril, ancho, carriles)
+            val arriba = y - yCentroDeTecla(alto)
+            return abs(x - cx - inclinacionDeTecla(cx, ancho, alto) * arriba) / rx + abs(arriba) / ry <= 1f
         }
 
         fun centroDeCarril(i: Int, ancho: Float, carriles: Int = CARRILES): Float =

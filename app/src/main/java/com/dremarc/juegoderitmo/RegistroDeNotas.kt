@@ -124,6 +124,16 @@ class NotasGuardadas(
 
         fun esSostenida(duracionMs: Int): Boolean = duracionMs >= MIN_SOSTENIDA_MS
 
+        const val MS_MINIMOS_ENTRE_GOLPES_DE_UNA_TECLA = 60.0
+        const val MS_DE_AIRE_ANTES_DE_LA_SIGUIENTE = 80.0
+
+        fun duracionRecortada(largoMs: Double, msHastaLaSiguiente: Double): Double {
+            if (largoMs <= 0.0 || !esSostenida(largoMs.toInt())) return 0.0
+            val tope = msHastaLaSiguiente - MS_DE_AIRE_ANTES_DE_LA_SIGUIENTE
+            if (tope >= largoMs) return largoMs
+            return if (esSostenida(tope.toInt()) && tope > 0.0) tope else 0.0
+        }
+
         fun esValida(datos: ByteArray, cantidad: Int): Boolean {
             if (cantidad < 0 || cantidad > datos.size) return false
             var p = 0

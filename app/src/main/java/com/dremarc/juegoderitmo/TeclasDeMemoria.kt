@@ -185,7 +185,7 @@ class TeclasDeMemoria(
         const val MAXIMO_DE_SEGMENTOS = 1024
         const val DENSIDAD_PARA_DOS = 2.5f
         const val DENSIDAD_PARA_TRES = 5f
-        const val MAX_NOTAS_POR_SEGUNDO = 9f
+        const val MAX_NOTAS_POR_SEGUNDO = 16f
         const val MIN_NOTAS_PARA_SUMARSE = 2
         const val RACHA_MAXIMA_CON_TODAS = 2
         const val RACHA_MAXIMA_CON_TODAS_PROPIAS = 4

@@ -36,7 +36,7 @@ class PinchosTest {
         assertTrue(p.roto(0))
         assertTrue(p.resuelto(0))
         assertTrue(p.sinPendientes())
-        p.limpiar(100.0 + Pinchos.MS_VISIBLE_DESPUES + 1.0)
+        p.limpiar(100.0 + Pinchos.msVisibleDespues(MundoLateral.VELOCIDAD) + 1.0)
         assertEquals(0, p.cantidad)
     }
 
@@ -56,5 +56,15 @@ class PinchosTest {
         repeat(Pinchos.CAPACIDAD) { assertTrue(p.agregarPar(it * 100.0, 0.5f, 0.2f)) }
         assertFalse(p.agregarPar(9999.0, 0.5f, 0.2f))
         assertFalse(p.agregar(9999.0, true))
+    }
+
+    @Test fun `un pincho resuelto no se limpia antes de salir por la izquierda`() {
+        val p = Pinchos()
+        p.agregar(100.0, false)
+        p.marcarResuelto(0)
+        p.limpiar(100.0 + 600.0, MundoLateral.VELOCIDAD)
+        assertEquals(1, p.cantidad)
+        p.limpiar(100.0 + Pinchos.msVisibleDespues(MundoLateral.VELOCIDAD) + 1.0, MundoLateral.VELOCIDAD)
+        assertEquals(0, p.cantidad)
     }
 }
