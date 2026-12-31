@@ -34,7 +34,8 @@ class DuracionDeAvisos {
         const val TECLA_NUEVA = 7
         const val PIANO = 8
         const val PIANO_BLOQUEADO = 9
-        const val CLAVES = 10
+        const val RECORD = 10
+        const val CLAVES = 11
         const val SEGUNDOS_VISIBLES = 4f
         const val SEGUNDOS_DE_LA_PREGUNTA = 6f
         const val SEGUNDOS_DE_DESVANECE = 0.3f

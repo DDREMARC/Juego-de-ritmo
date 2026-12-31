@@ -17,6 +17,9 @@ interface PuenteConLaApp {
     val modoCapturador: Boolean get() = false
     val avisoDeCaptura: String get() = ""
     val silencioJugando: Boolean get() = false
+    val textoDeRecords: String get() = ""
+
+    fun guardarRecords(texto: String) {}
 
     fun fijarCaducidadDeCanciones(indice: Int) {}
 

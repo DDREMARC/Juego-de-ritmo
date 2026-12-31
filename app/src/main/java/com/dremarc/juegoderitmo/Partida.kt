@@ -199,6 +199,8 @@ class Partida(
         else -> Escena.ORBE
     }
 
+    val modoParaRecord: Int get() = modoActual()
+
     private fun modoActual() = when (modo.escena) {
         Escena.PRIMERA_PERSONA -> ColaDeModos.PIANO
         Escena.OLA -> if (nave) ColaDeModos.NAVE else ColaDeModos.OLA
