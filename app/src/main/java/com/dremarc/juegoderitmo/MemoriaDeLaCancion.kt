@@ -105,13 +105,14 @@ class MemoriaDeLaCancion(
     private val proveedor: () -> MemoriaDeCanciones?,
     private val ejecutar: (Runnable) -> Unit = EJECUTOR_POR_DEFECTO,
 ) : FuenteDeNotasGuardadas {
-    private class Carga(val generacion: Int, val notas: NotasGuardadas?, val ritmo: RitmoGuardado?, val mascara: ByteArray?)
+    private class Carga(val generacion: Int, val notas: NotasGuardadas?, val ritmo: RitmoGuardado?, val mascara: ByteArray?, val repartoViejo: Boolean = false)
 
     private val registro = RegistroDeNotas()
     private val alineador = AlineadorDeNotas()
     private val captura = CapturaDeRitmo()
     private val candado = Any()
     @Volatile private var guardadas: NotasGuardadas? = null
+    @Volatile private var guardadasConRepartoViejo = false
     @Volatile private var carga: Carga? = null
     @Volatile private var generacion = 0
     @Volatile var ritmoGuardado: RitmoGuardado? = null
@@ -194,6 +195,9 @@ class MemoriaDeLaCancion(
 
     val cancionConocida: Boolean
         get() = guardadas != null
+
+    val repartoAdaptativo: Boolean
+        get() = guardadas == null || !guardadasConRepartoViejo
 
     val confianza: Float
         @Synchronized get() = if (guardadas == null) 0f else alineador.confianza
@@ -402,7 +406,7 @@ class MemoriaDeLaCancion(
                 } catch (e: RuntimeException) {
                     null
                 }
-                carga = Carga(gen, recuerdo?.notas, recuerdo?.ritmo, recuerdo?.mascara)
+                carga = Carga(gen, recuerdo?.notas, recuerdo?.ritmo, recuerdo?.mascara, recuerdo != null && !recuerdo.repartoNuevo)
             },
         )
     }
@@ -412,6 +416,7 @@ class MemoriaDeLaCancion(
         if (c.generacion != generacion) return
         carga = null
         if (c.notas != null && c.notas.cantidad > 0) {
+            guardadasConRepartoViejo = c.repartoViejo
             guardadas = c.notas
             porcentajeGuardado = c.notas.porcentajeCapturado
             alineador.reiniciar()

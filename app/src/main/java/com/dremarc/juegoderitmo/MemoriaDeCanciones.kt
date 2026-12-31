@@ -72,12 +72,13 @@ class AlmacenEnArchivo(private val archivo: File) : AlmacenDeBytes {
 
 class RitmoGuardado(val periodoMs: Double, val faseMs: Double, val confianza: Float)
 
-class Recuerdo(val notas: NotasGuardadas?, val ritmo: RitmoGuardado?, val mascara: ByteArray? = null)
+class Recuerdo(val notas: NotasGuardadas?, val ritmo: RitmoGuardado?, val mascara: ByteArray? = null, val repartoNuevo: Boolean = true)
 
 class MemoriaDeCanciones(
     private val almacen: AlmacenDeBytes,
     private val reloj: () -> Long = { System.currentTimeMillis() },
     private val caducidadDias: () -> Int = { 0 },
+    private val almacenDeReparto: AlmacenDeBytes? = null,
 ) {
     private class Entrada(
         val hash: Long,
@@ -105,6 +106,8 @@ class MemoriaDeCanciones(
     private var hashOmitido = 0L
     private var hayOmitido = false
     private var cargado = false
+    private val conRepartoNuevo = HashSet<Long>()
+    private var repartoSucio = false
 
     val tamano: Int
         @Synchronized get() {
@@ -122,9 +125,46 @@ class MemoriaDeCanciones(
         indice.agregar(e.hash, e.duracionMs)
     }
 
+    private fun cargarReparto() {
+        val datos = try {
+            almacenDeReparto?.leer()
+        } catch (e: Exception) {
+            null
+        } ?: return
+        val inp = DataInputStream(ByteArrayInputStream(datos))
+        try {
+            for (i in 0 until datos.size / 8) conRepartoNuevo.add(inp.readLong())
+        } catch (e: IOException) {
+        }
+    }
+
+    private fun guardarReparto() {
+        val destino = almacenDeReparto ?: return
+        if (!repartoSucio) return
+        val salida = ByteArrayOutputStream(conRepartoNuevo.size * 8)
+        val flujo = DataOutputStream(salida)
+        for (h in conRepartoNuevo) flujo.writeLong(h)
+        if (destino.escribir(salida.toByteArray())) repartoSucio = false
+    }
+
+    private fun marcarRepartoNuevo(hash: Long) {
+        if (conRepartoNuevo.add(hash)) repartoSucio = true
+    }
+
+    private fun quitarRepartoNuevo(hash: Long) {
+        if (conRepartoNuevo.remove(hash)) repartoSucio = true
+    }
+
+    @Synchronized
+    fun tieneRepartoNuevo(hash: Long): Boolean {
+        cargar()
+        return hash in conRepartoNuevo
+    }
+
     private fun cargar() {
         if (cargado) return
         cargado = true
+        cargarReparto()
         val datos = try {
             val flujo = almacen.abrirLectura()
             if (flujo == null) null else flujo.use { it.readBytes() }
@@ -206,7 +246,7 @@ class MemoriaDeCanciones(
             sucio = true
             ponerNombre(e, recortar(titulo), recortar(artista))
             val notas = if (e.cantidad > 0) notasDe(e) else null
-            res = Recuerdo(notas, ritmoDe(e), if (e.mascara.isEmpty()) null else e.mascara.copyOf())
+            res = Recuerdo(notas, ritmoDe(e), if (e.mascara.isEmpty()) null else e.mascara.copyOf(), hash in conRepartoNuevo)
         }
         aplicarCaducidad()
         return res
@@ -289,6 +329,7 @@ class MemoriaDeCanciones(
         if (viejo == null) {
             anadir(Entrada(hash, t, a, duracionMs.toInt(), ahora, notas.cantidad, notas.codificar(), mascara.copyOf(), escuchas = 1, duraciones = notas.duracionesEmpacadas()))
             sucio = true
+            marcarRepartoNuevo(hash)
             return true
         }
         viejo.ultimoMs = ahora
@@ -301,6 +342,7 @@ class MemoriaDeCanciones(
             viejo.duraciones = notas.duracionesEmpacadas()
             viejo.mascara = unir(viejo.mascara, mascara)
             viejo.escuchas = maxOf(viejo.escuchas, 1)
+            marcarRepartoNuevo(hash)
             return true
         }
         if (!fusionar) return false
@@ -477,6 +519,7 @@ class MemoriaDeCanciones(
         if (p < 0 || p >= entradas.size) return false
         val e = entradas[p]
         if (e.hash != hash || e.duracionMs != duracionMs) return false
+        quitarRepartoNuevo(hash)
         e.cantidad = 0
         e.notas = VACIO
         e.mascara = VACIO
@@ -583,6 +626,7 @@ class MemoriaDeCanciones(
         val e = entradas[p]
         if (e.hash != hash || e.duracionMs != duracionMs) return false
         entradas.removeAt(p)
+        quitarRepartoNuevo(hash)
         sucio = true
         reindexar()
         if (hayAbierto && hashAbierto == hash) {
@@ -615,12 +659,14 @@ class MemoriaDeCanciones(
         val veces = IntArray(n) { ordenadas[it].escuchas }
         val hashes = LongArray(n) { ordenadas[it].hash }
         val duraciones = IntArray(n) { ordenadas[it].duracionMs }
-        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces, hashes, duraciones)
+        val viejas = BooleanArray(n) { ordenadas[it].cantidad > 0 && ordenadas[it].hash !in conRepartoNuevo }
+        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces, hashes, duraciones, viejas)
     }
 
     @Synchronized
     fun save(): Boolean {
         cargar()
+        guardarReparto()
         if (!sucio) return true
         return guardarAhora()
     }

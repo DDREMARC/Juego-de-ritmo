@@ -823,7 +823,9 @@ class Partida(
         golpeDeGraves: Boolean = false,
         golpesDeBanda: BooleanArray = SIN_GOLPES,
         capturaNueva: Boolean = true,
+        pocoGrave: Float = 0f,
     ) {
+        caidas.pocoGrave = pocoGrave
         capturaNuevaAhora = capturaNueva
         juegoActivo = activo
         edadActual = edadDelAudioMs.coerceIn(0f, 80f)

@@ -29,6 +29,9 @@ class AnalisisDeAudio(
         private set
     var golpeDeGravesAhora = false
         private set
+    var repartoAdaptativo = false
+    val pocoGrave: Float
+        get() = detector.pocoGrave
     val golpesDeBandaAhora = BooleanArray(3)
     val alturasDeBanda = FloatArray(DetectorDeGolpes.TECLAS)
     private val maximosDeBanda = FloatArray(DetectorDeGolpes.TECLAS) { NIVEL_MINIMO }
@@ -45,6 +48,7 @@ class AnalisisDeAudio(
             tasaUsada = oido.tasaDeMuestreoHz
             detector = DetectorDeGolpes(tasaUsada)
         }
+        detector.repartoAdaptativo = repartoAdaptativo
         val lectura = oido.leer()
         muestras = lectura
         val capturaActual = oido.capturas
@@ -63,6 +67,10 @@ class AnalisisDeAudio(
         }
         estado = silencio.revisar(lectura, segundos, suena, volumenActual)
         if (activo && segundos > 0f) actualizarAlturas(segundos)
+    }
+
+    fun reiniciarReparto() {
+        detector.reiniciarReparto()
     }
 
     private fun actualizarAlturas(segundos: Float) {
