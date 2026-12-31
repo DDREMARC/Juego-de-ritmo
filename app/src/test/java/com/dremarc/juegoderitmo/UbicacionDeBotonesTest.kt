@@ -1,5 +1,6 @@
 package com.dremarc.juegoderitmo
 
+import kotlin.math.abs
 import kotlin.math.max
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,9 +43,9 @@ class UbicacionDeBotonesTest {
     private fun teclas(ancho: Float, alto: Float): List<Rect> {
         val lista = ArrayList<Rect>()
         for (carriles in 3..4) for (k in 0 until carriles) {
-            val rx = RutaDeToques.mediaAnchoDeTecla(ancho, carriles) * RutaDeToques.MARGEN_DE_TECLA
             val ry = RutaDeToques.mediaAltoDeTecla(alto) * RutaDeToques.MARGEN_DE_TECLA
             val cx = RutaDeToques.centroDeCarril(k, ancho, carriles)
+            val rx = RutaDeToques.mediaAnchoDeTecla(ancho, carriles) * RutaDeToques.MARGEN_DE_TECLA + abs(RutaDeToques.inclinacionDeTecla(cx, ancho, alto)) * ry
             val cy = RutaDeToques.yCentroDeTecla(alto)
             lista.add(Rect(cx - rx, cx + rx, cy - ry, cy + ry))
         }
@@ -69,8 +70,8 @@ class UbicacionDeBotonesTest {
             val ajuste = p * p
             val x = fx + (teclaX - fx) * ajuste
             val y = fy + (cyTecla - fy) * ajuste
-            val rx = max(2f * d, ancho * PistaRecta.MEDIO_ANCHO_NOTA / PistaRecta.ANCHO * fs)
             val ry = max(2f * d, alto * PistaRecta.MEDIO_ALTO_NOTA / PistaRecta.ALTO * fs)
+            val rx = max(2f * d, ancho * PistaRecta.MEDIO_ANCHO_NOTA / PistaRecta.ANCHO * fs) + abs(RutaDeToques.inclinacionDeTecla(teclaX, ancho, alto)) * ry
             lista.add(Rect(x - rx, x + rx, y - ry, y + ry))
         }
         return lista
@@ -194,8 +195,8 @@ class UbicacionDeBotonesTest {
             val fy = alto * (CascadaDelPiano.PISO + (CascadaDelPiano.CIMA - CascadaDelPiano.PISO) * h)
             val x = fx + (teclaX - fx) * p * p
             val y = fy + (cyTecla - fy) * p * p
-            val rx = max(2f * d, ancho * PistaRecta.MEDIO_ANCHO_NOTA / PistaRecta.ANCHO * fs)
             val ry = max(2f * d, alto * PistaRecta.MEDIO_ALTO_NOTA / PistaRecta.ALTO * fs)
+            val rx = max(2f * d, ancho * PistaRecta.MEDIO_ANCHO_NOTA / PistaRecta.ANCHO * fs) + abs(RutaDeToques.inclinacionDeTecla(teclaX, ancho, alto)) * ry
             lista.add(Rect(x - rx, x + rx, y - ry, y + ry))
         }
         return lista

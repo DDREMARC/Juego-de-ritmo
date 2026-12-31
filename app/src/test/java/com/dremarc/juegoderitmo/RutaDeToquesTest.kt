@@ -74,13 +74,14 @@ class RutaDeToquesTest {
             val cy = RutaDeToques.yCentroDeTecla(ALTO)
             val rx = RutaDeToques.mediaAnchoDeTecla(ANCHO, 3)
             val ry = RutaDeToques.mediaAltoDeTecla(ALTO)
+            val inc = RutaDeToques.inclinacionDeTecla(cx, ANCHO, ALTO)
             assertEquals(carril, RutaDeToques.carrilDeNota(cx, cy, ANCHO, ALTO, false, 3))
             assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx, cy, ANCHO, ALTO, false, 3))
-            assertEquals(carril, RutaDeToques.carrilDeNota(cx, cy - ry, ANCHO, ALTO, false, 3))
-            assertEquals(carril, RutaDeToques.carrilDeNota(cx - rx * 0.49f, cy + ry * 0.49f, ANCHO, ALTO, false, 3))
-            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx - inc * ry, cy - ry, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + inc * ry * 0.49f - rx * 0.49f, cy + ry * 0.49f, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + inc * ry * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, false, 3))
             assertEquals(carril, RutaDeToques.carrilDeNota(cx, 1f, ANCHO, ALTO, false, 3))
-            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 1.2f, ALTO * RutaDeToques.BANDA_DE_NOTAS, ANCHO, ALTO, false, 3))
+            assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 0.9f, ALTO * RutaDeToques.BANDA_DE_NOTAS, ANCHO, ALTO, false, 3))
             assertEquals(-1, RutaDeToques.carrilDeNota(cx, ALTO * RutaDeToques.BANDA_DE_NOTAS + 2f, ANCHO, ALTO, false, 3))
             assertEquals(-1, RutaDeToques.carrilDeNota(cx + rx * 3f, ALTO * 0.6f, ANCHO, ALTO, false, 3))
             assertEquals(carril, RutaDeToques.carrilDeNota(cx + rx * 0.9f, cy + ry * 0.9f, ANCHO, ALTO, true, 3))
@@ -88,7 +89,7 @@ class RutaDeToquesTest {
     }
 
     @Test fun `los rombos no se solapan ni se salen de su carril`() {
-        val rx = RutaDeToques.mediaAnchoDeTecla(ANCHO, 3) * RutaDeToques.MARGEN_DE_TECLA
+        val rx = RutaDeToques.mediaAnchoDeTecla(ANCHO, 3)
         val paso = RutaDeToques.centroDeCarril(1, ANCHO, 3) - RutaDeToques.centroDeCarril(0, ANCHO, 3)
         assertTrue(rx * 2f < paso)
         assertTrue(RutaDeToques.yCentroDeTecla(ALTO) + RutaDeToques.mediaAltoDeTecla(ALTO) * RutaDeToques.MARGEN_DE_TECLA < ALTO * RutaDeToques.BANDA_DE_NOTAS + ALTO * 0.02f)

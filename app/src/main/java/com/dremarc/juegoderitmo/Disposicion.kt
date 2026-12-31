@@ -14,9 +14,9 @@ object Disposicion {
     const val Y_BOTON_BUSCAR = 0.40f
     const val HUECO_VERTICAL_DP = 5f
     const val SEPARACION_DE_LA_FILA_DP = 8f
-    const val MARGEN_DE_TECLA_DP = 6f
+    const val MARGEN_DE_TECLA_DP = 2f
     const val Y_REFLEJO_DP = 64f
-    const val Y_MEMORIA_DP = 88f
+    const val Y_MEMORIA_DP = 80f
     const val Y_AVISO_DEL_PIANO_DP = 110f
     const val Y_CAL_TITULO = 0.74f
     const val Y_CAL_PUNTOS = 0.56f

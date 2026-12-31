@@ -11,7 +11,7 @@ class CascadaDelPianoTest {
         assertEquals(1f, CascadaDelPiano.altura(1f), 1e-6f)
         assertEquals(1f, CascadaDelPiano.escala(0f), 1e-6f)
         assertEquals(CascadaDelPiano.ESCALA_LEJOS, CascadaDelPiano.escala(1f), 1e-6f)
-        assertEquals(175f / 830f, CascadaDelPiano.ESCALA_LEJOS, 1e-6f)
+        assertEquals(87f / 645f, CascadaDelPiano.ESCALA_LEJOS, 1e-6f)
     }
 
     @Test
@@ -43,15 +43,15 @@ class CascadaDelPianoTest {
 
     @Test
     fun pisoYCimaSonLasFraccionesDeLasTeclasYDelHorizonte() {
-        assertEquals(1f - 890f / 1080f, CascadaDelPiano.PISO, 1e-6f)
-        assertEquals(1f - 235f / 1080f, CascadaDelPiano.CIMA, 1e-6f)
+        assertEquals(1f - 880f / 1080f, CascadaDelPiano.PISO, 1e-6f)
+        assertEquals(1f - 322f / 1080f, CascadaDelPiano.CIMA, 1e-6f)
     }
 
     @Test
     fun laMitadDeLaTeclaCabeEnLaBandaDeNotas() {
-        assertEquals(90f / 1080f, RutaDeToques.TECLA_ALTO * 0.5f, 1e-6f)
+        assertEquals(112f / 1080f, RutaDeToques.TECLA_ALTO * 0.5f, 1e-6f)
         val centro = RutaDeToques.yCentroDeTecla(1080f)
-        assertEquals(1080f - 890f, centro, 0.01f)
-        assertEquals(1080f - 800f, centro + RutaDeToques.mediaAltoDeTecla(1080f), 0.01f)
+        assertEquals(1080f - 880f, centro, 0.01f)
+        assertEquals(1080f - 768f, centro + RutaDeToques.mediaAltoDeTecla(1080f), 0.01f)
     }
 }
