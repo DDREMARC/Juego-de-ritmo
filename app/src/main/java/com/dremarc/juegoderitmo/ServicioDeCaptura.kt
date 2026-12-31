@@ -188,7 +188,7 @@ class ServicioDeCaptura : Service() {
         )
         val constructor = Notification.Builder(this, CANAL)
             .setSmallIcon(R.drawable.ic_vertices)
-            .setContentTitle("Juego de ritmo")
+            .setContentTitle("Muxgara")
             .setContentText(texto)
             .setContentIntent(abrir)
             .setOngoing(enCurso)
