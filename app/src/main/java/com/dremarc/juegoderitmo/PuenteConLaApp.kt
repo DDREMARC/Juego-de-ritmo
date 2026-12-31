@@ -18,6 +18,7 @@ interface PuenteConLaApp {
     val avisoDeCaptura: String get() = ""
     val silencioJugando: Boolean get() = false
     val textoDeRecords: String get() = ""
+    val sinAnimaciones: Boolean get() = false
 
     fun guardarRecords(texto: String) {}
 

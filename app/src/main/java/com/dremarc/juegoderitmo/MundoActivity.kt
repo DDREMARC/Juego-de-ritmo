@@ -326,6 +326,15 @@ class MundoActivity : AndroidApplication(), PuenteConLaApp {
         }
     }
 
+    override val sinAnimaciones: Boolean by lazy {
+        try {
+            Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
+                Settings.Global.getFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     override val silencioJugando: Boolean
         get() = preferencias.getBoolean(TextosDeSilencio.CLAVE, false)
 
