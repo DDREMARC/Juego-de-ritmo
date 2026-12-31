@@ -101,30 +101,56 @@ class PintorDeOrbes(private val formas: ShapeRenderer, private val destello: Des
         destello.encolar(x - r * 3f, y - r * 3f, r * 6f, r * 6f, cr, cg, cb, (0.28f + 0.25f * prisa) * alfa)
     }
 
-    fun aviso(cx: Float, cy: Float, radio: Float, carga: Float, alfa: Float, jx: Float, jy: Float, radioDelJugador: Float, tipo: Int, reloj: Float, d: Float) {
-        val dx = jx - cx
-        val dy = jy - cy
-        val distancia = max(hypot(dx, dy), 1f)
-        val ux = dx / distancia
-        val uy = dy / distancia
-        val k = SuavizadoDeOrbes.salida(carga)
-        val a = (0.25f + 0.6f * k) * alfa
-        val rr = if (tipo == OrbesAtacantes.TIPO_AGUDO) 0.45f else 0.62f
-        val gg = if (tipo == OrbesAtacantes.TIPO_AGUDO) 0.9f else 0.55f
-        val bb = 1f
-        formas.setColor(rr, gg, bb, a)
-        val inicio = radio * 1.3f
-        val largo = min(radio * (1.2f + 3f * k), max(0f, distancia - radioDelJugador * 3f - inicio))
-        if (largo > 2f) formas.rectLine(cx + ux * inicio, cy + uy * inicio, cx + ux * (inicio + largo), cy + uy * (inicio + largo), 2.2f * d)
-        val rc = radioDelJugador * (1.45f + 0.9f * (1f - k))
-        val giro = reloj * 1.4f
-        formas.setColor(rr, gg, bb, a)
-        aro(jx, jy, rc, 1.6f * d)
-        for (m in 0 until 4) {
-            val ang = giro + m * 1.5707964f
-            val c = cos(ang)
-            val s = sin(ang)
-            formas.rectLine(jx + c * rc * 0.78f, jy + s * rc * 0.78f, jx + c * rc * 1.28f, jy + s * rc * 1.28f, 2f * d)
+    fun miraDelSeguidor(
+        jx: Float, jy: Float, radioDelJugador: Float, escala: Float, alfa: Float,
+        narizX: Float, narizY: Float, rumboX: Float, rumboY: Float, largo: Float, alfaDeLaLinea: Float,
+        reloj: Float, r: Float, g: Float, b: Float, d: Float,
+    ) {
+        if (alfa > 0.01f) {
+            val rc = radioDelJugador * escala
+            formas.setColor(r, g, b, 0.9f * alfa)
+            val grosor = max(1.8f * d, 2f)
+            for (m in 0 until 4) {
+                val centro = 0.7853982f + m * 1.5707964f
+                var ax = jx + cos(centro - ABERTURA_DE_LA_MIRA) * rc
+                var ay = jy + sin(centro - ABERTURA_DE_LA_MIRA) * rc
+                for (k in 1..PASOS_DEL_ARCO_DE_LA_MIRA) {
+                    val ang = centro - ABERTURA_DE_LA_MIRA + k * 2f * ABERTURA_DE_LA_MIRA / PASOS_DEL_ARCO_DE_LA_MIRA
+                    val x = jx + cos(ang) * rc
+                    val y = jy + sin(ang) * rc
+                    formas.rectLine(ax, ay, x, y, grosor)
+                    ax = x
+                    ay = y
+                }
+                val tick = m * 1.5707964f
+                formas.rectLine(jx + cos(tick) * rc * 0.72f, jy + sin(tick) * rc * 0.72f, jx + cos(tick) * rc * 1.12f, jy + sin(tick) * rc * 1.12f, grosor)
+            }
+        }
+        if (alfaDeLaLinea > 0.01f && largo > 2f) {
+            formas.setColor(r, g, b, 0.85f * alfaDeLaLinea)
+            val raya = 10f * d
+            val hueco = 7f * d
+            val ciclo = raya + hueco
+            val corrimiento = (reloj * 40f * d) % ciclo
+            var desde = -corrimiento
+            while (desde < largo) {
+                val a0 = max(0f, desde)
+                val a1 = min(largo, desde + raya)
+                if (a1 > a0) formas.rectLine(narizX + rumboX * a0, narizY + rumboY * a0, narizX + rumboX * a1, narizY + rumboY * a1, max(2f * d, 2f))
+                desde += ciclo
+            }
+        }
+    }
+
+    fun estelasDelSeguidor(colaX: Float, colaY: Float, rumboX: Float, rumboY: Float, ancho: Float, largo: Float, intensidad: Float, r: Float, g: Float, b: Float, d: Float) {
+        if (intensidad < 0.02f) return
+        for (k in -1..1) {
+            val lado = k * ancho
+            val corto = 1f - 0.3f * abs(k)
+            val x0 = colaX - rumboY * lado
+            val y0 = colaY + rumboX * lado
+            formas.setColor(r, g, b, 0.55f * intensidad * corto)
+            formas.rectLine(x0, y0, x0 - rumboX * largo * corto * intensidad, y0 - rumboY * largo * corto * intensidad, max(1.6f * d, 1.6f))
         }
     }
 
@@ -435,5 +461,7 @@ class PintorDeOrbes(private val formas: ShapeRenderer, private val destello: Des
         const val ESQUIRLAS_DEL_ORBE = 9
         const val GOTAS_DEL_ORBE = 5
         const val ANILLO_PASOS = 120
+        const val ABERTURA_DE_LA_MIRA = 0.45f
+        const val PASOS_DEL_ARCO_DE_LA_MIRA = 6
     }
 }

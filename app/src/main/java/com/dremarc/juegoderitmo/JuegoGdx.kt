@@ -2580,8 +2580,6 @@ class JuegoGdx(
         val v = max(0f, 1f - partida.modo.mezcla - partida.modo.mezclaMonigote)
         if (v < 0.01f) return
         val d = Gdx.graphics.density
-        val enOla = partida.modo.enOla
-        val radioDelJugador = (if (enOla) partida.ola.radio else Partida.R_JUGADOR) * alto
         val jx = MundoLateral.X_JUGADOR * ancho
         val jy = partida.yDelJugador * alto
         val r = OrbesAtacantes.RADIO_DEL_ORBE * alto
@@ -2595,7 +2593,6 @@ class JuegoGdx(
             val hy = jy - cy
             val hl = max(hypot(hx, hy), 1f)
             pintorDeOrbes.orbe(tipo, cx, cy, r, a, o.cargaDelOrbe(i), cargando, hx / hl, hy / hl, reloj, d)
-            if (cargando && tipo != OrbesAtacantes.TIPO_MEDIO) pintorDeOrbes.aviso(cx, cy, r, o.cargaDelOrbe(i), a, jx, jy, radioDelJugador, tipo, reloj, d)
         }
         for (i in 0 until o.cantidadDeDisparos) {
             val x = o.xDelDisparo(i) * ancho
@@ -2669,21 +2666,44 @@ class JuegoGdx(
         val reloj = (partida.tiempoMs / 1000.0).toFloat()
         val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO || s.fase == FaseDelSeguidor.SALIENDO) 0.45f else 1f
         dibujarRastroDelSeguidor(s, cx, cy, d, e, escala, fantasma, indice)
-        if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
-            val largo = 0.7f
-            val destinoX = s.x + cos(s.angulo) * largo / partida.aspecto
-            val destinoY = s.y + sin(s.angulo) * largo
-            proyectar(destinoX, destinoY, e)
-            val a = if (s.fase == FaseDelSeguidor.AVISO) 0.35f + 0.3f * abs(sin(reloj * 18f)) else 0.18f
-            formas.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, a)
-            trazo(cx, cy, px, py, 2f * d)
+        val visibleLaMira = MiraDelSeguidor.visible(s.fase, s.segundosEnLaFase)
+        var rumboX = cos(s.anguloVisual)
+        var rumboY = sin(s.anguloVisual)
+        if (visibleLaMira || MiraDelSeguidor.intensidadDeEstelas(s.fase, s.segundosEnLaFase) > 0f) {
+            proyectar(s.x + cos(s.angulo) * 0.1f / partida.aspecto, s.y + sin(s.angulo) * 0.1f, e)
+            val vx = px - cx
+            val vy = py - cy
+            val vl = hypot(vx, vy)
+            if (vl > 1e-3f) {
+                rumboX = vx / vl
+                rumboY = vy / vl
+            }
         }
+        if (visibleLaMira) {
+            val narizX = cx + rumboX * rx * 2.6f
+            val narizY = cy + rumboY * rx * 2.6f
+            proyectar(MundoLateral.X_JUGADOR, partida.yDelJugador, e)
+            val jx = px
+            val jy = py + e * alto * 0.03f
+            val radioDelJugador = (if (partida.modo.mezclaOla > 0.5f) partida.ola.radio else Partida.R_JUGADOR) * alto * pesc
+            val largo = MiraDelSeguidor.largoDeLaLinea(hypot(jx - narizX, jy - narizY), radioDelJugador, s.segundosEnLaFase)
+            pintorDeOrbes.miraDelSeguidor(
+                jx, jy, radioDelJugador, MiraDelSeguidor.escala(s.fase, s.segundosEnLaFase), MiraDelSeguidor.alfa(s.fase, s.segundosEnLaFase),
+                narizX, narizY, rumboX, rumboY, largo, MiraDelSeguidor.alfaDeLaLinea(s.fase, s.segundosEnLaFase),
+                reloj, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, d,
+            )
+        }
+        pintorDeOrbes.estelasDelSeguidor(
+            cx - rumboX * rx * 2.2f, cy - rumboY * rx * 2.2f, rumboX, rumboY, ry * 0.7f, rx * 3.5f,
+            MiraDelSeguidor.intensidadDeEstelas(s.fase, s.segundosEnLaFase), SEGUIDOR_R, 0.7f, SEGUIDOR_B, d,
+        )
+        proyectar(s.x, s.y, e)
         val pulso = if (s.fase == FaseDelSeguidor.AVISO) 1.4f + 0.4f * sin(reloj * 24f) else 1.2f
         if (s.fase != FaseDelSeguidor.SALIENDO) aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.3f * fantasma, 2f * d * escala)
         val dibSeguidor = dibujosDeSeguidores[s.modelo]
         val anchoSeguidor = 5.2f * rx
         val altoSeguidor = anchoSeguidor * dibSeguidor.alto / dibSeguidor.ancho
-        val estira = s.estiramiento
+        val estira = s.estiramiento * MiraDelSeguidor.factorDeLanzamiento(s.fase, s.segundosEnLaFase)
         val aplasta = 1f - (estira - 1f) * 0.5f
         dibujarDibujo(
             dibSeguidor, cx, cy, anchoSeguidor, altoSeguidor, s.anguloVisual - PI.toFloat(), false, 23 + s.modelo + 3 * indice, false,

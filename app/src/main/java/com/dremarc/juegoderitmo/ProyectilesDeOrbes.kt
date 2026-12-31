@@ -25,7 +25,6 @@ object ProyectilesDeOrbes {
     const val DISTANCIA_PARA_FIJAR = 0.32f
     const val IMPULSO_DE_LANZAMIENTO = 0.6f
     const val SEGUNDOS_DEL_IMPULSO = 0.12f
-    const val LARGO_DEL_AVISO = 0.12f
     const val FACTOR_DE_SEGURIDAD_DE_ALCANCE = 0.8f
     const val PASO_DE_BUSQUEDA = 0.05f
     const val BUSQUEDA_MAXIMA = 0.45f
