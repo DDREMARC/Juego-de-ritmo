@@ -545,14 +545,14 @@ class Partida(
                 sostenidaPorCompletar[carril] = sostenidaDeMemoria
                 sostenidaTomadaPerfecta[carril] = sostenidaDeMemoria && tomaPerfecta
                 deOidoPendiente = false
-                if (deMemoria) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), banda, correccionDeOido(carril, notas.claveDelAcierto))
+                if (deMemoria && !zen) guardadas?.confirmarPerfecto(notas.claveDelAcierto.toInt(), banda, correccionDeOido(carril, notas.claveDelAcierto))
                 if (!enRafaga) curarPorAcierto(false, resultado == Acierto.PERFECTO)
             } else {
                 val bono = reflejo.registrar(t - notas.aparicionDelAcierto)
                 sumarPuntos(bono)
                 if (bono > 0) bonoDeReflejoPendiente[carril] = bono
                 deOidoPendiente = true
-                guardadas?.confirmarDeOido(banda)
+                if (!zen) guardadas?.confirmarDeOido(banda)
                 if (!enRafaga) curarPorAcierto(true, resultado == Acierto.PERFECTO)
             }
             deOidoPendientePorCarril[carril] = deOidoPendiente
@@ -1901,7 +1901,7 @@ class Partida(
             aciertoPendientePorCarril[carrilOido] = Acierto.BIEN
             deOidoPendientePorCarril[carrilOido] = true
             deOidoPendiente = true
-            guardadas?.confirmarDeOido(NivelDeTeclas.bandaDeCarril(carrilOido))
+            if (!zen) guardadas?.confirmarDeOido(NivelDeTeclas.bandaDeCarril(carrilOido))
             if (!enRafaga) curarPorAcierto(true, false)
         } else if (pedir) {
             pedirNota(carrilOido)
