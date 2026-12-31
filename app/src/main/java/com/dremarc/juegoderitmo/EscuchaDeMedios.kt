@@ -123,6 +123,30 @@ class MusicaSonando(private val contexto: Context) {
         return ficha.posicionMs
     }
 
+    fun repetirDesdeElPrincipio(): Boolean {
+        if (!hayAcceso()) return false
+        return try {
+            val gestor = contexto.getSystemService(MediaSessionManager::class.java) ?: return false
+            val titulo = leer()?.titulo ?: ""
+            var elegida: MediaController? = null
+            for (c in gestor.getActiveSessions(ComponentName(contexto, EscuchaDeNotificaciones::class.java))) {
+                if (c.playbackState?.state != PlaybackState.STATE_PLAYING) continue
+                if (elegida == null) elegida = c
+                if (titulo.isNotEmpty() && c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) == titulo) {
+                    elegida = c
+                    break
+                }
+            }
+            val destino = elegida ?: return false
+            destino.transportControls.seekTo(0L)
+            true
+        } catch (e: SecurityException) {
+            false
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
     private fun leerDeVerdad(ahora: Long): FichaDeMusica? {
         val gestor = contexto.getSystemService(MediaSessionManager::class.java) ?: return null
         val sesiones = gestor.getActiveSessions(ComponentName(contexto, EscuchaDeNotificaciones::class.java))
