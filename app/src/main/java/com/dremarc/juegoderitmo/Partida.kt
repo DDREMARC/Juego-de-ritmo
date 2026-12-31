@@ -2582,7 +2582,7 @@ class Partida(
             val h = bufferDeTiempos[j] - q + retrasoMs
             val clave = (bufferDeTiempos[j] - desfase).toDouble()
             val largo = ((bufferDeDuraciones[j].toInt() and 0xFF) * NotasGuardadas.UNIDAD_DE_DURACION_MS).toDouble()
-            val sostenida = if (NotasGuardadas.esSostenida(largo.toInt())) largo else 0.0
+            val sostenida = NotasGuardadas.duracionRecortada(largo, msHastaLaSiguienteDeLaTecla(fuente, j, n, banda))
             val i = buscarCaida(lead, clave, true)
             if (i >= 0) {
                 cVisto[i] = true
@@ -2597,6 +2597,16 @@ class Partida(
             }
         }
         for (k in 0 until 3) if (golpes[k]) confirmarGuardada(fuente, k, n, q)
+    }
+
+    private fun msHastaLaSiguienteDeLaTecla(fuente: FuenteDeNotasGuardadas, j: Int, n: Int, banda: Int): Double {
+        if (!NotasGuardadas.esSostenida(((bufferDeDuraciones[j].toInt() and 0xFF) * NotasGuardadas.UNIDAD_DE_DURACION_MS))) return Double.POSITIVE_INFINITY
+        for (m in j + 1 until n) {
+            if (bufferDeTeclas[m].toInt() != banda || bufferDeTiempos[m] <= bufferDeTiempos[j]) continue
+            if (!liderDeMemoria.admite(fuente, bufferDeTiempos[m].toLong(), banda)) continue
+            return (bufferDeTiempos[m] - bufferDeTiempos[j]).toDouble()
+        }
+        return Double.POSITIVE_INFINITY
     }
 
     private fun confirmarGuardada(fuente: FuenteDeNotasGuardadas, lead: Int, n: Int, q: Double) {
@@ -2679,7 +2689,7 @@ class Partida(
         const val FUENTE_GUARDADAS = 2
         const val TOCADA = 3
         private const val CAPACIDAD_DE_CAIDAS = 32
-        private const val MS_MINIMOS_ENTRE_GUARDADAS_DE_UNA_TECLA = 100.0
+        private const val MS_MINIMOS_ENTRE_GUARDADAS_DE_UNA_TECLA = NotasGuardadas.MS_MINIMOS_ENTRE_GOLPES_DE_UNA_TECLA
         private const val CALMA_CON_CANCION_CONOCIDA = 1f
         private const val CAPACIDAD_DE_DESTELLOS = 8
         private const val CAPACIDAD_DE_OMITIDAS = 8
@@ -2792,7 +2802,7 @@ class Partida(
         private const val MS_SIN_NOTAS_PARA_EL_GESTO = 600.0
         private const val MS_DE_GRACIA_AL_SUBIR = 3000.0
         private const val MS_DE_TOLERANCIA_AL_SOLTAR_SOSTENIDA = 120.0
-        const val TOPE_DE_NOTAS_CON_CUATRO = 12f
+        const val TOPE_DE_NOTAS_CON_CUATRO = 20f
         private const val RACHA_PARA_TECLA_NUEVA = 8
         private const val SEGUNDOS_DE_LA_PISTA = 7f
         private const val UMBRAL_DE_SOSTENIDO = 0.5f
