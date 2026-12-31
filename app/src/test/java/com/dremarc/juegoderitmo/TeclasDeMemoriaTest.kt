@@ -90,7 +90,7 @@ class TeclasDeMemoriaTest {
     @Test fun `las teclas con notas propias no pasan del tope global ni de tres`() {
         val f = Fuente(cancion(30, intArrayOf(12, 6, 6)))
         for (x in mascaras(f, 30)) assertTrue(Integer.bitCount(x) <= 3)
-        val f2 = Fuente(cancion(30, intArrayOf(20, 15, 15)))
+        val f2 = Fuente(cancion(30, intArrayOf(60, 40, 40)))
         for (x in mascaras(f2, 30)) assertEquals(1, Integer.bitCount(x))
     }
 
@@ -148,10 +148,10 @@ class TeclasDeMemoriaTest {
     }
 
     @Test fun `un tope de notas por segundo quita teclas aunque sea intenso`() {
-        val f = Fuente(cancion(30, intArrayOf(20, 20, 20)))
+        val f = Fuente(cancion(30, intArrayOf(60, 60, 60)))
         val m = mascaras(f, 30)
         for (x in m) assertEquals(1, Integer.bitCount(x))
-        val f2 = Fuente(cancion(30, intArrayOf(10, 10, 10)))
+        val f2 = Fuente(cancion(30, intArrayOf(20, 20, 20)))
         for (x in mascaras(f2, 30)) assertTrue(Integer.bitCount(x) in 1..2)
     }
 
