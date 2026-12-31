@@ -2211,8 +2211,8 @@ class JuegoGdx(
                 val ajusteF = e * pf * pf
                 val xf = px + (teclaX - aterrizajeX) * ajusteF
                 val yf = py + (cyTecla - aterrizajeY) * ajusteF
-                formas.setColor(r, g, b, 0.5f * alfa)
-                formas.rectLine(x, y, xf, yf, max(2f * d, rx * 0.5f))
+                formas.setColor(r, g, b, 0.32f * alfa)
+                formas.rectLine(x, y, xf, yf, max(1.5f * d, rx * 0.22f))
             }
             if (estado != NotaPredicha.FALLIDA) {
                 val acerca = ((p - 0.7f) / 0.3f).coerceIn(0f, 1f)

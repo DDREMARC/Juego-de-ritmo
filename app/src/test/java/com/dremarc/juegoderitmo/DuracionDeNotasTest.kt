@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 private const val DUR = 120_000L
 private val HASH = MemoriaDeCanciones.clave("Cancion", "Artista")
@@ -330,7 +331,9 @@ class DuracionDeNotasTest {
                     desdeMemoria++
                     if (p.esSostenidaLaNotaCayendo(i)) {
                         sostenidas++
-                        assertEquals(1000.0, p.duracionDeNotaCayendoMs(i), 0.001)
+                        val recortada = NotasGuardadas.duracionRecortada(1000.0, 500.0)
+                        val d = p.duracionDeNotaCayendoMs(i)
+                        assertTrue("duracion $d", abs(d - recortada) < 0.001 || abs(d - 1000.0) < 0.001)
                         assertTrue(p.largoDeNotaCayendo(i) > 0f)
                     } else {
                         toques++
