@@ -27,7 +27,7 @@ object UbicacionDeBotones {
     const val HOLGURA_DE_LA_PISTA_DP = 3f
     const val BAJO_DEL_TEXTO_SUPERIOR_DP = 82f
     const val PASO_DE_BUSQUEDA_DP = 3f
-    const val PENDIENTE_DE_LA_RAMPA = 0.8f
+    const val PENDIENTE_DE_LA_RAMPA = 0.95f
     const val SOBRE_LA_BANDA_DE_NOTAS = 0.015f
     const val RELLENO_X_DEL_BOTON_DP = 8f
     const val RELLENO_X_DEL_BOTON_FIJO_DP = 20f

@@ -142,4 +142,17 @@ class PideRepetirTest {
         assertFalse(j.hayPendienteCerca(1, 10_400.0, 120.0))
         assertFalse(j.hayPendienteCerca(0, 10_000.0, 120.0))
     }
+
+    @Test
+    fun elBotonNoChocaConElSemicirculoNiConLasTeclas() {
+        val arribaDelBoton = PideRepetir.CENTRO_Y - PideRepetir.RADIO_DE_TOQUE
+        val abajoDelBoton = PideRepetir.CENTRO_Y + PideRepetir.RADIO_DE_TOQUE
+        val abajoDelSemicirculo = PistaRecta.CENTRO_DEL_SEMICIRCULO_Y + 8f
+        val arribaDeLasTeclas = PistaRecta.TECLAS_Y - PistaRecta.MEDIO_ALTO_TECLA
+        assertTrue(arribaDelBoton > abajoDelSemicirculo)
+        assertTrue(PideRepetir.Y_DEL_TEXTO + 40f < arribaDeLasTeclas)
+        assertTrue(abajoDelBoton < PideRepetir.Y_DEL_TEXTO)
+        assertTrue(PistaRecta.Y_LIBRE_BAJO_EL_SEMICIRCULO > abajoDelSemicirculo)
+        assertTrue(PistaRecta.Y_LIBRE_BAJO_EL_SEMICIRCULO < arribaDelBoton)
+    }
 }
