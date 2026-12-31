@@ -152,7 +152,7 @@ class DisposicionDelMenu {
             ks[0] = 1f
             ks[1] = if (pg <= 0f) 1f else ((disponible - t - pe) / pg).coerceIn(1f, 1.6f)
         } else {
-            val kk = max(0.3f, k)
+            val kk = max(0.05f, k)
             ks[0] = kk
             ks[1] = kk
         }
@@ -259,7 +259,7 @@ class DisposicionDelMenu {
         val fondo = 6f * d
         val hT = capT * 1.6f
         val hPie = capP * 1.5f
-        val filas = if (hayMusica) 5 else 4
+        val filas = if (hayMusica) 6 else 5
         val bajoPanel = r > panelIzq - 4f * d
         val bandaMinima = max(hT, alturaDeRectangulo(capC, 0.3f))
         val perdida = if (bajoPanel) max(0f, techo - bandaMinima - (panelAbajo - 4f * d)) else 0f
@@ -284,9 +284,9 @@ class DisposicionDelMenu {
         val hCtrl = altoDeCaja(ke)
         val minimoDeCaja = 96f * d
         var base = PRIMERA_FILA
-        for (n in 0 until 5) {
+        for (n in 0 until 6) {
             val b = PRIMERA_FILA + n * TAMANO_DE_FILA
-            if (n == 3 && !hayMusica) continue
+            if (n == 4 && !hayMusica) continue
             cursor -= 6f * d * kg
             val yc = cursor - hFila / 2f
             when (b) {
@@ -342,13 +342,14 @@ class DisposicionDelMenu {
         const val A_TITULO = 12
         const val TAMANO_DE_FILA = 7
         const val PRIMERA_FILA = 13
-        const val FILA_SILENCIO = 13
-        const val FILA_CAPTURADOR = 20
-        const val FILA_SINCRONIA = 27
-        const val FILA_MUSICA = 34
-        const val FILA_ACTUALIZACION = 41
-        const val AVISO = 48
-        const val CANTIDAD = 49
+        const val FILA_MANUAL = 13
+        const val FILA_SILENCIO = 20
+        const val FILA_CAPTURADOR = 27
+        const val FILA_SINCRONIA = 34
+        const val FILA_MUSICA = 41
+        const val FILA_ACTUALIZACION = 48
+        const val AVISO = 55
+        const val CANTIDAD = 56
         const val PRIMERO_DE_PRINCIPAL = SIMBOLO
         const val ULTIMO_DE_PRINCIPAL = VERSION
         const val PRIMERO_DE_AJUSTES = A_VOLVER
@@ -358,12 +359,12 @@ class DisposicionDelMenu {
         val PADRE = IntArray(CANTIDAD) { -1 }.also {
             it[FLECHAS] = JUGAR
             it[JUGAR_TEXTO] = JUGAR
-            for (b in intArrayOf(FILA_SILENCIO, FILA_CAPTURADOR, FILA_SINCRONIA, FILA_MUSICA, FILA_ACTUALIZACION)) for (k in 1..6) it[b + k] = b
+            for (b in intArrayOf(FILA_MANUAL, FILA_SILENCIO, FILA_CAPTURADOR, FILA_SINCRONIA, FILA_MUSICA, FILA_ACTUALIZACION)) for (k in 1..6) it[b + k] = b
         }
 
         val RECTANGULOS = BooleanArray(CANTIDAD).also {
             for (s in intArrayOf(CANCIONES, AJUSTES, ACTUALIZACION)) it[s] = true
-            for (b in intArrayOf(FILA_SILENCIO, FILA_CAPTURADOR, FILA_MUSICA)) it[b + 3] = true
+            for (b in intArrayOf(FILA_MANUAL, FILA_SILENCIO, FILA_CAPTURADOR, FILA_MUSICA)) it[b + 3] = true
             it[FILA_SINCRONIA + 3] = true
             it[FILA_SINCRONIA + 4] = true
             it[FILA_SINCRONIA + 6] = true

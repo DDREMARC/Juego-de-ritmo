@@ -111,4 +111,34 @@ class PaginaDelMenuTest {
         while (m.pantalla == Pantalla.SALIENDO) m.avanzar(0.1f, FaseDePartida.CALMA)
         assertFalse(m.abrirAjustes())
     }
+
+    @Test fun `el manual se abre desde ajustes y vuelve a ajustes`() {
+        val m = EstadoDeMenu()
+        assertFalse(m.abrirManual())
+        assertTrue(m.abrirAjustes())
+        assertTrue(m.abrirManual())
+        assertEquals(PaginaDelMenu.MANUAL, m.pagina)
+        assertTrue(m.enManual)
+        assertFalse(m.enAjustes)
+        assertFalse(m.abrirManual())
+        assertFalse(m.abrirAjustes())
+        assertFalse(m.cerrarAjustes())
+        assertTrue(m.cerrarManual())
+        assertEquals(PaginaDelMenu.AJUSTES, m.pagina)
+        assertTrue(m.enAjustes)
+        assertFalse(m.enManual)
+        assertFalse(m.cerrarManual())
+        assertTrue(m.cerrarAjustes())
+        assertEquals(PaginaDelMenu.PRINCIPAL, m.pagina)
+    }
+
+    @Test fun `jugar desde el manual no es posible y el menu vuelve al principal`() {
+        val m = EstadoDeMenu()
+        m.abrirAjustes()
+        m.abrirManual()
+        assertTrue(m.aceptaToques)
+        assertTrue(m.jugar())
+        assertEquals(PaginaDelMenu.PRINCIPAL, m.pagina)
+        assertFalse(m.enManual)
+    }
 }
