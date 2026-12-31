@@ -177,6 +177,9 @@ class MemoriaDeLaCancion(
     val porcentajeCapturado: Int
         @Synchronized get() = if (!cancionActiva) -1 else if (guardadas != null) maxOf(porcentajeGuardado, registro.porcentajeCon(mascaraGuardada)) else registro.porcentajeCon(mascaraGuardada)
 
+    val grupoDeRitmo: Int
+        @Synchronized get() = if (!cancionActiva) GrupoDeRitmo.SIN_DATOS else GrupoDeRitmo.clasificar((ritmoGuardado?.periodoMs ?: 0.0).toFloat(), guardadas?.cantidad ?: 0, duracionMs.toInt(), porcentajeGuardado)
+
     val grabando: Boolean
         @Synchronized get() = cancionActiva
 

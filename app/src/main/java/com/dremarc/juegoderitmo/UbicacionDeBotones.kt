@@ -50,6 +50,17 @@ object UbicacionDeBotones {
 
     fun derechaDeLaCapturaEnJuego(panelIzquierda: Float, d: Float): Float = panelIzquierda - 16f * d
 
+    const val ALTO_DE_LA_BARRA_DE_CAPTURA_DP = 8f
+    const val HUECO_DE_LA_BARRA_DE_CAPTURA_DP = 5f
+    const val ANCHO_DE_LA_BARRA_DE_CAPTURA = 0.18f
+
+    fun anchoDeLaBarraDeCaptura(ancho: Float, margenIzquierdo: Float, panelIzquierda: Float, d: Float): Float {
+        val centro = ancho * 0.5f
+        val izquierda = izquierdaDeLaCapturaEnJuego(ancho, margenIzquierdo, d)
+        val derecha = derechaDeLaCapturaEnJuego(panelIzquierda, d)
+        return max(0f, min(ANCHO_DE_LA_BARRA_DE_CAPTURA * ancho, 2f * min(centro - izquierda, derecha - centro)))
+    }
+
     fun columnaDeAvisos(c: ColumnaDeAvisos, ancho: Float, alto: Float, margenDerecho: Float, panelAbajo: Float, alturaDeLinea: Float, lineas: Int, d: Float) {
         val arriba = panelAbajo - 6f * d
         val abajo = arriba - alturaDeLinea * lineas

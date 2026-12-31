@@ -24,8 +24,15 @@ class InstantaneaDeCanciones private constructor(
     val ordenAz: IntArray,
     val hashes: LongArray,
     val duraciones: IntArray,
+    val grupos: IntArray,
 ) {
     val cantidad: Int get() = titulos.size
+
+    fun contarDelGrupo(filtro: FiltroDeRitmo): Int {
+        var c = 0
+        for (g in grupos) if (filtro.acepta(g)) c++
+        return c
+    }
 
     fun sinNombre(i: Int): Boolean = titulos[i].isEmpty()
 
@@ -40,7 +47,7 @@ class InstantaneaDeCanciones private constructor(
     }
 
     companion object {
-        val VACIA = InstantaneaDeCanciones(emptyArray(), emptyArray(), LongArray(0), emptyArray(), IntArray(0), IntArray(0), emptyArray(), IntArray(0), LongArray(0), IntArray(0))
+        val VACIA = InstantaneaDeCanciones(emptyArray(), emptyArray(), LongArray(0), emptyArray(), IntArray(0), IntArray(0), emptyArray(), IntArray(0), LongArray(0), IntArray(0), IntArray(0))
 
         fun crear(
             titulos: Array<String>,
@@ -51,6 +58,8 @@ class InstantaneaDeCanciones private constructor(
             escuchas: IntArray? = null,
             hashes: LongArray? = null,
             duraciones: IntArray? = null,
+            periodos: FloatArray? = null,
+            notas: IntArray? = null,
         ): InstantaneaDeCanciones {
             val n = fechasMs.size
             val textos = Array(n) { textoDeFecha(ahoraMs, fechasMs[it]) }
@@ -58,7 +67,9 @@ class InstantaneaDeCanciones private constructor(
             val e = escuchas ?: IntArray(n) { 1 }
             val estados = Array(n) { textoDeEstado(p[it], e[it]) }
             val az = ordenarPorNombre(titulos, artistas)
-            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az, hashes ?: LongArray(n), duraciones ?: IntArray(n))
+            val d = duraciones ?: IntArray(n)
+            val grupos = IntArray(n) { GrupoDeRitmo.clasificar(periodos?.get(it) ?: 0f, notas?.get(it) ?: 0, d[it], p[it]) }
+            return InstantaneaDeCanciones(titulos, artistas, fechasMs, textos, p, e, estados, az, hashes ?: LongArray(n), d, grupos)
         }
 
         fun textoDeEstado(porcentaje: Int, escuchas: Int): String {

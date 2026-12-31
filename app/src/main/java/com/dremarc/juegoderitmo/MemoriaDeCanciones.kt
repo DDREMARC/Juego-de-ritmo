@@ -615,7 +615,9 @@ class MemoriaDeCanciones(
         val veces = IntArray(n) { ordenadas[it].escuchas }
         val hashes = LongArray(n) { ordenadas[it].hash }
         val duraciones = IntArray(n) { ordenadas[it].duracionMs }
-        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces, hashes, duraciones)
+        val periodos = FloatArray(n) { ordenadas[it].periodo }
+        val notas = IntArray(n) { ordenadas[it].cantidad }
+        return InstantaneaDeCanciones.crear(titulos, artistas, fechas, reloj(), porcentajes, veces, hashes, duraciones, periodos, notas)
     }
 
     @Synchronized
