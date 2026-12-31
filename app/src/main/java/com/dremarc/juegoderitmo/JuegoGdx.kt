@@ -230,6 +230,9 @@ class JuegoGdx(
     private val rastro = FloatArray(PUNTOS_DEL_RASTRO)
     private var rastroListo = 0
     private var relojDelRastro = 0f
+    private var aperturaDeLaCapa = 0f
+    private val figuraX = FloatArray(FiguraDelMonigote.PUNTOS_DE_LA_CAPA)
+    private val figuraY = FloatArray(FiguraDelMonigote.PUNTOS_DE_LA_CAPA)
     private lateinit var destello: Texture
     private lateinit var pixmapDelDestello: Pixmap
     private var textoDeNotas = ""
@@ -659,7 +662,7 @@ class JuegoGdx(
             medida.setText(fuentePequena, "reflejo 1500 ms  ·  mejor 1500 ms")
             columnaFijaDelPiano = max(notasMaximo, medida.width)
         }
-        val columna = if (modo.enPrimeraPersona) columnaFijaDelPiano else if (!modo.enOla) columnaFijaDeRacha else 0f
+        val columna = columnaFijaDelPiano
         val x0 = margenIzquierdo + 24f * d + max(columna, 110f * d) + 28f * d
         val ancho0 = min(200f * d, ruta.panelIzquierda - 16f * d - x0)
         if (ancho0 < 45f * d) return
@@ -751,18 +754,29 @@ class JuegoGdx(
                 verticesX[i] = cx + lx * ca - ly * sa
                 verticesY[i] = cy + lx * sa + ly * ca
             }
-            if (dibujarPrimera) trazarVertices(cantidad, max(1f, t.grosor * grosorPx), r, g, b, a)
-            if (conSegunda) trazarVertices(cantidad, max(1f, t.grosor * grosor2Px), r2, g2, b2, a2)
+            if (t.relleno > 0f) {
+                formas.setColor(r, g, b, t.relleno * (if (conSegunda) a2 else a))
+                val tri = t.triangulos
+                var q = 0
+                while (q + 2 < tri.size) {
+                    formas.triangle(verticesX[tri[q]], verticesY[tri[q]], verticesX[tri[q + 1]], verticesY[tri[q + 1]], verticesX[tri[q + 2]], verticesY[tri[q + 2]])
+                    q += 3
+                }
+            }
+            if (dibujarPrimera) trazarVertices(cantidad, max(1f, t.grosor * grosorPx), r, g, b, a, t.cerrado)
+            if (conSegunda) trazarVertices(cantidad, max(1f, t.grosor * grosor2Px), r2, g2, b2, a2, t.cerrado)
         }
     }
 
-    private fun trazarVertices(cantidad: Int, grosor: Float, r: Float, g: Float, b: Float, a: Float) {
+    private fun trazarVertices(cantidad: Int, grosor: Float, r: Float, g: Float, b: Float, a: Float, cerrado: Boolean = false) {
         formas.setColor(r, g, b, a)
         if (cantidad == 1) {
             formas.circle(verticesX[0], verticesY[0], grosor / 2f, 5)
             return
         }
         for (i in 1 until cantidad) formas.rectLine(verticesX[i - 1], verticesY[i - 1], verticesX[i], verticesY[i], grosor)
+        if (cerrado) formas.rectLine(verticesX[cantidad - 1], verticesY[cantidad - 1], verticesX[0], verticesY[0], grosor)
+        if (a >= 0.6f && grosor >= 1.5f) for (i in 0 until cantidad) formas.circle(verticesX[i], verticesY[i], grosor / 2f, 5)
     }
 
     private fun trazo(x1: Float, y1: Float, x2: Float, y2: Float, grosor: Float) {
@@ -2115,7 +2129,7 @@ class JuegoGdx(
 
     private fun fondo(hilo: Hilo, d: Float, e: Float, a: Float) {
         if (hilo.cantidad < 2 || a <= 0.01f) return
-        formas.setColor(VIOLETA_R, VIOLETA_G, VIOLETA_B, 0.30f * a * atenuacionDelMenu)
+        formas.setColor(VIOLETA_R, VIOLETA_G, VIOLETA_B, 0.30f * a * atenuacionDelMenu * luzDeLasLineas(e))
         proyectar(hilo.x(0), hilo.y(0), e)
         var ax = px
         var ay = py
@@ -2133,20 +2147,23 @@ class JuegoGdx(
         return hilo.y(i) + (terreno - hilo.y(i)) * m
     }
 
+    private fun luzDeLasLineas(e: Float): Float = 1f - (1f - LUZ_DE_LAS_LINEAS) * (1f - e)
+
     private fun hilo(hilo: Hilo, perfil: Perfil, abajo: Boolean, m: Float, r: Float, g: Float, b: Float, d: Float, e: Float) {
         if (hilo.cantidad < 2) return
         proyectar(hilo.x(0), yMezclada(hilo, perfil, 0, abajo, m), e)
         var ax = px
         var ay = py
         var sa = pesc
+        val luz = luzDeLasLineas(e)
         for (i in 1 until hilo.cantidad) {
             proyectar(hilo.x(i), yMezclada(hilo, perfil, i, abajo, m), e)
             val escala = 0.5f * (sa + pesc)
             if (nivelDeCalidad < 2) {
-                formas.setColor(r, g, b, 0.09f * atenuacionDelMenu)
+                formas.setColor(r, g, b, 0.09f * atenuacionDelMenu * luz)
                 formas.rectLine(ax, ay, px, py, 7f * d * escala)
             }
-            formas.setColor(r, g, b, atenuacionDelMenu)
+            formas.setColor(r, g, b, atenuacionDelMenu * luz)
             formas.rectLine(ax, ay, px, py, max(0.9f, 1.6f * d * escala))
             ax = px
             ay = py
@@ -2455,7 +2472,8 @@ class JuegoGdx(
         val tam = alto * 0.04f * partida.ola.tamano.escala
         val subiendo = partida.ola.subiendo
         val vertical = if (partida.nave) partida.ola.velocidadVertical else (if (subiendo) 1f else -1f) * partida.velocidadDeLaOla
-        val angulo = atan2(vertical * alto, ciclo.mundo.velocidad * ancho)
+        val angulo = if (partida.nave) atan2(vertical * alto, ciclo.mundo.velocidad * ancho) else 0f
+        val visibleDelRastro = if (partida.nave) 0.22f else 1f
         val ca = cos(angulo)
         val sa = sin(angulo)
         val conHalo = nivelDeCalidad < 2
@@ -2467,10 +2485,10 @@ class JuegoGdx(
             val y = rastro[i] * alto
             val fade = 1f - i.toFloat() / PUNTOS_DEL_RASTRO
             if (conHalo) {
-                formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.25f * fade * a)
+                formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.25f * fade * a * visibleDelRastro)
                 formas.rectLine(ax, ay, x, y, 9f * d)
             }
-            formas.setColor(0.8f, 1f, 1f, 0.95f * fade * a)
+            formas.setColor(0.8f, 1f, 1f, 0.95f * fade * a * visibleDelRastro)
             formas.rectLine(ax, ay, x, y, 2.4f * d)
             ax = x
             ay = y
@@ -2490,8 +2508,15 @@ class JuegoGdx(
                 1f, 1f, 1f, a, 1.0f * d,
             )
             if (subiendo) {
-                formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.8f * a)
-                formas.triangle(cx - ux - vx * 0.5f, cy - uy - vy * 0.5f, cx - ux + vx * 0.5f, cy - uy + vy * 0.5f, cx - ux * 2.2f, cy - uy * 2.2f)
+                val titileo = 1f + 0.18f * sin(reloj * 55f)
+                val bx = cx - ux * 1.28f
+                val by = cy - uy * 1.28f
+                val largo = lado * 0.95f * titileo
+                val anchoLlama = lado * 0.3f
+                formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.85f * a)
+                formas.triangle(bx + vx * anchoLlama / lado, by + vy * anchoLlama / lado, bx - vx * anchoLlama / lado, by - vy * anchoLlama / lado, bx - ux * largo / lado, by - uy * largo / lado)
+                formas.setColor(1f, 0.95f, 0.55f, 0.9f * a)
+                formas.triangle(bx + vx * anchoLlama * 0.5f / lado, by + vy * anchoLlama * 0.5f / lado, bx - vx * anchoLlama * 0.5f / lado, by - vy * anchoLlama * 0.5f / lado, bx - ux * largo * 0.55f / lado, by - uy * largo * 0.55f / lado)
             }
             val aura = tam * 4f
             encolarBrillo(false, cx - aura / 2f, cy - aura / 2f, aura, aura, CIAN_R, CIAN_G, CIAN_B, 0.3f * a)
@@ -3214,29 +3239,21 @@ class JuegoGdx(
         val baseY = cy - signo * u * 0.55f
         val cabezaY = baseY + signo * u * 1.95f
         val rojo = 0.85f + 0.15f * aplastado
-        val dibMonigote = Dibujos.de("stickman")
+        val planeando = m.planeando && !m.enSuelo
+        aperturaDeLaCapa = FiguraDelMonigote.avanzarApertura(aperturaDeLaCapa, planeando, Gdx.graphics.deltaTime.coerceAtMost(0.1f))
+        val apertura = FiguraDelMonigote.suavizado(aperturaDeLaCapa)
         val altoMonigote = alto * 0.125f * (1f - 0.2f * aplastado) * (1f + 0.04f * latido)
-        val anchoMonigote = altoMonigote * dibMonigote.ancho / dibMonigote.alto * (1f + 0.3f * aplastado)
+        val anchoMonigote = alto * 0.125f * (1f + 0.3f * aplastado) * 0.75f
         val rebote = if (m.enSuelo) (abs(paso) - 0.64f) * u * 0.1f else 0f
-        val inclinacion = if (m.planeando && !m.enSuelo) 0.18f * signo else paso * 0.045f * signo
+        val inclinacion = FiguraDelMonigote.ANGULO_DEL_PLANEO * apertura * signo + (if (planeando) 0f else paso * 0.045f * signo) * (1f - apertura)
         val centroY = baseY + signo * altoMonigote / 2f + rebote
-        dibujarDibujo(
-            dibMonigote, cx, centroY, anchoMonigote, altoMonigote, inclinacion, m.invertido, 31, false,
-            VERDE_R, VERDE_G, VERDE_B, 0.14f * a, 3.4f * d,
-            1f, rojo, rojo, a, 1.0f * d,
-            1f - 0.025f * abs(paso), 1f + 0.03f * abs(paso), 0f, 0f, ritmoVisual.reloj, paso * 0.7f,
-        )
-        if (m.planeando && !m.enSuelo) {
-            formas.setColor(1f, 1f, 1f, 0.5f * a)
-            trazo(cx - anchoMonigote * 0.9f, centroY + signo * altoMonigote * 0.55f, cx + anchoMonigote * 0.9f, centroY + signo * altoMonigote * 0.55f, 1.8f * d)
-        }
+        val ky = altoMonigote / FiguraDelMonigote.ALTO_TOTAL
+        val kx = ky * (1f + 0.3f * aplastado) / (1f - 0.2f * aplastado)
+        val pechoY = centroY - signo * FiguraDelMonigote.CENTRO_Y * ky
+        dibujarFiguraDelMonigote(cx, pechoY, kx, ky, inclinacion * signo, signo, apertura, paso, rojo, a, d)
         val xMochila = cx - anchoMonigote * 0.4f
         val yMochila = centroY + signo * altoMonigote * 0.1f
         val largoMochila = altoMonigote * 0.26f
-        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.85f * a)
-        formas.rectLine(xMochila, yMochila - largoMochila / 2f, xMochila, yMochila + largoMochila / 2f, anchoMonigote * 0.17f)
-        formas.setColor(1f, 0.9f, 0.7f, 0.9f * a)
-        trazo(xMochila - anchoMonigote * 0.06f, yMochila - largoMochila * 0.25f, xMochila - anchoMonigote * 0.06f, yMochila + largoMochila * 0.25f, 1.4f * d)
         if (m.propulsando) {
             val sentido = -signo
             val pie = yMochila + sentido * largoMochila / 2f
@@ -3270,6 +3287,85 @@ class JuegoGdx(
     }
 
     private fun centroDelAura(a: Float, b: Float): Float = (a + b) / 2f
+
+    private fun colocarFigura(xs: FloatArray, ys: FloatArray, n: Int, cx: Float, cy: Float, kx: Float, ky: Float, ca: Float, sa: Float, signo: Float) {
+        if (verticesX.size < n) {
+            verticesX = FloatArray(n)
+            verticesY = FloatArray(n)
+        }
+        for (i in 0 until n) {
+            val rx = xs[i] * ca - ys[i] * sa
+            val ry = xs[i] * sa + ys[i] * ca
+            verticesX[i] = cx + rx * kx
+            verticesY[i] = cy - signo * ry * ky
+        }
+    }
+
+    private fun dibujarFiguraDelMonigote(cx: Float, cy: Float, kx: Float, ky: Float, angulo: Float, signo: Float, apertura: Float, paso: Float, rojo: Float, a: Float, d: Float) {
+        val ca = cos(angulo)
+        val sa = sin(angulo)
+        val n = FiguraDelMonigote.PUNTOS_DE_LA_CAPA
+        FiguraDelMonigote.mezclar(apertura, FiguraDelMonigote.mochilaX, FiguraDelMonigote.capaX, figuraX, n)
+        FiguraDelMonigote.mezclar(apertura, FiguraDelMonigote.mochilaY, FiguraDelMonigote.capaY, figuraY, n)
+        if (apertura > 0.02f) {
+            for (i in 0 until n) figuraY[i] += sin(reloj * 9f + figuraX[i] * 0.22f) * 1.6f * apertura * min(1f, -figuraX[i] / 30f).coerceAtLeast(0f)
+        }
+        colocarFigura(figuraX, figuraY, n, cx, cy, kx, ky, ca, sa, signo)
+        var mx = 0f
+        var my = 0f
+        for (i in 0 until n) {
+            mx += verticesX[i]
+            my += verticesY[i]
+        }
+        mx /= n
+        my /= n
+        formas.setColor(NARANJA_R, NARANJA_G, NARANJA_B, 0.45f * a)
+        for (i in 0 until n) {
+            val j = if (i + 1 == n) 0 else i + 1
+            formas.triangle(mx, my, verticesX[i], verticesY[i], verticesX[j], verticesY[j])
+        }
+        trazarVertices(n, 1.5f * d, NARANJA_R, 0.85f, 0.55f, 0.95f * a, true)
+        if (apertura < 0.98f) {
+            val f = 1f - apertura
+            val ex = FiguraDelMonigote.solapaX
+            val ey = FiguraDelMonigote.solapaY
+            colocarFigura(ex, ey, 2, cx, cy, kx, ky, ca, sa, signo)
+            trazarVertices(2, 1.2f * d, 1f, 0.9f, 0.7f, 0.8f * f * a)
+            figuraX[0] = FiguraDelMonigote.broche[0]
+            figuraX[1] = FiguraDelMonigote.broche[2]
+            figuraY[0] = FiguraDelMonigote.broche[1]
+            figuraY[1] = FiguraDelMonigote.broche[3]
+            colocarFigura(figuraX, figuraY, 2, cx, cy, kx, ky, ca, sa, signo)
+            trazarVertices(2, 1.2f * d, 1f, 0.9f, 0.7f, 0.8f * f * a)
+        }
+        if (apertura > 0.02f) {
+            colocarFigura(FiguraDelMonigote.pliegueAX, FiguraDelMonigote.pliegueAY, 2, cx, cy, kx, ky, ca, sa, signo)
+            trazarVertices(2, 1.1f * d, 1f, 0.9f, 0.7f, 0.6f * apertura * a)
+            colocarFigura(FiguraDelMonigote.pliegueBX, FiguraDelMonigote.pliegueBY, 2, cx, cy, kx, ky, ca, sa, signo)
+            trazarVertices(2, 1.1f * d, 1f, 0.9f, 0.7f, 0.6f * apertura * a)
+        }
+        for (pasada in 0 until 2) {
+            val grosor = if (pasada == 0) 5.4f * d else 1.6f * d
+            val r = if (pasada == 0) VERDE_R else 1f
+            val g = if (pasada == 0) VERDE_G else rojo
+            val b = if (pasada == 0) VERDE_B else rojo
+            val alfa = (if (pasada == 0) 0.14f else 1f) * a
+            colocarFigura(FiguraDelMonigote.cabezaX, FiguraDelMonigote.cabezaY, FiguraDelMonigote.PUNTOS_DE_LA_CABEZA, cx, cy, kx, ky, ca, sa, signo)
+            trazarVertices(FiguraDelMonigote.PUNTOS_DE_LA_CABEZA, grosor, r, g, b, alfa, true)
+            figuraX[0] = FiguraDelMonigote.cuerpoReposo[0]
+            figuraY[0] = FiguraDelMonigote.cuerpoReposo[1]
+            figuraX[1] = FiguraDelMonigote.cuerpoReposo[2]
+            figuraY[1] = FiguraDelMonigote.cuerpoReposo[3]
+            colocarFigura(figuraX, figuraY, 2, cx, cy, kx, ky, ca, sa, signo)
+            trazarVertices(2, grosor, r, g, b, alfa)
+            for (miembro in 0 until 4) {
+                val balanceo = paso * 0.7f * (if (miembro == FiguraDelMonigote.PIERNA_A || miembro == FiguraDelMonigote.BRAZO_B) 1f else -1f)
+                FiguraDelMonigote.mezclarMiembro(apertura, miembro, balanceo, figuraX, figuraY)
+                colocarFigura(figuraX, figuraY, FiguraDelMonigote.MUESTRAS_DE_MIEMBRO, cx, cy, kx, ky, ca, sa, signo)
+                trazarVertices(FiguraDelMonigote.MUESTRAS_DE_MIEMBRO, grosor, r, g, b, alfa)
+            }
+        }
+    }
 
     private fun dibujarPortal() {
         if (!partida.hayPortal) return
@@ -4398,6 +4494,7 @@ class JuegoGdx(
         const val TEXTO_VER_LA_CANCION = "Ver la canción"
         const val TEXTO_BUSCAR_ACTUALIZACION = "Buscar actualización"
         const val ALFA_DEL_FONDO_EN_EL_MENU = 0.2f
+        const val LUZ_DE_LAS_LINEAS = 0.55f
         val GRIS_DE_TEXTO = floatArrayOf(172f / 255f, 171f / 255f, 162f / 255f)
         val AMBAR_DE_LISTA = floatArrayOf(1f, 0.75f, 0.25f)
         val COLORES_DE_LISTA = arrayOf(
