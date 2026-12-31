@@ -14,12 +14,12 @@ object GrupoDeRitmo {
     const val BPM_MINIMO = 70f
     const val BPM_MAXIMO = 140f
     const val BPM_DE_REFERENCIA = 105f
-    const val NOTAS_POR_SEGUNDO_DE_REFERENCIA = 2f
+    const val NOTAS_POR_SEGUNDO_DE_REFERENCIA = 6f
     const val NOTAS_MINIMAS = 12
     const val PORCENTAJE_MINIMO = 20
-    const val LIMITE_TRANQUILA = 0.75f
-    const val LIMITE_MEDIA = 1.05f
-    const val LIMITE_RAPIDA = 1.4f
+    const val LIMITE_TRANQUILA = 0.8f
+    const val LIMITE_MEDIA = 1.2f
+    const val LIMITE_RAPIDA = 1.55f
 
     fun nombre(grupo: Int): String = if (grupo in 0 until CANTIDAD) NOMBRES[grupo] else ""
 
