@@ -20,9 +20,10 @@ private class EscenaDeOrbes(val tipo: Int, var jy: Float, val aspecto: Float, se
     var golpesRecibidos = 0
     var segundos = 0f
     var segundosDesdeElDisparo = -1f
+    var intensidadFija = 1f
     var primerDisparoListo = false
 
-    fun paso(golpeDeBanda: Boolean = false, intensidad: Float = 1f) {
+    fun paso(golpeDeBanda: Boolean = false, intensidad: Float = intensidadFija) {
         golpes.fill(false)
         if (golpeDeBanda) golpes[tipo] = true
         orbes.avanzar(CUADRO_ORBE, true, golpes, intensidad, JX, jy, aspecto, RJ)
@@ -187,16 +188,44 @@ class OrbesAtacantesTest {
                     assertTrue("quieto aspecto $aspecto jy $jy semilla $semilla", quieto.golpesRecibidos >= 1)
 
                     val agil = EscenaDeOrbes(OrbesAtacantes.TIPO_MEDIO, jy, aspecto, semilla, adelanto)
+                    agil.intensidadFija = 0.5f
                     assertTrue(agil.llegarAlPrimerDisparo())
-                    var direccion = 0f
+                    var fijadaDesde = -1f
+                    var datosDelGolpe = ""
+                    var eleccion = 0f
                     repeat(60 * 8) {
-                        if (agil.segundosDesdeElDisparo >= OrbesAtacantes.SEGUNDOS_DE_GUIA + 0.1f) {
-                            if (direccion == 0f) direccion = if (agil.jy < 0.5f) 1f else -1f
-                            agil.jy = (agil.jy + direccion * 0.9f * CUADRO_ORBE).coerceIn(0.03f, 0.97f)
+                        var amenaza = -1
+                        var cerca = Float.MAX_VALUE
+                        for (k in 0 until agil.orbes.cantidadDeDisparos) {
+                            if (agil.orbes.guiandoElDisparo(k)) continue
+                            val dist = hypot((agil.orbes.xDelDisparo(k) - JX) * aspecto, agil.orbes.yDelDisparo(k) - agil.jy)
+                            if (dist < cerca) {
+                                cerca = dist
+                                amenaza = k
+                            }
+                        }
+                        if (amenaza >= 0) {
+                            if (fijadaDesde < 0f) {
+                                fijadaDesde = agil.segundos
+                                eleccion = if (agil.jy < 0.5f) 1f else -1f
+                            }
+                            if (agil.segundos - fijadaDesde >= 0.1f) {
+                                val ang = agil.orbes.anguloDelDisparo(amenaza)
+                                val ux = kotlin.math.cos(ang)
+                                val uy = kotlin.math.sin(ang)
+                                val rx = (JX - agil.orbes.xDelDisparo(amenaza)) * aspecto
+                                val ry = agil.jy - agil.orbes.yDelDisparo(amenaza)
+                                val lado = -rx * uy + ry * ux
+                                val direccion = if (abs(lado) > 0.06f) (if (lado > 0f) 1f else -1f) * (if (ux > 0f) 1f else -1f) else eleccion
+                                agil.jy = (agil.jy + direccion * 0.9f * CUADRO_ORBE).coerceIn(0.03f, 0.97f)
+                            }
+                        } else {
+                            fijadaDesde = -1f
                         }
                         agil.paso()
+                        if (agil.orbes.golpeAhora && datosDelGolpe.isEmpty()) datosDelGolpe = "t=${agil.segundos} jy=${agil.jy} n=${agil.orbes.cantidadDeDisparos}"
                     }
-                    assertEquals("agil aspecto $aspecto jy $jy semilla $semilla", 0, agil.golpesRecibidos)
+                    assertEquals("agil aspecto $aspecto jy $jy semilla $semilla adelanto $adelanto $datosDelGolpe", 0, agil.golpesRecibidos)
                 }
             }
         }

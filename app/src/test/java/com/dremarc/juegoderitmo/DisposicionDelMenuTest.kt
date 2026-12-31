@@ -123,7 +123,7 @@ class DisposicionDelMenuTest {
                 lay.ajustes()
                 val etiqueta = "r$relacion dp$dp d$d m$margen mus$musica acc$accion sin$sincro f$f"
                 revisar(lay, DisposicionDelMenu.PRIMERO_DE_AJUSTES, DisposicionDelMenu.ULTIMO_DE_AJUSTES, ruta, etiqueta)
-                val bases = intArrayOf(DisposicionDelMenu.FILA_SILENCIO, DisposicionDelMenu.FILA_CAPTURADOR, DisposicionDelMenu.FILA_SINCRONIA, DisposicionDelMenu.FILA_ACTUALIZACION)
+                val bases = intArrayOf(DisposicionDelMenu.FILA_SILENCIO, DisposicionDelMenu.FILA_CAPTURADOR, DisposicionDelMenu.FILA_SINCRONIA, DisposicionDelMenu.FILA_ACTUALIZACION, DisposicionDelMenu.FILA_ZEN)
                 for (b in bases) assertTrue("$etiqueta fila $b", lay.visible[b] && lay.visible[b + 3])
                 assertEquals(etiqueta, musica, lay.visible[DisposicionDelMenu.FILA_MUSICA])
                 assertEquals(etiqueta, sincro, lay.visible[DisposicionDelMenu.FILA_SINCRONIA + 4] && lay.visible[DisposicionDelMenu.FILA_SINCRONIA + 6])

@@ -1246,7 +1246,7 @@ class PartidaTest {
             maxOrbes = max(maxOrbes, o.cantidadDeOrbes)
             for (i in 0 until o.cantidadDeOrbes) tipos.add(o.tipoDelOrbe(i))
             assertTrue(o.cantidadDeDisparos <= OrbesAtacantes.CAPACIDAD_DE_DISPAROS)
-            if (banco.partida.modo.escena != Escena.ORBE) assertEquals(0, o.cantidadDeOrbes)
+            if (banco.partida.modo.escena != Escena.ORBE && banco.partida.modo.escena != Escena.OLA) assertEquals(0, o.cantidadDeOrbes)
         }
         assertTrue("disparos ${b.partida.orbes.disparosTotales}", b.partida.orbes.disparosTotales > 0)
         assertTrue(maxOrbes in 1..OrbesAtacantes.MAXIMO_DE_ORBES)
