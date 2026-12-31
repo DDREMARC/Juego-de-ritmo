@@ -388,4 +388,16 @@ class OrbesAtacantesTest {
             assertTrue("aspecto $aspecto jy $jy semilla $semilla", e.golpesRecibidos > golpes || ultimaX < 0.05f || ultimaX > 1f || frames >= 60 * 40)
         }
     }
+
+    @Test fun `quitar un solo disparo deja los demas y quitar un orbe deja los otros orbes`() {
+        val e = EscenaDeOrbes(0, 0.5f, 2.2f)
+        assertTrue(e.llegarAlPrimerDisparo())
+        val antes = e.orbes.cantidadDeDisparos
+        val orbesAntes = e.orbes.cantidadDeOrbes
+        e.orbes.quitarElDisparo(0)
+        assertEquals(antes - 1, e.orbes.cantidadDeDisparos)
+        assertEquals(orbesAntes, e.orbes.cantidadDeOrbes)
+        e.orbes.quitarElOrbe(0)
+        assertEquals(orbesAntes - 1, e.orbes.cantidadDeOrbes)
+    }
 }

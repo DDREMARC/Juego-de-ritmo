@@ -207,4 +207,19 @@ class BalasDeLaNaveTest {
         b.avanzar(10f, 0.2f, 0.5f, Ola.RADIO_GRANDE, 2.2f)
         assertEquals(0, b.cantidad)
     }
+
+    @Test fun `quitar una compuerta deja las demas en su sitio`() {
+        val sim = SimulacionDeNave(3, 0.8f, 1f)
+        var guardia = 0
+        while (sim.balas.cantidad < 2 && guardia < 600) {
+            sim.correr(0.5f)
+            guardia++
+        }
+        assertTrue(sim.balas.cantidad >= 2)
+        val n = sim.balas.cantidad
+        val idDeLaOtra = sim.balas.id(1)
+        sim.balas.quitar(0)
+        assertEquals(n - 1, sim.balas.cantidad)
+        assertEquals(idDeLaOtra, sim.balas.id(0))
+    }
 }

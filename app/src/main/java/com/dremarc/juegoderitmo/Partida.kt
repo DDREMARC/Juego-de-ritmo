@@ -1247,23 +1247,23 @@ class Partida(
             if (balas.resuelta(i)) continue
             val dx = (balas.x(i) - x) * aspecto
             if (balas.hayBajaEn(i) && hypot(dx, balas.yBaja(i) - y) < radio + BalasDeLaNave.RADIO_BALA) {
-                balas.reiniciar()
+                balas.quitar(i)
                 return true
             }
             if (balas.hayAltaEn(i) && hypot(dx, balas.yAlta(i) - y) < radio + BalasDeLaNave.RADIO_BALA) {
-                balas.reiniciar()
+                balas.quitar(i)
                 return true
             }
         }
         for (i in 0 until orbes.cantidadDeOrbes) {
             if (hypot((orbes.xDelOrbe(i) - x) * aspecto, orbes.yDelOrbe(i) - y) < radio + OrbesAtacantes.RADIO_DEL_ORBE) {
-                orbes.despejar()
+                orbes.quitarElOrbe(i)
                 return true
             }
         }
         for (i in 0 until orbes.cantidadDeDisparos) {
             if (hypot((orbes.xDelDisparo(i) - x) * aspecto, orbes.yDelDisparo(i) - y) < radio + OrbesAtacantes.RADIO_DEL_ORBE) {
-                orbes.despejar()
+                orbes.quitarElDisparo(i)
                 return true
             }
         }

@@ -210,7 +210,7 @@ private fun seguirElCentro(b: Banco) {
     val p = b.partida
     val xMira = MundoLateral.X_JUGADOR + 0.03f
     val objetivo = (b.mundo.perfil.sueloEn(xMira) + b.mundo.perfil.techoEn(xMira)) / 2f
-    p.sostenido = (p.ola.y < objetivo) != p.ola.invertida
+    p.sostenido = (p.ola.y < objetivo) != (p.ola.invertida != p.caja.invertida)
 }
 
 private fun seguirElPasillo(b: Banco) {
@@ -222,7 +222,7 @@ private fun seguirElPasillo(b: Banco) {
     val alto = min(b.mundo.perfil.techoEn(MundoLateral.X_JUGADOR), b.mundo.perfil.techoEn(xMira + 0.03f)) - Ola.RADIO_GRANDE - 0.015f
     val objetivo = if (delHueco.isNaN()) delCentro else if (alto > bajo) delHueco.coerceIn(bajo, alto) else delCentro
     val proyectada = p.ola.y + p.ola.velocidadVertical * 0.12f
-    p.sostenido = (proyectada < objetivo) != p.ola.invertida
+    p.sostenido = (proyectada < objetivo) != (p.ola.invertida != p.caja.invertida)
 }
 
 class PartidaTest {
@@ -936,7 +936,7 @@ class PartidaTest {
         val p = b.partida
         if (!p.hayPortal || p.xDelPortal() - MundoLateral.X_JUGADOR >= 0.25f) return
         if (p.modo.enOla) {
-            p.sostenido = (p.ola.y < p.yDelPortal) != p.ola.invertida
+            p.sostenido = (p.ola.y < p.yDelPortal) != (p.ola.invertida != p.caja.invertida)
         } else if (p.modo.enMonigote) {
             val restante = (p.xDelPortal() - MundoLateral.X_JUGADOR) / b.mundo.velocidad
             if (restante < 0.40f && restante > 0.30f) p.saltar()

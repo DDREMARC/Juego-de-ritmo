@@ -108,6 +108,11 @@ class BalasDeLaNave(semilla: Int = 0x3C1F7A55) {
         cantidad = escritas
     }
 
+    fun quitar(i: Int) {
+        for (k in i until cantidad - 1) copiar(k + 1, k)
+        cantidad--
+    }
+
     private fun copiar(de: Int, a: Int) {
         mundoX[a] = mundoX[de]
         xs[a] = xs[de]

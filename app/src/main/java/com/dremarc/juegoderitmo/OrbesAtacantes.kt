@@ -284,7 +284,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         }
     }
 
-    private fun quitarElOrbe(i: Int) {
+    fun quitarElOrbe(i: Int) {
         for (k in i until cantidadDeOrbes - 1) {
             tipos[k] = tipos[k + 1]
             fases[k] = fases[k + 1]
@@ -500,7 +500,7 @@ class OrbesAtacantes(semilla: Int = 0x51D3A7C9) {
         }
     }
 
-    private fun quitarElDisparo(d: Int) {
+    fun quitarElDisparo(d: Int) {
         val ultimo = cantidadDeDisparos - 1
         if (d != ultimo) {
             tiposDeDisparo[d] = tiposDeDisparo[ultimo]
