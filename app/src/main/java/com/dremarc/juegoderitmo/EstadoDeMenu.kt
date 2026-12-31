@@ -5,11 +5,30 @@ import kotlin.math.min
 
 enum class Pantalla { MENU, SALIENDO, JUEGO, FIN }
 
+enum class PaginaDelMenu { PRINCIPAL, AJUSTES }
+
 class EstadoDeMenu {
     var pantalla = Pantalla.MENU
         private set
     var visibilidad = 1f
         private set
+    var pagina = PaginaDelMenu.PRINCIPAL
+        private set
+
+    val enAjustes: Boolean
+        get() = pantalla == Pantalla.MENU && pagina == PaginaDelMenu.AJUSTES
+
+    fun abrirAjustes(): Boolean {
+        if (pantalla != Pantalla.MENU || pagina == PaginaDelMenu.AJUSTES) return false
+        pagina = PaginaDelMenu.AJUSTES
+        return true
+    }
+
+    fun cerrarAjustes(): Boolean {
+        if (pagina != PaginaDelMenu.AJUSTES) return false
+        pagina = PaginaDelMenu.PRINCIPAL
+        return true
+    }
 
     val aceptaToques: Boolean
         get() = (pantalla == Pantalla.MENU || pantalla == Pantalla.FIN) && visibilidad >= 0.95f
@@ -20,18 +39,21 @@ class EstadoDeMenu {
     fun jugar(): Boolean {
         if (pantalla != Pantalla.MENU && pantalla != Pantalla.FIN) return false
         pantalla = Pantalla.SALIENDO
+        pagina = PaginaDelMenu.PRINCIPAL
         return true
     }
 
     fun irAlMenu(): Boolean {
         if (pantalla != Pantalla.FIN) return false
         pantalla = Pantalla.MENU
+        pagina = PaginaDelMenu.PRINCIPAL
         return true
     }
 
     fun salirDelJuego(): Boolean {
         if (pantalla != Pantalla.JUEGO) return false
         pantalla = Pantalla.MENU
+        pagina = PaginaDelMenu.PRINCIPAL
         visibilidad = 0f
         return true
     }

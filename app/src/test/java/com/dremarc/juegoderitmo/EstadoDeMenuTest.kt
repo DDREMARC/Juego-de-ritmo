@@ -79,3 +79,36 @@ class EstadoDeMenuTest {
         assertFalse(m.jugar())
     }
 }
+
+class PaginaDelMenuTest {
+    @Test fun `empieza en la pagina principal`() {
+        val m = EstadoDeMenu()
+        assertEquals(PaginaDelMenu.PRINCIPAL, m.pagina)
+        assertFalse(m.enAjustes)
+    }
+
+    @Test fun `abre y cierra los ajustes`() {
+        val m = EstadoDeMenu()
+        assertTrue(m.abrirAjustes())
+        assertTrue(m.enAjustes)
+        assertFalse(m.abrirAjustes())
+        assertTrue(m.cerrarAjustes())
+        assertFalse(m.enAjustes)
+        assertFalse(m.cerrarAjustes())
+    }
+
+    @Test fun `jugar vuelve a la pagina principal`() {
+        val m = EstadoDeMenu()
+        m.abrirAjustes()
+        assertTrue(m.jugar())
+        assertEquals(PaginaDelMenu.PRINCIPAL, m.pagina)
+        assertFalse(m.enAjustes)
+    }
+
+    @Test fun `no se abren los ajustes jugando`() {
+        val m = EstadoDeMenu()
+        m.jugar()
+        while (m.pantalla == Pantalla.SALIENDO) m.avanzar(0.1f, FaseDePartida.CALMA)
+        assertFalse(m.abrirAjustes())
+    }
+}
