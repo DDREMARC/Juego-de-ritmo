@@ -32,7 +32,7 @@ object TextosDelManual {
 
     const val CUATRO = "Piano: cuatro teclas"
     const val CUATRO_1_T = "Subiendo el volumen"
-    const val CUATRO_1 = "Si juegas bien te lo ofrece: pulsa las tres teclas a la vez."
+    const val CUATRO_1 = "Si juegas bien, el juego te lo ofrece solo: sube el volumen y sale la cuarta tecla."
     const val CUATRO_2_T = "Se divide"
     const val CUATRO_2 = "La tecla del medio se parte en dos y ya tienes cuatro."
     const val CUATRO_3_T = "Dos dedos"
