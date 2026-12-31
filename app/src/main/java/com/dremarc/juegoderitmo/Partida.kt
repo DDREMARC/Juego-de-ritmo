@@ -1123,7 +1123,7 @@ class Partida(
     private fun seguirLaEscena(reentrada: Boolean = false) {
         val escena = modo.escena
         if (escena == escenaAnterior) {
-            if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(jugadorY)
+            if (escena == Escena.OLA && modo.transitando) ola.y = dentroDelPasillo(CENTRO_DE_ENTRADA_DE_LA_OLA)
             return
         }
         reiniciarLasBalas()
@@ -1135,7 +1135,7 @@ class Partida(
             ola.reiniciar()
             ola.inercia = nave
             segundosParaElGiro = PRIMER_GIRO_MIN + PRIMER_GIRO_EXTRA * azar()
-            ola.y = dentroDelPasillo(jugadorY)
+            ola.y = dentroDelPasillo(CENTRO_DE_ENTRADA_DE_LA_OLA)
         } else if (escenaAnterior == Escena.OLA) {
             jugadorY = ola.y
             objetivoY = ola.y
@@ -2646,6 +2646,7 @@ class Partida(
         private const val MS_DE_GRACIA_AL_ENTRAR_EN_OLA = 1200.0
         private const val MS_ENTRE_ACIERTOS_EN_OLA = 200.0
         private const val MARGEN_AL_ENTRAR_EN_OLA = 0.06f
+        private const val CENTRO_DE_ENTRADA_DE_LA_OLA = 0.5f
         const val ANTICIPO_DE_NOTAS_MS = 1800.0
         const val GRIETAS_POR_VERTICE = 3
         const val GRIETAS_DE_VIDA_COMPLETA = (MAXIMO_DE_VERTICES - VERTICES_PARA_PERDER) * GRIETAS_POR_VERTICE
