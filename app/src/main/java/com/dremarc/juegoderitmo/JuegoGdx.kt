@@ -107,6 +107,8 @@ class JuegoGdx(
     private val espectroDeBarras = FloatArray(DetectorDeGolpes.PUNTOS_DE_ESPECTRO)
     private val nivelesDelZoom = FloatArray(3)
     private lateinit var formas: ShapeRenderer
+    private lateinit var pintorDeOrbes: PintorDeOrbes
+    private var zen = false
     private lateinit var lote: SpriteBatch
     private lateinit var fuenteTitulo: BitmapFont
     private lateinit var fuenteCuerpo: BitmapFont
@@ -407,6 +409,7 @@ class JuegoGdx(
     override fun create() {
         camara = OrthographicCamera()
         formas = ShapeRenderer()
+        pintorDeOrbes = PintorDeOrbes(formas) { x, y, w, h, r, g, b, a -> encolarBrillo(false, x, y, w, h, r, g, b, a) }
         lote = SpriteBatch()
         crearFuentes()
         crearBrillo()
@@ -418,6 +421,8 @@ class JuegoGdx(
         ciclo = CicloDelMundo(oido, hayMusica, volumen)
         ciclo.puente = puente
         partida = ciclo.partida
+        zen = Gdx.app.getPreferences(PREFERENCIAS_DEL_JUEGO).getBoolean(CLAVE_DEL_ZEN, false)
+        partida.zen = zen
         partida.alCambiarElHistorial = { puente.guardarHistorialDeModos(it) }
         partida.entrar(puente.historialDeModos)
         records.cargar()
@@ -588,12 +593,14 @@ class JuegoGdx(
                     }
                 }
             }
-            corridaParaRecord.avanzar(partida.segundosJugados, identificadaParaRecord, claveParaRecord, duracionParaRecord, partida.modoParaRecord, partida.puntos, max(partida.rachaActual, partida.notas.racha), tituloParaRecord, records)
-            if (corridaParaRecord.consumirCierre()) {
-                records.guardar()
-                recordsSucios = true
+            if (!zen) {
+                corridaParaRecord.avanzar(partida.segundosJugados, identificadaParaRecord, claveParaRecord, duracionParaRecord, partida.modoParaRecord, partida.puntos, max(partida.rachaActual, partida.notas.racha), tituloParaRecord, records)
+                if (corridaParaRecord.consumirCierre()) {
+                    records.guardar()
+                    recordsSucios = true
+                }
             }
-            if (partida.fase == FaseDePartida.JUGANDO && corridaParaRecord.superoElRecord(records, partida.puntos)) recordSuperado = true
+            if (!zen && partida.fase == FaseDePartida.JUGANDO && corridaParaRecord.superoElRecord(records, partida.puntos)) recordSuperado = true
         }
         avanzarElRitmoVisual(segundos)
         marcaDelCuadroNanos = nanosDelCuadro
@@ -1363,6 +1370,7 @@ class JuegoGdx(
                 B_SINCRO_MAS -> puente.ajustarSincronia(10)
                 B_MUSICA -> puente.pedirAccesoALaMusica()
                 B_CAPTURADOR -> puente.fijarModoCapturador(!puente.modoCapturador)
+                B_ZEN -> alternarElZen()
                 B_SILENCIO -> {
                     val nuevo = !puente.silencioJugando
                     puente.fijarSilencioJugando(nuevo)
@@ -1515,6 +1523,14 @@ class JuegoGdx(
         fijarTexto(base + 3, control, fuenteCuerpo, fuentePequena)
     }
 
+    private fun alternarElZen() {
+        zen = !zen
+        partida.zen = zen
+        val preferencias = Gdx.app.getPreferences(PREFERENCIAS_DEL_JUEGO)
+        preferencias.putBoolean(CLAVE_DEL_ZEN, zen)
+        preferencias.flush()
+    }
+
     private fun construirLosAjustes(subida: Float) {
         configurarElMenu()
         val L = DisposicionDelMenu
@@ -1554,6 +1570,8 @@ class JuegoGdx(
         }
         if (!puente.accesoALaMusica) fijarFila(L.FILA_MUSICA, TEXTO_VER_LA_CANCION, TEXTO_AYUDA_MUSICA, TEXTO_ACTIVAR)
         fijarFila(L.FILA_ACTUALIZACION, TEXTO_ACTUALIZACION, textoDeAyudaDeActualizacion, TEXTO_BUSCAR)
+        fijarTexto(L.FILA_ZEN + 1, TEXTO_MODO_ZEN, fuenteCuerpo, fuentePequena)
+        fijarTexto(L.FILA_ZEN + 3, if (zen) TEXTO_ENCENDIDO else TEXTO_APAGADO, fuenteCuerpo, fuentePequena)
         if (idDeAccion != 0) fijarTexto(L.FILA_ACTUALIZACION + 4, if (idDeAccion == B_DESCARGAR) "Descargar" else "Instalar", fuenteCuerpo, fuentePequena)
         if (textoDelAvisoDelMenu.isNotEmpty()) fijarTexto(L.AVISO, textoDelAvisoDelMenu, fuentePequena, null) else sinTexto(L.AVISO)
         lay.ajustes()
@@ -1569,6 +1587,7 @@ class JuegoGdx(
         if (!puente.accesoALaMusica) botonDeSlot(B_MUSICA, L.FILA_MUSICA + 3, subida)
         botonDeSlot(B_BUSCAR, L.FILA_ACTUALIZACION + 3, subida, ocupado)
         if (idDeAccion != 0) botonDeSlot(idDeAccion, L.FILA_ACTUALIZACION + 4, subida)
+        botonDeSlot(B_ZEN, L.FILA_ZEN + 3, subida)
     }
 
     private fun construirElManual() {
@@ -1879,8 +1898,8 @@ class JuegoGdx(
             val total = partida.segundosJugados.toInt()
             textoFinal = "Esquivadas: ${partida.esquivadas}   ·   Mejor racha: ${partida.mejorRachaFinal}" +
                 (if (partida.notas.aciertos + partida.notas.fallos > 0) "   ·   Notas: ${partida.notas.aciertos}" else "")
-            val resultadoDeRecord = corridaParaRecord.cerrarAlTerminar(records, partida.puntos)
-            if (corridaParaRecord.consumirCierre()) records.guardar()
+            val resultadoDeRecord = if (zen) null else corridaParaRecord.cerrarAlTerminar(records, partida.puntos)
+            if (!zen && corridaParaRecord.consumirCierre()) records.guardar()
             val c = corridaParaRecord
             if (c.hayUltima) {
                 textoDelFinalDeLaCancion = c.ultimaTitulo.ifEmpty { TEXTO_ESTA_CANCION }
@@ -2389,6 +2408,9 @@ class JuegoGdx(
         if (aOrbe > 0.01f) dibujarPoligono(cx, cy, aOrbe, d, e)
         if (aOla > 0.01f) dibujarTriangulo(cx, cy, aOla, d)
         if (aMonigote > 0.01f) dibujarMonigote(cx, cy, aMonigote, d)
+        val radioDelEstado = (if (mo > 0.5f) partida.ola.radio else Partida.R_JUGADOR) * alto
+        if (partida.efectos.alguno) pintorDeOrbes.estadoDelJugador(partida.efectos, cx, cy, radioDelEstado, reloj, alfa, d)
+        if (zen && alfa > 0.01f && e < 0.5f) pintorDeOrbes.ondasDeZen(cx, cy, radioDelEstado, reloj, alfa, d)
     }
 
     private fun encolarBrillo(destelloEnVezDeBrillo: Boolean, x: Float, y: Float, ancho: Float, alto: Float, r: Float, g: Float, b: Float, a: Float) {
@@ -2632,166 +2654,35 @@ class JuegoGdx(
     private fun dibujarOrbesAtacantes() {
         val o = partida.orbes
         if (o.cantidadDeOrbes == 0 && o.cantidadDeDisparos == 0) return
-        val v = max(0f, 1f - partida.modo.mezcla - partida.modo.mezclaOla - partida.modo.mezclaMonigote)
+        val v = max(0f, 1f - partida.modo.mezcla - partida.modo.mezclaMonigote)
         if (v < 0.01f) return
         val d = Gdx.graphics.density
-        for (i in 0 until o.cantidadDeOrbes) dibujarUnOrbeAtacante(o, i, v, d)
-        for (i in 0 until o.cantidadDeDisparos) {
-            when (o.tipoDelDisparo(i)) {
-                OrbesAtacantes.DISPARO_ANILLO -> dibujarElAnilloDeGraves(o, i, v, d)
-                OrbesAtacantes.DISPARO_DARDO -> dibujarUnDardo(o, i, v, d)
-                else -> dibujarUnaBalaAguda(o, i, v, d)
-            }
-        }
-    }
-
-    private fun dibujarUnOrbeAtacante(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
-        val tipo = o.tipoDelOrbe(i)
-        val cx = o.xDelOrbe(i) * ancho
-        val cy = o.yDelOrbe(i) * alto
-        val a = o.visibilidadDelOrbe(i) * v
-        val carga = o.cargaDelOrbe(i)
-        val cargando = o.faseDelOrbe(i) == OrbesAtacantes.FASE_CARGANDO
+        val jx = MundoLateral.X_JUGADOR * ancho
+        val jy = partida.yDelJugador * alto
         val r = OrbesAtacantes.RADIO_DEL_ORBE * alto
-        val latido = 1f + 0.12f * ciclo.mundo.pulso + (if (cargando) 0.25f * carga else 0f)
-        val cr: Float
-        val cg: Float
-        val cb: Float
-        when (tipo) {
-            OrbesAtacantes.TIPO_GRAVE -> { cr = VIOLETA_R; cg = VIOLETA_G; cb = VIOLETA_B }
-            OrbesAtacantes.TIPO_MEDIO -> { cr = AMBAR_R; cg = AMBAR_G; cb = AMBAR_B }
-            else -> { cr = CIAN_R; cg = CIAN_G; cb = CIAN_B }
-        }
-        formas.setColor(cr, cg, cb, 0.14f * a)
-        formas.circle(cx, cy, r * 1.7f * latido, 18)
-        val giro = reloj * (if (tipo == OrbesAtacantes.TIPO_AGUDO) 2.4f else if (tipo == OrbesAtacantes.TIPO_GRAVE) 0.5f else -1.1f)
-        when (tipo) {
-            OrbesAtacantes.TIPO_GRAVE -> {
-                val rr = r * 1.25f * latido
-                formas.setColor(cr, cg, cb, 0.95f * a)
-                for (k in 0 until 6) {
-                    val a0 = giro + k * 1.0471976f
-                    val a1 = a0 + 1.0471976f
-                    formas.rectLine(cx + cos(a0) * rr, cy + sin(a0) * rr, cx + cos(a1) * rr, cy + sin(a1) * rr, 3.2f * d)
-                }
-                formas.setColor(cr, cg, cb, 0.55f * a)
-                formas.circle(cx, cy, rr * 0.55f, 14)
-                formas.setColor(1f, 1f, 1f, 0.9f * a)
-                formas.circle(cx, cy, rr * 0.2f, 10)
-            }
-            OrbesAtacantes.TIPO_MEDIO -> {
-                val rr = r * 1.1f * latido
-                formas.setColor(cr, cg, cb, 0.95f * a)
-                for (k in 0 until 4) {
-                    val a0 = giro + k * 1.5707964f
-                    val a1 = a0 + 1.5707964f
-                    formas.rectLine(cx + cos(a0) * rr, cy + sin(a0) * rr, cx + cos(a1) * rr, cy + sin(a1) * rr, 2.6f * d)
-                }
-                formas.setColor(cr, cg, cb, 0.6f * a)
-                for (k in 0 until 4) {
-                    val a0 = giro + k * 1.5707964f
-                    formas.triangle(cx + cos(a0) * rr * 0.55f, cy + sin(a0) * rr * 0.55f, cx, cy, cx + cos(a0 + 1.5707964f) * rr * 0.55f, cy + sin(a0 + 1.5707964f) * rr * 0.55f)
-                }
-                formas.setColor(1f, 1f, 1f, 0.9f * a)
-                formas.circle(cx, cy, rr * 0.18f, 10)
-                if (cargando) {
-                    formas.setColor(cr, cg, cb, (0.2f + 0.5f * carga) * a)
-                    formas.rectLine(cx, cy, cx + (MundoLateral.X_JUGADOR - o.xDelOrbe(i)) * ancho, cy + (partida.yDelJugador - o.yDelOrbe(i)) * alto, 1.6f * d)
-                }
-            }
-            else -> {
-                val rr = r * 1.15f * latido
-                formas.setColor(cr, cg, cb, 0.95f * a)
-                for (k in 0 until 8) {
-                    val a0 = giro + k * 0.7853982f
-                    val largo = if (k % 2 == 0) rr else rr * 0.55f
-                    formas.triangle(
-                        cx + cos(a0) * largo, cy + sin(a0) * largo,
-                        cx + cos(a0 + 0.3f) * rr * 0.3f, cy + sin(a0 + 0.3f) * rr * 0.3f,
-                        cx + cos(a0 - 0.3f) * rr * 0.3f, cy + sin(a0 - 0.3f) * rr * 0.3f,
-                    )
-                }
-                formas.setColor(1f, 1f, 1f, 0.95f * a)
-                formas.circle(cx, cy, rr * 0.2f, 10)
-            }
-        }
-        if (cargando && tipo != OrbesAtacantes.TIPO_MEDIO) {
-            val hx = (MundoLateral.X_JUGADOR - o.xDelOrbe(i)) * ancho
-            val hy = (partida.yDelJugador - o.yDelOrbe(i)) * alto
+        for (i in 0 until o.cantidadDeOrbes) {
+            val tipo = o.tipoDelOrbe(i)
+            val cx = o.xDelOrbe(i) * ancho
+            val cy = o.yDelOrbe(i) * alto
+            val a = o.visibilidadDelOrbe(i) * v
+            val cargando = o.faseDelOrbe(i) == OrbesAtacantes.FASE_CARGANDO
+            val hx = jx - cx
+            val hy = jy - cy
             val hl = max(hypot(hx, hy), 1f)
-            val largo = r * (1.4f + 3.2f * carga)
-            formas.setColor(cr, cg, cb, (0.25f + 0.55f * carga) * a)
-            formas.rectLine(cx + hx / hl * r * 1.2f, cy + hy / hl * r * 1.2f, cx + hx / hl * largo, cy + hy / hl * largo, 2.2f * d)
+            pintorDeOrbes.orbe(tipo, cx, cy, r, a, o.cargaDelOrbe(i), cargando, hx / hl, hy / hl, reloj, d)
         }
-        if (cargando) {
-            formas.setColor(1f, 1f, 1f, 0.55f * (1f - carga) * a)
-            anilloLimpio(cx, cy, r * (1.2f + 2.2f * (1f - carga)), 2f * d)
-        }
-        encolarBrillo(false, cx - r * 3f, cy - r * 3f, r * 6f, r * 6f, cr, cg, cb, (0.3f + 0.25f * carga) * a)
-    }
-
-    private fun dibujarElAnilloDeGraves(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
-        val ox = o.origenXDelDisparo(i) * ancho
-        val oy = o.origenYDelDisparo(i) * alto
-        val radio = o.radioDelDisparo(i) * alto
-        if (radio < 1f) return
-        val centro = o.anguloDelDisparo(i)
-        val hueco = o.huecoDelDisparo(i)
-        val tramos = TRAMOS_DEL_ANILLO
-        val paso = 6.2831855f / tramos
-        var ax = ox + cos(0f) * radio
-        var ay = oy
-        for (k in 1..tramos) {
-            val t = k * paso
-            val x = ox + cos(t) * radio
-            val y = oy + sin(t) * radio
-            val medio = t - paso / 2f
-            val dentro = abs(atan2(sin(medio - centro), cos(medio - centro))) * o.radioDelDisparo(i) <= hueco
-            if (!dentro) {
-                formas.setColor(VIOLETA_R, VIOLETA_G, VIOLETA_B, 0.22f * v)
-                formas.rectLine(ax, ay, x, y, 11f * d)
-                formas.setColor(0.85f, 0.8f, 1f, 0.95f * v)
-                formas.rectLine(ax, ay, x, y, 3.2f * d)
+        for (i in 0 until o.cantidadDeDisparos) {
+            val x = o.xDelDisparo(i) * ancho
+            val y = o.yDelDisparo(i) * alto
+            when (o.tipoDelDisparo(i)) {
+                OrbesAtacantes.DISPARO_ANILLO -> pintorDeOrbes.anilloMorado(
+                    o.origenXDelDisparo(i) * ancho, o.origenYDelDisparo(i) * alto, o.radioDelDisparo(i) * alto,
+                    o.anguloDelDisparo(i), o.huecoDelDisparo(i), o.escalaDelDisparo(i), o.edadDelDisparo(i), v, alto, reloj, d,
+                )
+                OrbesAtacantes.DISPARO_DARDO -> pintorDeOrbes.bolaDeFuego(x, y, o.anguloDelDisparo(i), o.escalaDelDisparo(i), o.edadDelDisparo(i), v, alto, d)
+                else -> pintorDeOrbes.cristalDeHielo(x, y, o.anguloDelDisparo(i), o.escalaDelDisparo(i), o.edadDelDisparo(i), v, alto, d)
             }
-            ax = x
-            ay = y
         }
-        val abertura = hueco / o.radioDelDisparo(i)
-        formas.setColor(1f, 1f, 1f, 0.8f * v)
-        formas.circle(ox + cos(centro + abertura) * radio, oy + sin(centro + abertura) * radio, 4f * d, 8)
-        formas.circle(ox + cos(centro - abertura) * radio, oy + sin(centro - abertura) * radio, 4f * d, 8)
-    }
-
-    private fun dibujarUnDardo(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
-        val cx = o.xDelDisparo(i) * ancho
-        val cy = o.yDelDisparo(i) * alto
-        val ang = o.anguloDelDisparo(i)
-        val r = OrbesAtacantes.RADIO_DEL_DARDO * alto
-        val ca = cos(ang)
-        val sa = sin(ang)
-        val guiando = o.edadDelDisparo(i) < OrbesAtacantes.SEGUNDOS_DE_GUIA
-        formas.setColor(AMBAR_R, AMBAR_G, AMBAR_B, 0.25f * v)
-        formas.triangle(cx - ca * r * 4.5f - sa * r * 0.5f, cy - sa * r * 4.5f + ca * r * 0.5f, cx - ca * r * 4.5f + sa * r * 0.5f, cy - sa * r * 4.5f - ca * r * 0.5f, cx, cy)
-        formas.setColor(AMBAR_R, AMBAR_G, AMBAR_B, 0.97f * v)
-        formas.triangle(cx + ca * r * 1.7f, cy + sa * r * 1.7f, cx - ca * r - sa * r * 1.1f, cy - sa * r + ca * r * 1.1f, cx - ca * r + sa * r * 1.1f, cy - sa * r - ca * r * 1.1f)
-        formas.setColor(1f, 1f, 1f, (if (guiando) 0.95f else 0.45f) * v)
-        formas.circle(cx, cy, r * 0.4f, 8)
-        encolarBrillo(false, cx - r * 3f, cy - r * 3f, r * 6f, r * 6f, AMBAR_R, AMBAR_G, AMBAR_B, 0.4f * v)
-    }
-
-    private fun dibujarUnaBalaAguda(o: OrbesAtacantes, i: Int, v: Float, d: Float) {
-        val cx = o.xDelDisparo(i) * ancho
-        val cy = o.yDelDisparo(i) * alto
-        val ang = o.anguloDelDisparo(i)
-        val r = OrbesAtacantes.RADIO_DE_LA_BALA * alto
-        val ca = cos(ang)
-        val sa = sin(ang)
-        formas.setColor(CIAN_R, CIAN_G, CIAN_B, 0.3f * v)
-        formas.rectLine(cx - ca * r * 4f, cy - sa * r * 4f, cx, cy, r * 1.2f)
-        formas.setColor(0.85f, 1f, 1f, 0.97f * v)
-        formas.triangle(cx + ca * r * 1.6f, cy + sa * r * 1.6f, cx - sa * r, cy + ca * r, cx + sa * r, cy - ca * r)
-        formas.triangle(cx - ca * r * 1.6f, cy - sa * r * 1.6f, cx - sa * r, cy + ca * r, cx + sa * r, cy - ca * r)
-        encolarBrillo(false, cx - r * 3f, cy - r * 3f, r * 6f, r * 6f, CIAN_R, CIAN_G, CIAN_B, 0.35f * v)
     }
 
     private fun dibujarAvisoDeEntrada(s: Seguidor, d: Float, e: Float) {
@@ -2852,21 +2743,44 @@ class JuegoGdx(
         val reloj = (partida.tiempoMs / 1000.0).toFloat()
         val fantasma = if (s.fase == FaseDelSeguidor.SIGUIENDO || s.fase == FaseDelSeguidor.SALIENDO) 0.45f else 1f
         dibujarRastroDelSeguidor(s, cx, cy, d, e, escala, fantasma, indice)
-        if (s.fase == FaseDelSeguidor.AVISO || s.fase == FaseDelSeguidor.FIJO) {
-            val largo = 0.7f
-            val destinoX = s.x + cos(s.angulo) * largo / partida.aspecto
-            val destinoY = s.y + sin(s.angulo) * largo
-            proyectar(destinoX, destinoY, e)
-            val a = if (s.fase == FaseDelSeguidor.AVISO) 0.35f + 0.3f * abs(sin(reloj * 18f)) else 0.18f
-            formas.setColor(SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, a)
-            trazo(cx, cy, px, py, 2f * d)
+        val visibleLaMira = MiraDelSeguidor.visible(s.fase, s.segundosEnLaFase)
+        var rumboX = cos(s.anguloVisual)
+        var rumboY = sin(s.anguloVisual)
+        if (visibleLaMira || MiraDelSeguidor.intensidadDeEstelas(s.fase, s.segundosEnLaFase) > 0f) {
+            proyectar(s.x + cos(s.angulo) * 0.1f / partida.aspecto, s.y + sin(s.angulo) * 0.1f, e)
+            val vx = px - cx
+            val vy = py - cy
+            val vl = hypot(vx, vy)
+            if (vl > 1e-3f) {
+                rumboX = vx / vl
+                rumboY = vy / vl
+            }
         }
+        if (visibleLaMira) {
+            val narizX = cx + rumboX * rx * 2.6f
+            val narizY = cy + rumboY * rx * 2.6f
+            proyectar(MundoLateral.X_JUGADOR, partida.yDelJugador, e)
+            val jx = px
+            val jy = py + e * alto * 0.03f
+            val radioDelJugador = (if (partida.modo.mezclaOla > 0.5f) partida.ola.radio else Partida.R_JUGADOR) * alto * pesc
+            val largo = MiraDelSeguidor.largoDeLaLinea(hypot(jx - narizX, jy - narizY), radioDelJugador, s.segundosEnLaFase)
+            pintorDeOrbes.miraDelSeguidor(
+                jx, jy, radioDelJugador, MiraDelSeguidor.escala(s.fase, s.segundosEnLaFase), MiraDelSeguidor.alfa(s.fase, s.segundosEnLaFase),
+                narizX, narizY, rumboX, rumboY, largo, MiraDelSeguidor.alfaDeLaLinea(s.fase, s.segundosEnLaFase),
+                reloj, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, d,
+            )
+        }
+        pintorDeOrbes.estelasDelSeguidor(
+            cx - rumboX * rx * 2.2f, cy - rumboY * rx * 2.2f, rumboX, rumboY, ry * 0.7f, rx * 3.5f,
+            MiraDelSeguidor.intensidadDeEstelas(s.fase, s.segundosEnLaFase), SEGUIDOR_R, 0.7f, SEGUIDOR_B, d,
+        )
+        proyectar(s.x, s.y, e)
         val pulso = if (s.fase == FaseDelSeguidor.AVISO) 1.4f + 0.4f * sin(reloj * 24f) else 1.2f
         if (s.fase != FaseDelSeguidor.SALIENDO) aro(cx, cy, rx * pulso, ry * pulso, SEGUIDOR_R, SEGUIDOR_G, SEGUIDOR_B, 0.3f * fantasma, 2f * d * escala)
         val dibSeguidor = dibujosDeSeguidores[s.modelo]
         val anchoSeguidor = 5.2f * rx
         val altoSeguidor = anchoSeguidor * dibSeguidor.alto / dibSeguidor.ancho
-        val estira = s.estiramiento
+        val estira = s.estiramiento * MiraDelSeguidor.factorDeLanzamiento(s.fase, s.segundosEnLaFase)
         val aplasta = 1f - (estira - 1f) * 0.5f
         dibujarDibujo(
             dibSeguidor, cx, cy, anchoSeguidor, altoSeguidor, s.anguloVisual - PI.toFloat(), false, 23 + s.modelo + 3 * indice, false,
@@ -3596,7 +3510,7 @@ class JuegoGdx(
         }
         if (hud > 0f) {
             dibujarBarras(hud, d)
-            dibujarBarraDeVida(hud)
+            if (!zen) dibujarBarraDeVida(hud)
             if (botonDeCambiarModo.visible) {
                 elipseAMano(cambiarX, cambiarY, cambiarRx, cambiarRy, 61, TINTA_R, TINTA_G, TINTA_B, 0.7f * hud, d)
                 if (botonDeCambiarModo.progreso > 0f) elipseAMano(cambiarX, cambiarY, cambiarRx + UbicacionDeBotones.AURA_DEL_BOTON_DP * d, cambiarRy + UbicacionDeBotones.AURA_DEL_BOTON_DP * d, 63, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, d, botonDeCambiarModo.progreso)
@@ -3719,27 +3633,27 @@ class JuegoGdx(
             val derechaDelAviso = ruta.panelIzquierda - 32f * d
             val xCentrado = Disposicion.inicioDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
             val anchoCentrado = Disposicion.anchoDelAvisoCentrado(ancho * 0.5f, xDelAviso, derechaDelAviso, 120f * d)
-            if (avisoLimitado.isNotEmpty() && alfaDelAvisoLimitado > 0f) {
+            if (!zen && avisoLimitado.isNotEmpty() && alfaDelAvisoLimitado > 0f) {
                 if (columnaDeAvisos.ancho > 60f * d) textoDelAvisoLateral.dibujar(lote, fuentePequena, avisoLimitado, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * alfaDelAvisoLimitado * hud, columnaDeAvisos.x, columnaDeAvisos.arriba, columnaDeAvisos.ancho, Align.right, true)
             }
-            if (aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * hud, xCentrado, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoCentrado, Align.center, true)
+            if (!zen && aviso.isNotEmpty()) textoDelAviso.dibujar(lote, fuenteCuerpo, aviso, TINTA_R, TINTA_G, TINTA_B, ALFA_DEL_AVISO * hud, xCentrado, alto - margenSuperior - Disposicion.Y_AVISO_DEL_PIANO_DP * d, anchoCentrado, Align.center, true)
             val xDeTextos = margenIzquierdo + 24f * d
-            textoDePuntosEnCache.dibujar(lote, fuentePequena, textoDePuntos, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 38f * d, ancho, Align.left, false)
-            if (!partida.modo.enOla && !partida.modo.enPrimeraPersona) {
+            if (!zen) textoDePuntosEnCache.dibujar(lote, fuentePequena, textoDePuntos, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 38f * d, ancho, Align.left, false)
+            if (!zen && !partida.modo.enOla && !partida.modo.enPrimeraPersona) {
                 textoDeRachaEnCache.dibujar(lote, fuentePequena, textoDeRacha, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 12f * d, ancho, Align.left, false)
             }
             if (partida.modo.enPrimeraPersona) {
                 val memoria = ciclo.memoria.estado
-                if (memoria == MemoriaDeLaCancion.USANDO || memoria == MemoriaDeLaCancion.GRABANDO) {
+                if (!zen && (memoria == MemoriaDeLaCancion.USANDO || memoria == MemoriaDeLaCancion.GRABANDO)) {
                     val textoDeMemoria = if (memoria == MemoriaDeLaCancion.USANDO) TEXTO_MEMORIA_USANDO else TEXTO_MEMORIA_GRABANDO
                     textoDeMemoriaEnCache.dibujar(lote, fuentePequena, textoDeMemoria, TINTA_R, TINTA_G, TINTA_B, 0.6f * hud, xDelAviso, alto - margenSuperior - Disposicion.Y_MEMORIA_DP * d, anchoDelAviso, Align.left, false)
                 }
-                textoDeNotasEnCache.dibujar(lote, fuentePequena, textoDeNotas, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 12f * d, ancho, Align.left, false)
-                if (textoDeReflejo.isNotEmpty()) {
+                if (!zen) textoDeNotasEnCache.dibujar(lote, fuentePequena, textoDeNotas, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - 12f * d, ancho, Align.left, false)
+                if (!zen && textoDeReflejo.isNotEmpty()) {
                     textoDeReflejoEnCache.dibujar(lote, fuentePequena, textoDeReflejo, VERDE_R, VERDE_G, VERDE_B, 0.95f * hud, xDeTextos, alto - margenSuperior - Disposicion.Y_REFLEJO_DP * d, ancho, Align.left, false)
                 }
             }
-            textoDeVidaEnCache.dibujar(lote, fuentePequena, TEXTO_VIDA, TINTA_R, TINTA_G, TINTA_B, 0.8f * hud, margenIzquierdo + ancho * VIDA_X - 4f * d, alto * VIDA_ABAJO - 6f * d, ancho, Align.left, false)
+            if (!zen) textoDeVidaEnCache.dibujar(lote, fuentePequena, TEXTO_VIDA, TINTA_R, TINTA_G, TINTA_B, 0.8f * hud, margenIzquierdo + ancho * VIDA_X - 4f * d, alto * VIDA_ABAJO - 6f * d, ancho, Align.left, false)
         }
         if (hud > 0f && botonDeVolver.visible) {
             textoDeVolverEnCache.dibujar(lote, fuentePequena, BotonDeVolver.TEXTO, TINTA_R, TINTA_G, TINTA_B, 0.95f * hud, volverX - volverRx, volverY + fuentePequena.capHeight / 2f, volverRx * 2f, Align.center, false)
@@ -3863,7 +3777,7 @@ class JuegoGdx(
         for (s in primero..ultimo) {
             if (!lay.visible[s]) continue
             if (lay.esRectangulo(s)) {
-                val encendido = (s == DisposicionDelMenu.FILA_SILENCIO + 3 && puente.silencioJugando) || (s == DisposicionDelMenu.FILA_CAPTURADOR + 3 && puente.modoCapturador) || s == DisposicionDelMenu.FILA_MANUAL + 3
+                val encendido = (s == DisposicionDelMenu.FILA_SILENCIO + 3 && puente.silencioJugando) || (s == DisposicionDelMenu.FILA_CAPTURADOR + 3 && puente.modoCapturador) || (s == DisposicionDelMenu.FILA_ZEN + 3 && zen) || s == DisposicionDelMenu.FILA_MANUAL + 3
                 val a = (if (ocupadoDelSlot[s]) 0.45f else 1f) * v
                 rectanguloAMano(s, subida, s * 5 + 3, if (encendido) CONTORNO_FLECHAS else GRIS_DE_BORDE, a, grosor, d)
             } else if ((s - DisposicionDelMenu.PRIMERA_FILA) % DisposicionDelMenu.TAMANO_DE_FILA == 0 && s >= DisposicionDelMenu.PRIMERA_FILA && s < DisposicionDelMenu.AVISO) {
@@ -3885,6 +3799,7 @@ class JuegoGdx(
             if (s == l.FILA_MANUAL + 3) return COLOR_VERDE
             if (s == l.FILA_SILENCIO + 3) return if (puente.silencioJugando) COLOR_VERDE else COLOR_GRIS
             if (s == l.FILA_CAPTURADOR + 3) return if (puente.modoCapturador) COLOR_VERDE else COLOR_GRIS
+            if (s == l.FILA_ZEN + 3) return if (zen) COLOR_VERDE else COLOR_GRIS
             return COLOR_GRIS
         }
         return COLOR_GRIS
@@ -4549,6 +4464,10 @@ class JuegoGdx(
         const val B_FILTRO = 32
         const val B_CAPTURADOR = 23
         const val B_SILENCIO = 24
+        const val B_ZEN = 32
+        const val PREFERENCIAS_DEL_JUEGO = "muxgara"
+        const val CLAVE_DEL_ZEN = "zen"
+        const val TEXTO_MODO_ZEN = "Modo zen (sin puntos ni daño)"
         const val TEXTO_DEL_TITULO = "Muxgara"
         const val TEXTO_CANCIONES = "Canciones"
         const val TEXTO_AJUSTES = "Ajustes"
@@ -4616,7 +4535,7 @@ class JuegoGdx(
             it[DisposicionDelMenu.SUBRAYADO] = true
             it[DisposicionDelMenu.JUGAR] = true
             it[DisposicionDelMenu.FLECHAS] = true
-            for (b in intArrayOf(DisposicionDelMenu.FILA_MANUAL, DisposicionDelMenu.FILA_SILENCIO, DisposicionDelMenu.FILA_CAPTURADOR, DisposicionDelMenu.FILA_SINCRONIA, DisposicionDelMenu.FILA_MUSICA, DisposicionDelMenu.FILA_ACTUALIZACION)) it[b] = true
+            for (b in intArrayOf(DisposicionDelMenu.FILA_MANUAL, DisposicionDelMenu.FILA_SILENCIO, DisposicionDelMenu.FILA_CAPTURADOR, DisposicionDelMenu.FILA_SINCRONIA, DisposicionDelMenu.FILA_MUSICA, DisposicionDelMenu.FILA_ACTUALIZACION, DisposicionDelMenu.FILA_ZEN)) it[b] = true
         }
         const val TEXTO_ATRAS = "Atrás"
         const val TEXTO_TITULO_DE_LA_LISTA = "Canciones"
@@ -4648,7 +4567,6 @@ class JuegoGdx(
         const val CUERPO_SP = 24f
         const val PEQUENO_SP = 16f
         const val PUNTOS_DEL_CIRCULO = 14
-        const val TRAMOS_DEL_ANILLO = 56
         const val PUNTOS_DE_LA_ONDA_DEL_PAR = 12
         const val SEPARACION_DE_REJILLA = 0.1f
         const val TAMANO_DEL_JUGADOR = 0.06f
