@@ -127,7 +127,7 @@ class RecordsDeCancionesTest {
     }
 
     @Test
-    fun expulsaLaMenosRecientementeActualizada() {
+    fun alEstarLlenoExpulsaElPuntajeMasBajo() {
         val r = nuevo()
         for (i in 0 until RecordsDeCanciones.MAXIMO) r.registrar(i.toLong(), 100000, 0, i + 1, 1)
         assertEquals(RecordsDeCanciones.MAXIMO, r.cantidad)
@@ -206,5 +206,70 @@ class RecordsDeCancionesTest {
         assertEquals(1, r.cantidad)
         assertEquals(800, r.puntosDe(1L, 100000, 0))
         assertEquals(30, r.rachaDe(1L, 100000, 0))
+    }
+
+    @Test
+    fun llenoNuncaExpulsaElMejorPuntajeAunqueSeaElMasAntiguo() {
+        val r = nuevo()
+        r.registrar(1L, 100000, 0, 900000, 50)
+        for (i in 2..RecordsDeCanciones.MAXIMO) r.registrar(i.toLong(), 100000, 0, 100 + i, 1)
+        assertEquals(RecordsDeCanciones.MAXIMO, r.cantidad)
+        for (k in 0 until 50) r.registrar(5000L + k, 100000, 1, 1000 + k, 1)
+        assertEquals(RecordsDeCanciones.MAXIMO, r.cantidad)
+        assertEquals(900000, r.puntosDe(1L, 100000, 0))
+        for (k in 0 until 50) assertEquals(1000 + k, r.puntosDe(5000L + k, 100000, 1))
+        assertEquals(0, r.puntosDe(2L, 100000, 0))
+        assertEquals(0, r.puntosDe(51L, 100000, 0))
+        assertEquals(152, r.puntosDe(52L, 100000, 0))
+    }
+
+    @Test
+    fun conPuntajesIgualesExpulsaElQueLlevaMasSinActualizar() {
+        val r = nuevo()
+        for (i in 0 until RecordsDeCanciones.MAXIMO) r.registrar(i.toLong(), 100000, 0, 10, 1)
+        r.registrar(0L, 100000, 0, 10, 1)
+        r.registrar(9999L, 100000, 0, 500, 1)
+        assertEquals(0, r.puntosDe(1L, 100000, 0))
+        assertEquals(10, r.puntosDe(0L, 100000, 0))
+        assertEquals(10, r.puntosDe(2L, 100000, 0))
+        assertEquals(500, r.puntosDe(9999L, 100000, 0))
+    }
+
+    @Test
+    fun elFormatoGuardadoNoCambiaYSeRecargaIgual() {
+        val m = Memoria()
+        val r = nuevo(m)
+        r.registrar(0xabcL, 123456, 2, 4321, 17)
+        r.registrar(0x1L, 99000, 0, 5, 1)
+        r.guardar()
+        assertEquals("abc:123456:2=4321,17;1:99000:0=5,1", m.texto)
+        val otra = nuevo(Memoria(m.texto))
+        assertEquals(2, otra.cantidad)
+        assertEquals(4321, otra.puntosDe(0xabcL, 123456, 2))
+    }
+
+    @Test
+    fun laVersionCambiaSoloSiCambiaElContenido() {
+        val r = nuevo()
+        val v0 = r.version
+        r.registrar(1L, 100000, 0, 10, 1)
+        val v1 = r.version
+        assertTrue(v1 != v0)
+        r.puntosDe(1L, 100000, 0)
+        r.buscar(1L, 100000, 0)
+        assertEquals(v1, r.version)
+        r.borrar(1L, 100000)
+        assertTrue(r.version != v1)
+    }
+
+    @Test
+    fun losAccesoresPorPosicionDevuelvenLoGuardado() {
+        val r = nuevo()
+        r.registrar(0xfL, 200000, 3, 777, 9)
+        assertEquals(0xfL, r.hashEn(0))
+        assertEquals(200000, r.duracionEn(0))
+        assertEquals(3, r.modoEn(0))
+        assertEquals(777, r.puntosEn(0))
+        assertEquals(9, r.rachaEn(0))
     }
 }

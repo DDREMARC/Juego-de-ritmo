@@ -63,3 +63,13 @@ class TextosDeLaListaTest {
         assertFalse(c.abierta || c.recapturando || c.borrando)
     }
 }
+
+class TextosDePuntajesTest {
+    @Test fun `los textos de la pantalla de puntajes`() {
+        assertEquals("Puntajes", TextosDeLaLista.TITULO_DE_PUNTAJES)
+        assertEquals("Puntajes", TextosDeLaLista.BOTON_DE_PUNTAJES)
+        assertEquals("Tu mejor", TextosDeLaLista.TU_MEJOR)
+        assertEquals("Canción borrada", TextosDeLaLista.CANCION_BORRADA)
+        assertEquals("Todavía no tienes puntajes. ¡Juega una canción!", TextosDeLaLista.SIN_PUNTAJES)
+    }
+}

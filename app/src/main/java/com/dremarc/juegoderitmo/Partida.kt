@@ -174,6 +174,7 @@ class Partida(
     private var modoDelPortal = -1
     var modoFijo = false
         private set
+    private var fijadoPorEleccion = false
     var alCambiarElHistorial: ((String) -> Unit)? = null
 
     init {
@@ -183,6 +184,7 @@ class Partida(
 
     fun alternarModoFijo() {
         modoFijo = !modoFijo
+        fijadoPorEleccion = false
         if (modoFijo) {
             hayPortal = false
             segundosParaElPortal = PORTAL_ESPERA_INICIAL
@@ -197,15 +199,43 @@ class Partida(
         irAlDestinoDelPortal()
     }
 
-    fun entrar(historial: String?) {
+    fun entrar(historial: String?, elegido: Int = SIN_ELECCION) {
         modoFijo = false
+        fijadoPorEleccion = false
         cola.cargar(historial)
         var s = semilla xor System.nanoTime().toInt()
         if (s == 0) s = 1
         semilla = s
         azar()
         azar()
-        val elegido = cola.elegir()
+        if (elegido in 0 until ColaDeModos.TOTAL) {
+            iniciarEn(elegido)
+            fijarPorEleccion()
+        } else {
+            iniciarEn(cola.elegir())
+        }
+    }
+
+    fun aplicarEleccion(elegido: Int) {
+        if (elegido !in 0 until ColaDeModos.TOTAL) {
+            if (fijadoPorEleccion) {
+                modoFijo = false
+                fijadoPorEleccion = false
+            }
+            return
+        }
+        iniciarEn(elegido)
+        fijarPorEleccion()
+    }
+
+    private fun fijarPorEleccion() {
+        fijadoPorEleccion = fijadoPorEleccion || !modoFijo
+        modoFijo = true
+        hayPortal = false
+        segundosParaElPortal = PORTAL_ESPERA_INICIAL
+    }
+
+    private fun iniciarEn(elegido: Int) {
         nave = elegido == ColaDeModos.NAVE
         modo.empezarEn(escenaDe(elegido))
         anotar(elegido)
@@ -2802,6 +2832,7 @@ class Partida(
     }
 
     companion object {
+        const val SIN_ELECCION = -1
         const val FUENTE_NINGUNA = 0
         const val FUENTE_PREDICHAS = 1
         const val FUENTE_GUARDADAS = 2

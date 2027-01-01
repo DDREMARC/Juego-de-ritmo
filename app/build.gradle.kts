@@ -16,8 +16,8 @@ android {
         applicationId = "com.dremarc.juegoderitmo"
         minSdk = 29 // Android 10
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.13.1"
+        versionCode = 32
+        versionName = "0.14.0"
         resourceConfigurations += listOf("es", "en")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

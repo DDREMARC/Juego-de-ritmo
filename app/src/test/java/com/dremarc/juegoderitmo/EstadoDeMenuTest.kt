@@ -141,4 +141,30 @@ class PaginaDelMenuTest {
         assertEquals(PaginaDelMenu.PRINCIPAL, m.pagina)
         assertFalse(m.enManual)
     }
+
+    @Test fun `los puntajes se abren desde el principal y vuelven`() {
+        val m = EstadoDeMenu()
+        assertFalse(m.enPuntajes)
+        assertFalse(m.cerrarPuntajes())
+        assertTrue(m.abrirPuntajes())
+        assertEquals(PaginaDelMenu.PUNTAJES, m.pagina)
+        assertTrue(m.enPuntajes)
+        assertFalse(m.enAjustes)
+        assertFalse(m.abrirPuntajes())
+        assertFalse(m.abrirAjustes())
+        assertTrue(m.cerrarPuntajes())
+        assertEquals(PaginaDelMenu.PRINCIPAL, m.pagina)
+        assertFalse(m.enPuntajes)
+    }
+
+    @Test fun `los puntajes no se abren desde ajustes ni jugando`() {
+        val m = EstadoDeMenu()
+        m.abrirAjustes()
+        assertFalse(m.abrirPuntajes())
+        m.cerrarAjustes()
+        m.jugar()
+        while (m.pantalla == Pantalla.SALIENDO) m.avanzar(0.1f, FaseDePartida.CALMA)
+        assertFalse(m.abrirPuntajes())
+        assertFalse(m.enPuntajes)
+    }
 }
