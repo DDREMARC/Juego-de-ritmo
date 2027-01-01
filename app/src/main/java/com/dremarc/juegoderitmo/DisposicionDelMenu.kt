@@ -73,7 +73,9 @@ class DisposicionDelMenu {
 
     private fun anchoDeFila(): Float = max(1f, min(ancho - 2f * (max(izq, der) + 16f * d), 780f * d))
 
-    private fun separacionDeRectangulos(): Float = max(70f * horizontal(), 16f * d)
+    private fun separacionDeBotones(): Float = max(40f * horizontal(), 8f * d)
+
+    private fun anchoDeBoton(): Float = max(1f, min(320f * horizontal(), (columna() - 2f * separacionDeBotones()) / 3f))
 
     fun esRectangulo(s: Int): Boolean = RECTANGULOS[s]
 
@@ -83,7 +85,7 @@ class DisposicionDelMenu {
         return when (s) {
             TITULO -> max(0f, columna() - 345f * horizontal() - 30f * horizontal())
             JUGAR_TEXTO -> columna()
-            CANCIONES, AJUSTES -> max(0f, (columna() - separacionDeRectangulos()) / 2f - 2f * relleno)
+            CANCIONES, PUNTAJES, AJUSTES -> max(0f, anchoDeBoton() - 2f * relleno)
             ACTUALIZACION -> 0.45f * ancho - 2f * relleno
             INFO -> 0.8f * ancho
             VERSION -> 0.3f * ancho
@@ -203,15 +205,16 @@ class DisposicionDelMenu {
 
         val hRect = max(112f * uv, alturaDeRectangulo(capC, 1f))
         val yRect = alto - 865f * uv
-        val separacion = separacionDeRectangulos()
-        val maxRect = max(1f, (col - separacion) / 2f)
-        val wC = min(maxRect, max(360f * sx, min(natural[CANCIONES], maxRect - 2f * relleno) + 2f * relleno))
-        val wA = min(maxRect, max(360f * sx, min(natural[AJUSTES], maxRect - 2f * relleno) + 2f * relleno))
-        val wR = max(wC, wA)
-        anchoDeTexto[CANCIONES] = AjusteDeTexto.ancho(natural[CANCIONES], wR - 2f * relleno)
-        anchoDeTexto[AJUSTES] = AjusteDeTexto.ancho(natural[AJUSTES], wR - 2f * relleno)
-        poner(CANCIONES, cx - separacion / 2f - wR / 2f, yRect, wR, hRect)
-        poner(AJUSTES, cx + separacion / 2f + wR / 2f, yRect, wR, hRect)
+        val wR = anchoDeBoton()
+        val paso = wR + separacionDeBotones()
+        val centroDeBotones = cx + 6f * sx
+        val anchoDelRelleno = wR - 2f * relleno
+        anchoDeTexto[CANCIONES] = AjusteDeTexto.ancho(natural[CANCIONES], anchoDelRelleno)
+        anchoDeTexto[PUNTAJES] = AjusteDeTexto.ancho(natural[PUNTAJES], anchoDelRelleno)
+        anchoDeTexto[AJUSTES] = AjusteDeTexto.ancho(natural[AJUSTES], anchoDelRelleno)
+        poner(CANCIONES, centroDeBotones - paso, yRect, wR, hRect)
+        poner(PUNTAJES, centroDeBotones, yRect, wR, hRect)
+        poner(AJUSTES, centroDeBotones + paso, yRect, wR, hRect)
 
         if (hayInfo) texto(INFO, cx, alto - 952f * uv, capP * 1.5f, 0.8f * ancho)
         val hVersion = capP * 1.5f
@@ -343,21 +346,22 @@ class DisposicionDelMenu {
         const val ACTUALIZACION = 8
         const val INFO = 9
         const val VERSION = 10
-        const val A_VOLVER = 11
-        const val A_TITULO = 12
+        const val PUNTAJES = 11
+        const val A_VOLVER = 12
+        const val A_TITULO = 13
         const val TAMANO_DE_FILA = 7
-        const val PRIMERA_FILA = 13
-        const val FILA_MANUAL = 13
-        const val FILA_SILENCIO = 20
-        const val FILA_CAPTURADOR = 27
-        const val FILA_SINCRONIA = 34
-        const val FILA_MUSICA = 41
-        const val FILA_ACTUALIZACION = 48
-        const val FILA_ZEN = 55
-        const val AVISO = 62
-        const val CANTIDAD = 63
+        const val PRIMERA_FILA = 14
+        const val FILA_MANUAL = 14
+        const val FILA_SILENCIO = 21
+        const val FILA_CAPTURADOR = 28
+        const val FILA_SINCRONIA = 35
+        const val FILA_MUSICA = 42
+        const val FILA_ACTUALIZACION = 49
+        const val FILA_ZEN = 56
+        const val AVISO = 63
+        const val CANTIDAD = 64
         const val PRIMERO_DE_PRINCIPAL = SIMBOLO
-        const val ULTIMO_DE_PRINCIPAL = VERSION
+        const val ULTIMO_DE_PRINCIPAL = PUNTAJES
         const val PRIMERO_DE_AJUSTES = A_VOLVER
         const val ULTIMO_DE_AJUSTES = AVISO
         const val RELLENO_DEL_TEXTO_DP = 8f
@@ -370,7 +374,7 @@ class DisposicionDelMenu {
         }
 
         val RECTANGULOS = BooleanArray(CANTIDAD).also {
-            for (s in intArrayOf(CANCIONES, AJUSTES, ACTUALIZACION)) it[s] = true
+            for (s in intArrayOf(CANCIONES, PUNTAJES, AJUSTES, ACTUALIZACION)) it[s] = true
             for (b in intArrayOf(FILA_MANUAL, FILA_SILENCIO, FILA_CAPTURADOR, FILA_MUSICA, FILA_ZEN)) it[b + 3] = true
             it[FILA_SINCRONIA + 3] = true
             it[FILA_SINCRONIA + 4] = true

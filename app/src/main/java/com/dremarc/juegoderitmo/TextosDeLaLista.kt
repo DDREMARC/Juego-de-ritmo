@@ -2,6 +2,16 @@ package com.dremarc.juegoderitmo
 
 object TextosDeLaLista {
     val MODOS = arrayOf("Orbe", "Piano", "Ola", "Nave", "Monigote")
+    val FILTROS_DE_PUNTAJES = Array(MODOS.size + 1) { if (it == 0) "Todos" else MODOS[it - 1] }
+    const val TITULO_DE_PUNTAJES = "Puntajes"
+    const val BOTON_DE_PUNTAJES = "Puntajes"
+    const val TU_MEJOR = "Tu mejor"
+    const val CANCION_BORRADA = "Canción borrada"
+    const val CANCION_SIN_NOMBRE = "Canción sin nombre aún"
+    const val SIN_PUNTAJES = "Todavía no tienes puntajes. ¡Juega una canción!"
+    const val SIN_PUNTAJES_EN_EL_MODO = "Todavía no tienes puntajes en este modo."
+    const val CARGANDO_PUNTAJES = "Cargando…"
+    const val SIN_MEJOR = "—"
     const val SIN_RECORD = "Sin récord"
     const val APRENDIDA = "Aprendida"
     const val RECORD = "Récord"
@@ -59,6 +69,11 @@ object TextosDeLaLista {
         "Puntos: ${puntos(puntos)}   ·   Tiempo: $tiempo   ·   " + (if (canciones == 1) "1 canción" else "$canciones canciones")
 
     fun recordEnFila(modo: Int, racha: Int): String = "${nombreDeModo(modo)} · racha $racha"
+
+    fun detalleDePuntaje(artista: String, modo: Int, racha: Int): String {
+        val base = recordEnFila(modo, racha)
+        return if (artista.isEmpty()) base else "$artista · $base"
+    }
 
     fun detalleDeModo(modo: Int, p: Int, racha: Int): String = "${nombreDeModo(modo)}: ${puntos(p)} puntos · racha $racha"
 
