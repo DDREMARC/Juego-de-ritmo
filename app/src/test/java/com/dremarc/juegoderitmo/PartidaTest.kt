@@ -2387,4 +2387,55 @@ class PartidaTest {
         assertEquals(Acierto.NADA, b.partida.aciertoDeNotaAhora)
         assertEquals(-1, b.partida.carrilDelAciertoAhora)
     }
+
+    @Test fun `entrar con un modo elegido arranca en el y con el modo fijo`() {
+        val escenas = mapOf(
+            ColaDeModos.ORBE to Escena.ORBE, ColaDeModos.PIANO to Escena.PRIMERA_PERSONA, ColaDeModos.OLA to Escena.OLA,
+            ColaDeModos.NAVE to Escena.OLA, ColaDeModos.MONIGOTE to Escena.MONIGOTE,
+        )
+        for ((m, e) in escenas) repeat(10) {
+            val b = Banco()
+            val guardados = ArrayList<String>()
+            b.partida.alCambiarElHistorial = { guardados.add(it) }
+            b.partida.entrar("0123", m)
+            assertEquals(e, b.partida.modo.escena)
+            assertEquals(m == ColaDeModos.NAVE, b.partida.nave)
+            assertEquals(m, b.partida.modoParaRecord)
+            assertTrue(b.partida.modoFijo)
+            assertEquals(1, guardados.size)
+            assertEquals(('0' + m), guardados[0][0])
+        }
+    }
+
+    @Test fun `entrar sin eleccion sigue siendo al azar y sin modo fijo`() {
+        repeat(20) {
+            val b = Banco()
+            b.partida.entrar("---", Partida.SIN_ELECCION)
+            assertFalse(b.partida.modoFijo)
+        }
+    }
+
+    @Test fun `aplicar la eleccion al repetir conserva el modo aunque se haya soltado el candado`() {
+        val b = Banco()
+        b.partida.entrar(null, ColaDeModos.PIANO)
+        b.partida.alternarModoFijo()
+        assertFalse(b.partida.modoFijo)
+        b.partida.reiniciar()
+        b.partida.aplicarEleccion(ColaDeModos.PIANO)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+        assertTrue(b.partida.modoFijo)
+        b.correr(5f, ::esquivador)
+        assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
+    }
+
+    @Test fun `cambiar de una eleccion a al azar suelta el modo fijo pero no el que puso el jugador`() {
+        val b = Banco()
+        b.partida.entrar(null, ColaDeModos.OLA)
+        b.partida.aplicarEleccion(Partida.SIN_ELECCION)
+        assertFalse(b.partida.modoFijo)
+        b.partida.alternarModoFijo()
+        assertTrue(b.partida.modoFijo)
+        b.partida.aplicarEleccion(Partida.SIN_ELECCION)
+        assertTrue(b.partida.modoFijo)
+    }
 }
