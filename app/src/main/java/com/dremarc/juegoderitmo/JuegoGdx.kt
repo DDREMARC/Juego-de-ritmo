@@ -266,6 +266,16 @@ class JuegoGdx(
     private val ritmoVisual = RitmoVisual()
     private var tiempoMano = 0f
     private val anim = AnimacionDelMenu()
+    private val disposicionDeMirix = DisposicionDeMirix()
+    private val bailarinDeMirix = BailarinDeMirix()
+    private val lienzoDeMirix = LienzoDeMirixGdx()
+    private val dibujoDeMirix = DibujoDeMirix(lienzoDeMirix)
+    private var instantaneaDeMirix: InstantaneaDeCanciones? = null
+    private var claveDeMirix = 0L
+    private var duracionDeMirix = 0
+    private var hayAppDeMirix = false
+    private var baileDeMirix = BaileDeMirix.CALMA
+    private var pulsosDeMirix = 0f
     private var tiempoDeTrazo = 0f
     private var esperandoLaListaNueva = false
     private val botonSlot = IntArray(MAXIMO_DE_BOTONES)
@@ -433,6 +443,7 @@ class JuegoGdx(
         val anchoDeFranja = simbolo.width / FRANJAS_DEL_SIMBOLO
         for (k in 0 until FRANJAS_DEL_SIMBOLO) franjasDelSimbolo[k] = TextureRegion(simbolo, k * anchoDeFranja, 0, anchoDeFranja, simbolo.height)
         anim.reducido = puente.sinAnimaciones
+        BaileDeMirix.tablas
         ciclo = CicloDelMundo(oido, hayMusica, volumen)
         ciclo.puente = puente
         partida = ciclo.partida
@@ -639,6 +650,7 @@ class JuegoGdx(
         actualizarBarras(segundos)
         for (k in 0 until 3) nivelesDeLista[k] = AnimacionDelMenu.suavizarNivel(nivelesDeLista[k], nivelesDeBarras[k].coerceIn(0f, 1f), segundos)
         anim.avanzar(segundos, ciclo.mundo.pulso, (nivelesDeBarras[0] + nivelesDeBarras[1] + nivelesDeBarras[2]) / 3f)
+        avanzarAMirix(segundos)
         tiempoDeTrazo = if (menu.pantalla == Pantalla.JUEGO) tiempoMano else AnimacionDelMenu.tiempoDeVariante(anim.variante(reloj))
         val zoom = zoomAlRitmo.avanzar(segundos, ciclo.golpesDeBandaAhora, nivelesDelZoom)
         zoomDelCuadro = zoom
@@ -1564,6 +1576,7 @@ class JuegoGdx(
         if (hayActualizacion) fijarTexto(L.ACTUALIZACION, TEXTO_ACTUALIZACION_DISPONIBLE, fuentePequena, null)
         if (info.isNotEmpty()) fijarTexto(L.INFO, info, fuentePequena, null)
         lay.principal()
+        disposicionDeMirix.calcular(lay, margenIzquierdo, ruta.panelIzquierda, ruta.panelAbajo)
         botonDeSlot(idPrincipal, L.JUGAR, subida)
         botonDeSlot(B_CANCIONES, L.CANCIONES, subida)
         botonDeSlot(B_AJUSTES_DEL_MENU, L.AJUSTES, subida)
@@ -3997,6 +4010,55 @@ class JuegoGdx(
         }
     }
 
+    private fun mirixActivo(): Boolean =
+        (menu.pantalla == Pantalla.MENU || menu.pantalla == Pantalla.SALIENDO) && menu.pagina == PaginaDelMenu.PRINCIPAL &&
+            !listaAbierta && !calibracionActiva && disposicionDeMirix.visible
+
+    private fun elegirElBaileDeMirix() {
+        val snap = ciclo.canciones.instantanea
+        val clave = appDeLaFila.claveActual
+        val duracion = appDeLaFila.duracionActual
+        val hay = appDeLaFila.aplicacionActual.isNotEmpty()
+        if (snap === instantaneaDeMirix && clave == claveDeMirix && duracion == duracionDeMirix && hay == hayAppDeMirix) return
+        instantaneaDeMirix = snap
+        claveDeMirix = clave
+        duracionDeMirix = duracion
+        hayAppDeMirix = hay
+        val fila = if (snap == null) -1 else BaileDeMirix.indiceSonando(snap.hashes, snap.duraciones, snap.cantidad, clave, duracion, hay, MemoriaDeCanciones.TOLERANCIA_MS)
+        baileDeMirix = BaileDeMirix.baileDelGrupo(if (snap != null && fila >= 0) snap.grupos[fila] else GrupoDeRitmo.SIN_DATOS)
+        pulsosDeMirix = if (snap != null && fila >= 0) snap.pulsosPorMinuto(fila) else 0f
+    }
+
+    private fun avanzarAMirix(segundos: Float) {
+        if (!mirixActivo()) return
+        elegirElBaileDeMirix()
+        bailarinDeMirix.reducido = anim.reducido
+        bailarinDeMirix.avanzar(segundos, baileDeMirix, pulsosDeMirix, ciclo.estado == Estado.OYENDO)
+    }
+
+    private fun dibujarAMirix(v: Float, d: Float, subida: Float) {
+        if (!mirixActivo() || menu.enAjustes) return
+        val l = disposicionDeMirix
+        lienzoDeMirix.alfa = v
+        val grosor = max(1.6f * d, 5f * alto / 1080f)
+        formas.setColor(90f / 255f, 92f / 255f, 86f / 255f, v)
+        ladoAMano(l.sueloX0, l.sueloY + subida, l.sueloX1, l.sueloY + subida, 81, grosor, d)
+        val cuadro = if (anim.reducido) 0 else BaileDeMirix.cuadroDeLapiz(reloj)
+        dibujoDeMirix.dibujar(bailarinDeMirix.pose, cuadro, l.origenX, l.origenY + subida, l.escala)
+    }
+
+    private inner class LienzoDeMirixGdx : LienzoDeMirix {
+        var alfa = 1f
+
+        override fun color(rgb: Int) {
+            formas.setColor(((rgb shr 16) and 255) / 255f, ((rgb shr 8) and 255) / 255f, (rgb and 255) / 255f, alfa)
+        }
+
+        override fun triangulo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            formas.triangle(x1, y1, x2, y2, x3, y3)
+        }
+    }
+
     private fun dibujarFlechas(subida: Float, v: Float, d: Float) {
         val s = DisposicionDelMenu.FLECHAS
         if (!lay.visible[s]) return
@@ -4036,6 +4098,7 @@ class JuegoGdx(
         val primero = if (menu.enAjustes) DisposicionDelMenu.PRIMERO_DE_AJUSTES else DisposicionDelMenu.PRIMERO_DE_PRINCIPAL
         val ultimo = if (menu.enAjustes) DisposicionDelMenu.ULTIMO_DE_AJUSTES else DisposicionDelMenu.ULTIMO_DE_PRINCIPAL
         val grosor = max(1.6f * d, 5f * alto / 1080f)
+        dibujarAMirix(v, d, subida)
         if (menu.enAjustes && lay.visible[DisposicionDelMenu.A_VOLVER]) {
             val av = DisposicionDelMenu.A_VOLVER
             dibujarRetroceso((lay.x0[av] + lay.x1[av]) / 2f, (lay.y0[av] + lay.y1[av]) / 2f + subida, 155f * horizontalDelMenu(), 100f * alto / 1080f, v, d)
