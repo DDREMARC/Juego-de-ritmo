@@ -37,6 +37,11 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
     private val codoY = FloatArray(2)
     private var ikX = 0f
     private var ikY = 0f
+    private var fc1 = 0f
+    private var fc2 = 0f
+    private var fc3 = 0f
+    private val ex = FloatArray(48)
+    private val ey = FloatArray(48)
     private var bx = 0f
     private var by = 0f
 
@@ -398,21 +403,119 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
 
     private fun elipseRecortada(cx: Float, cy: Float, rx: Float, ry: Float, yMinimo: Float, rgb: Int) {
         lienzo.color(rgb)
-        var a0x = cx + rx
-        var a0y = max(cy, yMinimo)
-        for (i in 1..20) {
-            val a = i * DOS_PI / 20f
-            val a1x = cx + rx * cos(a)
-            val a1y = max(cy + ry * sin(a), yMinimo)
-            tri(cx, cy, a0x, a0y, a1x, a1y)
-            a0x = a1x
-            a0y = a1y
+        var n = 0
+        val c = COS20
+        val sn = SEN20
+        for (i in 0 until 20) {
+            val x1 = cx + rx * c[i]
+            val y1 = cy + ry * sn[i]
+            val j = if (i == 19) 0 else i + 1
+            val x2 = cx + rx * c[j]
+            val y2 = cy + ry * sn[j]
+            val d1 = y1 >= yMinimo
+            val d2 = y2 >= yMinimo
+            if (d1) {
+                ex[n] = x1
+                ey[n] = y1
+                n++
+            }
+            if (d1 != d2) {
+                val k = (yMinimo - y1) / (y2 - y1)
+                ex[n] = x1 + (x2 - x1) * k
+                ey[n] = yMinimo
+                n++
+            }
+        }
+        for (i in 1 until n - 1) tri(ex[0], ey[0], ex[i], ey[i], ex[i + 1], ey[i + 1])
+    }
+
+    private fun elipseRaw(cx: Float, cy: Float, rx: Float, ry: Float, relleno: Int) {
+        for (i in 0 until 16) {
+            px[i] = cx + rx * COS16[i]
+            py[i] = cy + ry * SEN16[i]
+        }
+        raw(16, CREMA, 5f, true, relleno)
+    }
+
+    private fun caraAburrida() {
+        val lid = fc2
+        val y = 8f + 34f * lid
+        for (ii in 0 until 2) {
+            val s = 2 * ii - 1
+            val x = s * 39f
+            if (lid > 0.9f) {
+                px[0] = x - 21f; py[0] = 36f
+                px[1] = x; py[1] = 40f
+                px[2] = x + 21f; py[2] = 36f
+                raw(3, CREMA, 7f, false)
+            } else {
+                elipseRecortada(x, 28f, 19f, 26f, y, 0xf7f5ea)
+                elipseRecortada(x + fc1, 31f, 14f, 20f, y, 0x16a268)
+                elipseRecortada(x + fc1 * 1.2f, 31f, 7.5f, 11f, y, 0x08130e)
+                elipseRecortada(x + fc1 - 6f, 27f, 4f, 4f, y, 0xffffff)
+                px[0] = x - 22f; py[0] = y
+                px[1] = x + 22f; py[1] = y
+                raw(2, CREMA, 7f, false)
+            }
+            px[0] = x - s * 15f; py[0] = -10f
+            px[1] = x + s * 17f; py[1] = -4f
+            raw(2, CREMA, 5f, false)
+        }
+        if (fc3 > 0.15f) {
+            elipseRaw(4f, 74f, 5f + 4f * fc3, 2f + 6f * fc3, BOCA)
+        } else {
+            px[0] = -15f; py[0] = 76f
+            px[1] = 2f; py[1] = 71f
+            px[2] = 18f; py[2] = 75f
+            raw(3, CREMA, 5f, false)
+        }
+    }
+
+    private fun caraSorprendida() {
+        val ab = fc1
+        val ry = 10f + 21f * ab
+        for (ii in 0 until 2) {
+            val s = 2 * ii - 1
+            val x = s * 39f
+            val eje = if (ry - 2f < 17f) ry - 2f else 17f
+            lienzo.color(0xf7f5ea)
+            relleno16(x, 24f, 21f, ry)
+            lienzo.color(0x16a268)
+            relleno16(x, 25f, 13f, eje)
+            lienzo.color(0x08130e)
+            relleno16(x, 25f, 6.5f, 9f)
+            lienzo.color(0xffffff)
+            relleno16(x - 6f, 16f, 5.5f, 5.5f)
+            px[0] = x - 20f; py[0] = 23f - ry
+            px[1] = x - 7f; py[1] = 18f - ry
+            px[2] = x + 8f; py[2] = 18f - ry
+            px[3] = x + 20f; py[3] = 23f - ry
+            raw(4, CREMA, 6f, false)
+            px[0] = x - s * 14f; py[0] = -19f - 11f * fc3
+            px[1] = x + s * 15f; py[1] = -15f - 9f * fc3
+            raw(2, CREMA, 5f, false)
+        }
+        elipseRaw(2f, 74f, 5f + 5f * fc2, 3f + 8f * fc2, BOCA)
+    }
+
+    private fun relleno16(cx: Float, cy: Float, rx: Float, ry: Float) {
+        for (i in 0 until 16) {
+            val j = if (i == 15) 0 else i + 1
+            tri(cx, cy, cx + rx * COS16[i], cy + ry * SEN16[i], cx + rx * COS16[j], cy + ry * SEN16[j])
         }
     }
 
     private fun cara3(e: Int) {
         if (e == FELIZ || e == CALMA) {
             cara(e)
+            return
+        }
+        if (e == ABURRIDA) {
+            caraAburrida()
+            return
+        }
+        if (e == SORPRENDIDA) {
+            caraSorprendida()
             return
         }
         for (ii in 0 until 2) {
@@ -497,25 +600,25 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         val sdv = v[CanalesDeMirix.SD] * 0.62f
         val cyv = v[CanalesDeMirix.CY] * 0.62f
         val pix = v[CanalesDeMirix.LX] * 0.86f
-        val piy = 272f + (v[CanalesDeMirix.LY] - 392f) * 0.8f
+        val piy = 282f + (v[CanalesDeMirix.LY] - 392f) * 0.8f
         val pir = v[CanalesDeMirix.LR]
         val pdx = v[CanalesDeMirix.RX] * 0.86f
-        val pdy = 272f + (v[CanalesDeMirix.RY] - 392f) * 0.8f
+        val pdy = 282f + (v[CanalesDeMirix.RY] - 392f) * 0.8f
         val pdr = v[CanalesDeMirix.RR]
         val ro = v[CanalesDeMirix.RO] * RADIANES
         val hr = v[CanalesDeMirix.HR] * RADIANES
         val sw = v[CanalesDeMirix.SW]
         val det = p.detras
-        val lp = 42f
+        val lp = 43f
         for (ii in 0 until 2) {
             val lado = 2 * ii - 1
             val fx = if (lado < 0) pix else pdx
             val fy = if (lado < 0) piy else pdy
             val dx = min(150f, abs(fx - (h0 + lado * 27f)))
-            val q = fy - 28f - 166f - lado * 27f * sin(hr) - sqrt(max(0f, (2f * lp) * (2f * lp) - dx * dx))
+            val q = fy - 25f - 176f - lado * 27f * sin(hr) - sqrt(max(0f, (2f * lp) * (2f * lp) - dx * dx))
             hd = 0.5f * (hd + q + sqrt((hd - q) * (hd - q) + 16f))
         }
-        val hy = 180f + hd
+        val hy = 190f + hd
         val sx = h0 + sxv
         val yy = hd + sdv
         val x0 = sx + cxv
@@ -566,22 +669,31 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
             val fx = if (i == 0) pix else pdx
             val fy = if (i == 0) piy else pdy
             val fr = if (i == 0) pir else pdr
+            empujar()
+            trasladar(fx, fy)
+            escalar(0.86f, 0.86f)
+            trasladar(-fx, -fy)
             zapa(fx, fy, fr, s)
-            girar(h0 + s * 27f, hy - 14f, h0, hy, hr)
+            sacar()
+            girar(h0 + s * 25f, hy - 14f, h0, hy, hr)
             val ax = rx
             val ay = ry
             val fa = fr * RADIANES * 0.35f
-            cinematica(ax, ay, fx + 28f * sin(fa), fy - 28f * cos(fa), lp, lp, s, -0.15f)
+            cinematica(ax, ay, fx + 25f * sin(fa), fy - 25f * cos(fa), lp, lp, s, -0.15f)
             val mx = (ax + bx) / 2f
             val my = (ay + by) / 2f
             val kx = mx + (ikX - mx) * 0.62f
             val ky = my + (ikY - my) * 0.62f
-            limite(ax, ay, kx, ky, bx, by, 27f, 24f, 24f, ql[i])
+            limite(ax, ay, kx, ky, bx, by, 26f, 22.5f, 21f, ql[i])
         }
+        cargarPelvis(h0, hy, hr)
+        tr(6, CREMA, 12f, true, 8f, 2)
         for (i in 0 until 2) {
             cargarLimite(ql[i], 0)
             tr(6, CREMA, 12f, true, 8f, 2)
         }
+        cargarPelvis(h0, hy, hr)
+        re(6, PANTALON)
         for (i in 0 until 2) {
             cargarLimite(ql[i], 0)
             re(6, PANTALON)
@@ -655,6 +767,9 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         girarGrupo(a)
         trasladar(0f, -16.8f)
         escalar(1.16f, 1.16f)
+        fc1 = v[CanalesDeMirix.C1]
+        fc2 = v[CanalesDeMirix.C2]
+        fc3 = v[CanalesDeMirix.C3]
         cabeza(p.cara, sw)
         sacar()
     }
@@ -663,6 +778,14 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         trasladar(0f, 105f)
         rotar(a)
         trasladar(0f, -105f)
+    }
+
+    private fun cargarPelvis(h0: Float, hy: Float, hr: Float) {
+        for (i in 0 until 6) {
+            girar(h0 + PELVIS[2 * i], hy + PELVIS[2 * i + 1], h0, hy, hr)
+            px[i] = rx
+            py[i] = ry
+        }
     }
 
     private fun cargarLimite(q: FloatArray, desde: Int) {
@@ -767,6 +890,8 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         const val RISA = 2
         const val PICARA = 3
         const val CALMA = 4
+        const val ABURRIDA = 5
+        const val SORPRENDIDA = 6
         const val PUNO = 0
         const val ABIERTA = 1
         const val CHAS = 2
@@ -774,10 +899,15 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         private const val GRADOS = 57.29578f
         private const val DOS_PI = 6.2831855f
 
+        private val COS16 = FloatArray(17) { cos(it * DOS_PI / 16f) }
+        private val SEN16 = FloatArray(17) { sin(it * DOS_PI / 16f) }
+        private val COS20 = FloatArray(20) { cos(it * DOS_PI / 20f) }
+        private val SEN20 = FloatArray(20) { sin(it * DOS_PI / 20f) }
         private val COS8 = FloatArray(9) { cos(it * DOS_PI / 8f) }
         private val SEN8 = FloatArray(9) { sin(it * DOS_PI / 8f) }
         private val COS12 = FloatArray(13) { cos(it * DOS_PI / 12f) }
         private val SEN12 = FloatArray(13) { sin(it * DOS_PI / 12f) }
+        private val PELVIS = floatArrayOf(-50f, -6f, 50f, -6f, 44f, 20f, 7f, 33f, -7f, 33f, -44f, 20f)
         private val ZAPA = floatArrayOf(-22f, -30f, 14f, -32f, 26f, -8f, 56f, 2f, 60f, 20f, -28f, 20f)
         private val ZAPA_L1 = floatArrayOf(-27f, 7f, 58f, 8f)
         private val ZAPA_L2 = floatArrayOf(14f, -32f, -2f, 7f)

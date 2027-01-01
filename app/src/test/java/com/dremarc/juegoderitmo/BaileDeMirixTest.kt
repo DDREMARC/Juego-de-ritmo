@@ -59,7 +59,7 @@ class BaileDeMirixTest {
 
     @Test
     fun laVelocidadSeAjustaAlTempoYSeLimita() {
-        for (b in 0 until BaileDeMirix.CANTIDAD) {
+        for (b in 0 until BaileDeMirix.BAILES_DE_GRUPO) {
             assertEquals(1f, BaileDeMirix.velocidad(b, 0f), 0f)
             assertEquals(1f, BaileDeMirix.velocidad(b, -5f), 0f)
             assertEquals(1f, BaileDeMirix.velocidad(b, Float.NaN), 0f)
@@ -78,7 +78,7 @@ class BaileDeMirixTest {
         }
         for (periodo in floatArrayOf(300f, 428f, 500f, 600f, 750f, 857f, 1000f, 1500f)) {
             val bpm = GrupoDeRitmo.pulsosPorMinuto(periodo)
-            for (b in 0 until BaileDeMirix.CANTIDAD) {
+            for (b in 0 until BaileDeMirix.BAILES_DE_GRUPO) {
                 val v = BaileDeMirix.velocidad(b, bpm)
                 assertTrue("b$b bpm$bpm v$v", v >= 0.6f && v <= 1.6f)
             }
@@ -98,15 +98,15 @@ class BaileDeMirixTest {
         a.detras = true
         val r = PoseDeMirix()
         r.mezclar(a, b, 0f)
-        for (i in a.v.indices) assertEquals(a.v[i], r.v[i], 1e-5f)
+        for (i in 0 until CanalesDeMirix.C1) assertEquals(a.v[i], r.v[i], 1e-5f)
         assertEquals(1, r.cara)
         assertTrue(r.detras)
         r.mezclar(a, b, 1f)
-        for (i in a.v.indices) assertEquals(b.v[i], r.v[i], 1e-5f)
+        for (i in 0 until CanalesDeMirix.C1) assertEquals(b.v[i], r.v[i], 1e-5f)
         assertEquals(3, r.cara)
         assertFalse(r.detras)
         r.mezclar(a, b, 0.5f)
-        for (i in a.v.indices) assertEquals((a.v[i] + b.v[i]) / 2f, r.v[i], 1e-4f)
+        for (i in 0 until CanalesDeMirix.C1) assertEquals((a.v[i] + b.v[i]) / 2f, r.v[i], 1e-4f)
         r.mezclar(a, b, 0.49f)
         assertEquals(1, r.cara)
         r.mezclar(a, b, 0.5f)
@@ -329,10 +329,10 @@ class BaileDeMirixTest {
         lay.principal()
         mirix.calcular(lay, 0f, ruta.panelIzquierda, ruta.panelAbajo)
         assertTrue(mirix.visible)
-        assertEquals(1.43f, mirix.escala, 0.001f)
+        assertEquals(1.4f, mirix.escala, 0.001f)
         assertEquals(330f, mirix.origenX, 0.5f)
         assertEquals(1080f - 988f, mirix.sueloY, 0.5f)
-        assertEquals(1080f - 571f, mirix.origenY, 0.6f)
+        assertEquals(1080f - 569f, mirix.origenY, 0.6f)
         assertEquals(90f, mirix.sueloX0, 0.5f)
         assertEquals(570f, mirix.sueloX1, 0.5f)
     }
@@ -349,7 +349,7 @@ class BaileDeMirixTest {
             val (lay, ruta) = menu(ancho, alto, d, 0f, 0.5f, false, false)
             mirix.calcular(lay, 0f, ruta.panelIzquierda, ruta.panelAbajo)
             if (!mirix.visible) oculto = true
-            else if (mirix.escala < 1.43f * min(alto / 1080f, ancho / 2400f) - 0.001f) encogido = true
+            else if (mirix.escala < 1.4f * min(alto / 1080f, ancho / 2400f) - 0.001f) encogido = true
         }
         assertTrue(encogido || oculto)
         val sinDatos = DisposicionDeMirix()
@@ -362,7 +362,7 @@ class BaileDeMirixTest {
         val lienzo = LienzoContador()
         val dibujo = DibujoDeMirix(lienzo)
         val pose = PoseDeMirix()
-        val escala = 1.43f
+        val escala = 1.4f
         var mayor = 0
         for (b in 0 until BaileDeMirix.CANTIDAD) {
             val tabla = BaileDeMirix.tablas[b]
@@ -405,6 +405,70 @@ class BaileDeMirixTest {
             if (despues >= antes) mejor = min(mejor, despues - antes)
         }
         assertTrue("bytes en 3000 cuadros = $mejor", mejor <= 400_000L)
+    }
+
+    @Test
+    fun sinMusicaAburridaYAlEmpezarReaccionaYLuegoBaila() {
+        val b = BailarinDeMirix()
+        val dt = 1f / 60f
+        for (i in 0 until 120) b.avanzar(dt, BaileDeMirix.ELECTRO, 120f, false)
+        assertEquals(BaileDeMirix.ABURRIDA, b.baile)
+        assertEquals(DibujoDeMirix.ABURRIDA, b.pose.cara)
+        val antes = FloatArray(CanalesDeMirix.CANTIDAD) { b.pose.v[it] }
+        b.avanzar(dt, BaileDeMirix.ELECTRO, 120f, true)
+        assertEquals(BaileDeMirix.REACCION, b.baile)
+        for (c in 0..CanalesDeMirix.WD) assertEquals("canal $c", antes[c], b.pose.v[c], 1.5f)
+        var t = 0f
+        var viSorpresa = false
+        while (b.baile == BaileDeMirix.REACCION) {
+            val previa = FloatArray(CanalesDeMirix.CANTIDAD) { b.pose.v[it] }
+            b.avanzar(dt, BaileDeMirix.ELECTRO, 120f, true)
+            for (c in 0..CanalesDeMirix.WD) assertTrue("canal $c t $t", abs(b.pose.v[c] - previa[c]) < 25f)
+            if (b.pose.cara == DibujoDeMirix.SORPRENDIDA) viSorpresa = true
+            t += dt
+            assertTrue(t < 5f)
+        }
+        assertTrue(viSorpresa)
+        assertEquals(BaileDeMirix.SEGUNDOS_DE_REACCION, t, 0.1f)
+        assertEquals(BaileDeMirix.ELECTRO, b.baile)
+        var n = 0
+        while (b.mezcla < 1f) {
+            b.avanzar(dt, BaileDeMirix.ELECTRO, 120f, true)
+            n++
+        }
+        assertEquals(BaileDeMirix.SEGUNDOS_DE_MEZCLA_LARGA, n * dt, 0.06f)
+    }
+
+    @Test
+    fun alCallarLaMusicaVuelveAburrirseConMezclaLarga() {
+        val b = BailarinDeMirix()
+        val dt = 1f / 60f
+        b.avanzar(dt, BaileDeMirix.SALSA, 90f, false)
+        for (i in 0 until 60) b.avanzar(dt, BaileDeMirix.SALSA, 90f, true)
+        assertEquals(BaileDeMirix.REACCION, b.baile)
+        b.avanzar(dt, BaileDeMirix.SALSA, 90f, false)
+        assertEquals(BaileDeMirix.ABURRIDA, b.baile)
+        var n = 0
+        while (b.mezcla < 1f) {
+            b.avanzar(dt, BaileDeMirix.SALSA, 90f, false)
+            n++
+        }
+        assertEquals(0.6f, n * dt, 0.06f)
+        for (i in 0 until 400) b.avanzar(dt, BaileDeMirix.SALSA, 90f, true)
+        assertEquals(BaileDeMirix.SALSA, b.baile)
+        b.avanzar(dt, BaileDeMirix.SALSA, 90f, false)
+        assertEquals(BaileDeMirix.ABURRIDA, b.baile)
+        assertEquals(0f, b.mezcla, 0.05f)
+    }
+
+    @Test
+    fun laReaccionNoSeSalePorElFinalDeLaTabla() {
+        val r = BaileDeMirix.tablas[BaileDeMirix.REACCION]
+        assertEquals(r.valor(CanalesDeMirix.H, 2.95f), r.valor(CanalesDeMirix.H, 10f), 0.5f)
+        assertEquals(r.valor(CanalesDeMirix.H, 0f), r.valor(CanalesDeMirix.H, -3f), 1e-4f)
+        val p = PoseDeMirix()
+        r.rellenar(p, 1f)
+        assertEquals(DibujoDeMirix.SORPRENDIDA, p.cara)
     }
 
     @Test

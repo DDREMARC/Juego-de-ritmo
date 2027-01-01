@@ -4033,7 +4033,7 @@ class JuegoGdx(
         if (!mirixActivo()) return
         elegirElBaileDeMirix()
         bailarinDeMirix.reducido = anim.reducido
-        bailarinDeMirix.avanzar(segundos, baileDeMirix, pulsosDeMirix)
+        bailarinDeMirix.avanzar(segundos, baileDeMirix, pulsosDeMirix, ciclo.estado == Estado.OYENDO)
     }
 
     private fun dibujarAMirix(v: Float, d: Float, subida: Float) {

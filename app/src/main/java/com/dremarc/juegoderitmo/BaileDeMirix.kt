@@ -32,7 +32,10 @@ object CanalesDeMirix {
     const val WD = 22
     const val AB_I = 23
     const val AB_D = 24
-    const val CANTIDAD = 25
+    const val C1 = 25
+    const val C2 = 26
+    const val C3 = 27
+    const val CANTIDAD = 28
 }
 
 class PoseDeMirix {
@@ -53,6 +56,12 @@ class PoseDeMirix {
     fun mezclar(a: PoseDeMirix, b: PoseDeMirix, u: Float) {
         val k = AnimacionDelMenu.suavizado(u)
         for (i in v.indices) v[i] = a.v[i] + (b.v[i] - a.v[i]) * k
+        if (a.cara != b.cara) {
+            val o = if (u < 0.5f) a else b
+            v[CanalesDeMirix.C1] = o.v[CanalesDeMirix.C1]
+            v[CanalesDeMirix.C2] = o.v[CanalesDeMirix.C2]
+            v[CanalesDeMirix.C3] = o.v[CanalesDeMirix.C3]
+        }
         val o = if (u < 0.5f) a else b
         cara = o.cara
         manoIzquierda = o.manoIzquierda
@@ -61,7 +70,7 @@ class PoseDeMirix {
     }
 }
 
-class TablaDeBaile(canales: Array<String>, discretos: String, val periodo: Float) {
+class TablaDeBaile(canales: Array<String>, discretos: String, val periodo: Float, private val cicla: Boolean = true) {
     private val datos = Array(CanalesDeMirix.CANTIDAD) { decodificar(canales[it]) }
     private val codigos = IntArray(datos[0].size).also { a ->
         var i = 0
@@ -77,19 +86,24 @@ class TablaDeBaile(canales: Array<String>, discretos: String, val periodo: Float
 
     val muestras: Int get() = datos[0].size
 
-    fun valor(canal: Int, segundos: Float): Float = interpolar(datos[canal], segundos * TablasDeMirix.MUESTRAS_POR_SEGUNDO)
+    fun valor(canal: Int, segundos: Float): Float = if (cicla) interpolar(datos[canal], segundos * TablasDeMirix.MUESTRAS_POR_SEGUNDO) else interpolarSinVuelta(datos[canal], segundos * TablasDeMirix.MUESTRAS_POR_SEGUNDO)
 
     fun codigo(segundos: Float): Int {
         val n = codigos.size
-        var i = floor(segundos * TablasDeMirix.MUESTRAS_POR_SEGUNDO + 0.5f).toInt() % n
-        if (i < 0) i += n
+        var i = floor(segundos * TablasDeMirix.MUESTRAS_POR_SEGUNDO + 0.5f).toInt()
+        if (cicla) {
+            i %= n
+            if (i < 0) i += n
+        } else {
+            i = i.coerceIn(0, n - 1)
+        }
         return codigos[i]
     }
 
     fun rellenar(pose: PoseDeMirix, segundos: Float) {
         val d = datos
         val u = segundos * TablasDeMirix.MUESTRAS_POR_SEGUNDO
-        for (c in 0 until CanalesDeMirix.CANTIDAD) pose.v[c] = interpolar(d[c], u)
+        for (c in 0 until CanalesDeMirix.CANTIDAD) pose.v[c] = if (cicla) interpolar(d[c], u) else interpolarSinVuelta(d[c], u)
         pose.v[CanalesDeMirix.AB_I] = pose.v[CanalesDeMirix.AB_I].coerceIn(0f, 1f)
         pose.v[CanalesDeMirix.AB_D] = pose.v[CanalesDeMirix.AB_D].coerceIn(0f, 1f)
         val k = codigo(segundos)
@@ -115,6 +129,18 @@ class TablaDeBaile(canales: Array<String>, discretos: String, val periodo: Float
             return r
         }
 
+        fun interpolarSinVuelta(t: FloatArray, u: Float): Float {
+            val n = t.size
+            val uu = u.coerceIn(0f, (n - 1).toFloat())
+            val i = min(floor(uu).toInt(), n - 2)
+            val f = uu - i
+            val p0 = t[max(i - 1, 0)]
+            val p1 = t[i]
+            val p2 = t[i + 1]
+            val p3 = t[min(i + 2, n - 1)]
+            return p1 + 0.5f * f * (p2 - p0 + f * (2f * p0 - 5f * p1 + 4f * p2 - p3 + f * (3f * (p1 - p2) + p3 - p0)))
+        }
+
         fun interpolar(t: FloatArray, u: Float): Float {
             val n = t.size
             val entero = floor(u).toInt()
@@ -134,7 +160,12 @@ object BaileDeMirix {
     const val CALMA = 0
     const val SALSA = 1
     const val ELECTRO = 2
-    const val CANTIDAD = 3
+    const val ABURRIDA = 3
+    const val REACCION = 4
+    const val CANTIDAD = 5
+    const val BAILES_DE_GRUPO = 3
+    const val SEGUNDOS_DE_REACCION = 2.95f
+    const val SEGUNDOS_DE_MEZCLA_LARGA = 0.6f
 
     const val VELOCIDAD_MINIMA = 0.6f
     const val VELOCIDAD_MAXIMA = 1.6f
@@ -142,14 +173,16 @@ object BaileDeMirix {
     const val SEGUNDOS_DE_ALISADO = 0.6f
     const val CUADROS_DE_LAPIZ_POR_SEGUNDO = 7.5f
 
-    val PULSOS_POR_MINUTO_DE_REFERENCIA = floatArrayOf(60f, 90f, 120f)
-    val INSTANTE_QUIETO = floatArrayOf(1.5f, 1.58f, 1.04f)
+    val PULSOS_POR_MINUTO_DE_REFERENCIA = floatArrayOf(60f, 90f, 120f, 60f, 60f)
+    val INSTANTE_QUIETO = floatArrayOf(1.5f, 1.58f, 1.04f, 1.0f, 2.95f)
 
     val tablas: Array<TablaDeBaile> by lazy {
         arrayOf(
             TablaDeBaile(TablasDeMirix.CANALES_CALMA, TablasDeMirix.DISCRETOS_CALMA, TablasDeMirix.MUESTRAS_CALMA / TablasDeMirix.MUESTRAS_POR_SEGUNDO.toFloat()),
             TablaDeBaile(TablasDeMirix.CANALES_SALSA, TablasDeMirix.DISCRETOS_SALSA, TablasDeMirix.MUESTRAS_SALSA / TablasDeMirix.MUESTRAS_POR_SEGUNDO.toFloat()),
             TablaDeBaile(TablasDeMirix.CANALES_ELECTRO, TablasDeMirix.DISCRETOS_ELECTRO, TablasDeMirix.MUESTRAS_ELECTRO / TablasDeMirix.MUESTRAS_POR_SEGUNDO.toFloat()),
+            TablaDeBaile(TablasDeMirix.CANALES_ABURRIDA, TablasDeMirix.DISCRETOS_ABURRIDA, TablasDeMirix.MUESTRAS_ABURRIDA / TablasDeMirix.MUESTRAS_POR_SEGUNDO.toFloat()),
+            TablaDeBaile(TablasDeMirix.CANALES_REACCION, TablasDeMirix.DISCRETOS_REACCION, SEGUNDOS_DE_REACCION, false),
         )
     }
 
@@ -160,7 +193,7 @@ object BaileDeMirix {
     }
 
     fun velocidad(baile: Int, pulsosPorMinuto: Float): Float {
-        if (!(pulsosPorMinuto > 0f) || baile !in 0 until CANTIDAD) return 1f
+        if (!(pulsosPorMinuto > 0f) || baile !in 0 until BAILES_DE_GRUPO) return 1f
         return (pulsosPorMinuto / PULSOS_POR_MINUTO_DE_REFERENCIA[baile]).coerceIn(VELOCIDAD_MINIMA, VELOCIDAD_MAXIMA)
     }
 
@@ -180,8 +213,11 @@ class BailarinDeMirix(var reducido: Boolean = false) {
     private val desde = PoseDeMirix()
     private val hacia = PoseDeMirix()
     private val congelada = PoseDeMirix()
+    private val inicial = PoseDeMirix()
+    private val codo = PoseDeMirix()
+    private val final84 = PoseDeMirix()
     private val relojes = FloatArray(BaileDeMirix.CANTIDAD)
-    var baile = BaileDeMirix.CALMA
+    var baile = BaileDeMirix.ABURRIDA
         private set
     var anterior = -1
         private set
@@ -189,13 +225,15 @@ class BailarinDeMirix(var reducido: Boolean = false) {
         private set
     var velocidad = 1f
         private set
+    private var duracionDeMezcla = BaileDeMirix.SEGUNDOS_DE_MEZCLA
     private var primera = true
 
-    fun avanzar(segundos: Float, baileNuevo: Int, pulsosPorMinuto: Float) {
+    fun avanzar(segundos: Float, baileDelGrupo: Int, pulsosPorMinuto: Float, hayMusica: Boolean = true) {
         val dt = min(max(segundos, 0f), 0.1f)
         val t = BaileDeMirix.tablas
+        val meta = if (hayMusica) baileDelGrupo else BaileDeMirix.ABURRIDA
         if (reducido) {
-            baile = baileNuevo
+            baile = meta
             anterior = -1
             mezcla = 1f
             primera = false
@@ -204,43 +242,98 @@ class BailarinDeMirix(var reducido: Boolean = false) {
         }
         if (primera) {
             primera = false
-            baile = baileNuevo
+            baile = meta
             velocidad = BaileDeMirix.velocidad(baile, pulsosPorMinuto)
-        } else if (baileNuevo != baile) {
-            if (mezcla < 1f) {
-                congelada.copiarDe(pose)
-                anterior = -1
-            } else {
-                anterior = baile
+        } else if (baile == BaileDeMirix.REACCION) {
+            if (!hayMusica) {
+                empezarMezcla(BaileDeMirix.ABURRIDA, false, BaileDeMirix.SEGUNDOS_DE_MEZCLA_LARGA)
+            } else if (relojes[BaileDeMirix.REACCION] >= BaileDeMirix.SEGUNDOS_DE_REACCION) {
+                empezarMezcla(meta, true, BaileDeMirix.SEGUNDOS_DE_MEZCLA_LARGA)
             }
-            baile = baileNuevo
-            mezcla = 0f
+        } else if (baile == BaileDeMirix.ABURRIDA && hayMusica) {
+            inicial.copiarDe(pose)
+            baile = BaileDeMirix.REACCION
+            anterior = -1
+            mezcla = 1f
+            relojes[BaileDeMirix.REACCION] = 0f
+            prepararReaccion()
+        } else if (meta != baile) {
+            val larga = meta == BaileDeMirix.ABURRIDA || baile == BaileDeMirix.ABURRIDA
+            empezarMezcla(meta, mezcla >= 1f, if (larga) BaileDeMirix.SEGUNDOS_DE_MEZCLA_LARGA else BaileDeMirix.SEGUNDOS_DE_MEZCLA)
         }
         val objetivo = BaileDeMirix.velocidad(baile, pulsosPorMinuto)
         velocidad = AnimacionDelMenu.acercar(velocidad, objetivo, dt, BaileDeMirix.SEGUNDOS_DE_ALISADO)
         avanzarReloj(baile, dt * velocidad, t)
         if (mezcla < 1f) {
             if (anterior >= 0) avanzarReloj(anterior, dt * velocidad, t)
-            mezcla = min(1f, mezcla + dt / BaileDeMirix.SEGUNDOS_DE_MEZCLA)
+            mezcla = min(1f, mezcla + dt / duracionDeMezcla)
         }
-        t[baile].rellenar(hacia, relojes[baile])
+        rellenarDe(baile, hacia, t)
         if (mezcla >= 1f) {
             pose.copiarDe(hacia)
             anterior = -1
         } else {
-            if (anterior >= 0) t[anterior].rellenar(desde, relojes[anterior]) else desde.copiarDe(congelada)
+            if (anterior >= 0) rellenarDe(anterior, desde, t) else desde.copiarDe(congelada)
             pose.mezclar(desde, hacia, mezcla)
+        }
+    }
+
+    private fun empezarMezcla(nuevo: Int, conservarAnterior: Boolean, duracion: Float) {
+        if (conservarAnterior) {
+            anterior = baile
+        } else {
+            congelada.copiarDe(pose)
+            anterior = -1
+        }
+        baile = nuevo
+        mezcla = 0f
+        duracionDeMezcla = duracion
+    }
+
+    private fun prepararReaccion() {
+        codo.copiarDe(inicial)
+        val v = codo.v
+        v[CanalesDeMirix.HD] = 12f
+        v[CanalesDeMirix.SD] = 4f
+        v[CanalesDeMirix.CY] = 6f
+        v[CanalesDeMirix.A] = -4f
+        v[CanalesDeMirix.BI1] = 20f
+        v[CanalesDeMirix.BI2] = 6f
+        v[CanalesDeMirix.BD1] = 54f
+        v[CanalesDeMirix.BD2] = -70f
+        BaileDeMirix.tablas[BaileDeMirix.REACCION].rellenar(final84, INSTANTE_FINAL)
+    }
+
+    private fun rellenarDe(b: Int, destino: PoseDeMirix, t: Array<TablaDeBaile>) {
+        val s = relojes[b]
+        t[b].rellenar(destino, s)
+        if (b != BaileDeMirix.REACCION || s >= INSTANTE_FINAL) return
+        val v = destino.v
+        for (c in 0..CanalesDeMirix.WD) {
+            v[c] = when {
+                s < 0.22f -> inicial.v[c]
+                s < 0.5f -> inicial.v[c] + (codo.v[c] - inicial.v[c]) * AnimacionDelMenu.suavizado((s - 0.22f) / 0.28f)
+                else -> codo.v[c] + (final84.v[c] - codo.v[c]) * AnimacionDelMenu.suavizado((s - 0.5f) / 0.34f)
+            }
         }
     }
 
     private fun avanzarReloj(b: Int, dt: Float, t: Array<TablaDeBaile>) {
         var r = relojes[b] + dt
         val p = t[b].periodo
+        if (b == BaileDeMirix.REACCION) {
+            relojes[b] = min(r, p)
+            return
+        }
         if (r >= p) r -= floor(r / p) * p
         relojes[b] = r
     }
 
     fun segundosDelBaile(b: Int): Float = relojes[b]
+
+    companion object {
+        const val INSTANTE_FINAL = 0.84f
+    }
 }
 
 class DisposicionDeMirix {
@@ -304,10 +397,10 @@ class DisposicionDeMirix {
     }
 
     companion object {
-        const val ESCALA_DE_DISENO = 1.43f
+        const val ESCALA_DE_DISENO = 1.4f
         const val ORIGEN_X = 330f
         const val SUELO_Y = 988f
-        const val SUELO_LOCAL = 291.6f
+        const val SUELO_LOCAL = 299.2f
         const val EXTENSION_IZQUIERDA = 300f
         const val EXTENSION_DERECHA = 300f
         const val ALTO_SOBRE_SUELO = 710f
