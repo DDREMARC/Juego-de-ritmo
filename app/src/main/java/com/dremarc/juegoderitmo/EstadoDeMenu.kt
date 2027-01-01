@@ -5,7 +5,7 @@ import kotlin.math.min
 
 enum class Pantalla { MENU, SALIENDO, JUEGO, FIN }
 
-enum class PaginaDelMenu { PRINCIPAL, AJUSTES, MANUAL }
+enum class PaginaDelMenu { PRINCIPAL, AJUSTES, MANUAL, PUNTAJES }
 
 class EstadoDeMenu {
     var pantalla = Pantalla.MENU
@@ -42,6 +42,21 @@ class EstadoDeMenu {
     fun cerrarManual(): Boolean {
         if (pagina != PaginaDelMenu.MANUAL) return false
         pagina = PaginaDelMenu.AJUSTES
+        return true
+    }
+
+    val enPuntajes: Boolean
+        get() = pantalla == Pantalla.MENU && pagina == PaginaDelMenu.PUNTAJES
+
+    fun abrirPuntajes(): Boolean {
+        if (pantalla != Pantalla.MENU || pagina != PaginaDelMenu.PRINCIPAL) return false
+        pagina = PaginaDelMenu.PUNTAJES
+        return true
+    }
+
+    fun cerrarPuntajes(): Boolean {
+        if (pagina != PaginaDelMenu.PUNTAJES) return false
+        pagina = PaginaDelMenu.PRINCIPAL
         return true
     }
 

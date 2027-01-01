@@ -29,9 +29,22 @@ class RecordsDeCanciones(private val almacen: AlmacenDeRecords) {
     private val rachas = IntArray(MAXIMO)
     var cantidad = 0
         private set
+    var version = 0
+        private set
+
+    fun hashEn(i: Int): Long = hashes[i]
+
+    fun duracionEn(i: Int): Int = duraciones[i]
+
+    fun modoEn(i: Int): Int = modos[i]
+
+    fun puntosEn(i: Int): Int = puntos[i]
+
+    fun rachaEn(i: Int): Int = rachas[i]
 
     fun cargar() {
         cantidad = 0
+        version++
         val texto = try {
             almacen.leer()
         } catch (e: RuntimeException) {
@@ -153,10 +166,18 @@ class RecordsDeCanciones(private val almacen: AlmacenDeRecords) {
     private fun quitar(pos: Int) {
         for (i in pos until cantidad - 1) copiar(i + 1, i)
         cantidad--
+        version++
+    }
+
+    private fun posicionDelMenor(): Int {
+        var menor = 0
+        for (i in 1 until cantidad) if (puntos[i] < puntos[menor]) menor = i
+        return menor
     }
 
     private fun poner(hash: Long, duracionMs: Int, modo: Int, p: Int, r: Int) {
-        if (cantidad == MAXIMO) quitar(0)
+        if (cantidad == MAXIMO) quitar(posicionDelMenor())
+        version++
         hashes[cantidad] = hash
         duraciones[cantidad] = duracionMs
         modos[cantidad] = modo

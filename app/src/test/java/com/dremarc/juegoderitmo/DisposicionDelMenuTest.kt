@@ -74,11 +74,16 @@ class DisposicionDelMenuTest {
                     assertEquals("$etiqueta centro $s", ancho / 2f, centro(lay, s), 0.6f)
                 }
                 val c = DisposicionDelMenu.CANCIONES
+                val p = DisposicionDelMenu.PUNTAJES
                 val a = DisposicionDelMenu.AJUSTES
+                assertTrue(etiqueta, lay.visible[c] && lay.visible[p] && lay.visible[a])
                 assertEquals(etiqueta, lay.y0[c], lay.y0[a], 0.6f)
+                assertEquals(etiqueta, lay.y0[c], lay.y0[p], 0.6f)
                 assertEquals(etiqueta, lay.x1[c] - lay.x0[c], lay.x1[a] - lay.x0[a], 0.6f)
-                assertEquals(etiqueta, ancho / 2f, (lay.x0[c] + lay.x1[a]) / 2f, 0.6f)
-                assertTrue(etiqueta, lay.x1[c] < lay.x0[a])
+                assertEquals(etiqueta, lay.x1[c] - lay.x0[c], lay.x1[p] - lay.x0[p], 0.6f)
+                assertEquals(etiqueta, ancho / 2f, (lay.x0[c] + lay.x1[a]) / 2f, 6f * ancho / 2400f + 0.6f)
+                assertTrue(etiqueta, lay.x1[c] < lay.x0[p] && lay.x1[p] < lay.x0[a])
+                assertEquals(etiqueta, lay.x0[p] - lay.x1[c], lay.x0[a] - lay.x1[p], 0.6f)
                 assertTrue(etiqueta, lay.y1[DisposicionDelMenu.JUGAR] > lay.y1[c] && lay.y0[DisposicionDelMenu.TITULO] > lay.y1[DisposicionDelMenu.JUGAR])
                 assertTrue(etiqueta, lay.y0[DisposicionDelMenu.SIMBOLO] > lay.y1[DisposicionDelMenu.SUBRAYADO] - 0.6f)
                 assertEquals(etiqueta, act, lay.visible[DisposicionDelMenu.ACTUALIZACION])
@@ -102,10 +107,30 @@ class DisposicionDelMenuTest {
         assertEquals(345f, lay.x1[DisposicionDelMenu.SIMBOLO] - lay.x0[DisposicionDelMenu.SIMBOLO], 0.6f)
         assertEquals(364f, lay.x1[DisposicionDelMenu.FLECHAS] - lay.x0[DisposicionDelMenu.FLECHAS], 0.6f)
         assertEquals(210f, lay.y1[DisposicionDelMenu.FLECHAS] - lay.y0[DisposicionDelMenu.FLECHAS], 0.6f)
-        assertEquals(360f, lay.x1[DisposicionDelMenu.CANCIONES] - lay.x0[DisposicionDelMenu.CANCIONES], 0.6f)
-        assertEquals(985f, centro(lay, DisposicionDelMenu.CANCIONES), 1f)
-        assertEquals(1415f, centro(lay, DisposicionDelMenu.AJUSTES), 1f)
-        assertEquals(1080f - 865f, (lay.y0[DisposicionDelMenu.AJUSTES] + lay.y1[DisposicionDelMenu.AJUSTES]) / 2f, 1f)
+        for (s in intArrayOf(DisposicionDelMenu.CANCIONES, DisposicionDelMenu.PUNTAJES, DisposicionDelMenu.AJUSTES)) {
+            assertEquals(320f, lay.x1[s] - lay.x0[s], 0.6f)
+            assertEquals(112f, lay.y1[s] - lay.y0[s], 0.6f)
+            assertEquals(1080f - 865f, (lay.y0[s] + lay.y1[s]) / 2f, 1f)
+        }
+        assertEquals(846f, centro(lay, DisposicionDelMenu.CANCIONES), 1f)
+        assertEquals(1206f, centro(lay, DisposicionDelMenu.PUNTAJES), 1f)
+        assertEquals(1566f, centro(lay, DisposicionDelMenu.AJUSTES), 1f)
+    }
+
+    @Test
+    fun elBotonDePuntajesEstaEntreCancionesYAjustesYLejosDeMirix() {
+        val lay = DisposicionDelMenu()
+        preparar(lay, 2400f, 1080f, 2.625f, 0f)
+        naturales(lay, 1f)
+        lay.principal()
+        val c = DisposicionDelMenu.CANCIONES
+        val p = DisposicionDelMenu.PUNTAJES
+        val a = DisposicionDelMenu.AJUSTES
+        assertTrue(lay.x1[c] < lay.x0[p] && lay.x1[p] < lay.x0[a])
+        assertTrue(lay.esRectangulo(p))
+        assertTrue(lay.x0[c] > 330f + 200f)
+        assertEquals(40f, lay.x0[p] - lay.x1[c], 0.6f)
+        assertEquals(40f, lay.x0[a] - lay.x1[p], 0.6f)
     }
 
     @Test
