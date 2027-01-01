@@ -184,6 +184,7 @@ class Partida(
 
     fun alternarModoFijo() {
         modoFijo = !modoFijo
+        fijadoPorEleccion = false
         if (modoFijo) {
             hayPortal = false
             segundosParaElPortal = PORTAL_ESPERA_INICIAL
@@ -228,8 +229,8 @@ class Partida(
     }
 
     private fun fijarPorEleccion() {
+        fijadoPorEleccion = fijadoPorEleccion || !modoFijo
         modoFijo = true
-        fijadoPorEleccion = true
         hayPortal = false
         segundosParaElPortal = PORTAL_ESPERA_INICIAL
     }
