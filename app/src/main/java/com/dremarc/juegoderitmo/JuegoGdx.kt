@@ -270,6 +270,7 @@ class JuegoGdx(
     private val bailarinDeMirix = BailarinDeMirix()
     private val lienzoDeMirix = LienzoDeMirixGdx()
     private val dibujoDeMirix = DibujoDeMirix(lienzoDeMirix)
+    private val poseDePuntajes = PoseDeMirix()
     private var instantaneaDeMirix: InstantaneaDeCanciones? = null
     private var claveDeMirix = 0L
     private var duracionDeMirix = 0
@@ -4417,9 +4418,13 @@ class JuegoGdx(
     }
 
     private fun dibujarMirixDePuntajes(x: Float, y: Float, escala: Float, pose: Int, v: Float, d: Float) {
-        val mitadDelAncho = 90f * escala
-        val mitadDelAlto = 150f * escala
-        rectanguloRaw(x - mitadDelAncho, y - mitadDelAlto, x + mitadDelAncho, y + mitadDelAlto, 870 + pose, GRIS_DE_BORDE, 0.6f * v, max(1.6f * d, 5f * alto / 1080f), d)
+        val tabla = BaileDeMirix.tablas[BaileDeMirix.ELECTRO]
+        tabla.rellenar(poseDePuntajes, INSTANTE_DE_FIESTA_DE_MIRIX)
+        poseDePuntajes.cara = DibujoDeMirix.FELIZ
+        lienzoDeMirix.alfa = v
+        val cuadro = if (anim.reducido) 0 else BaileDeMirix.cuadroDeLapiz(reloj)
+        val salto = if (anim.reducido) 0f else abs(sin(reloj * PI.toFloat() * SALTOS_DE_MIRIX_POR_SEGUNDO)) * SALTO_DE_MIRIX * escala
+        dibujoDeMirix.dibujar(poseDePuntajes, cuadro, x, y + salto, escala)
     }
 
     private fun centroYDePuntajes(s: Int): Float = (layP.y0[s] + layP.y1[s]) / 2f
@@ -5022,6 +5027,9 @@ class JuegoGdx(
     }
 
     private companion object {
+        const val INSTANTE_DE_FIESTA_DE_MIRIX = 6.62f
+        const val SALTOS_DE_MIRIX_POR_SEGUNDO = 3.2f
+        const val SALTO_DE_MIRIX = 16f
         const val MAXIMO_DE_DEDOS = 6
         const val FRANJAS_DEL_SIMBOLO = 24
         const val MAXIMO_DE_BRILLOS = 64

@@ -165,4 +165,45 @@ class DisposicionDePuntajesTest {
         assertEquals((l.x0[DisposicionDePuntajes.AREA] + l.x1[DisposicionDePuntajes.AREA]) / 2f, (l.x0[a] + l.x1[a]) / 2f, 0.6f)
         assertTrue(l.y0[a] >= l.y0[DisposicionDePuntajes.AREA] && l.y1[a] <= l.y1[DisposicionDePuntajes.AREA])
     }
+
+    private class Caja : LienzoDeMirix {
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var triangulos = 0
+
+        override fun color(rgb: Int) {}
+
+        override fun triangulo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            triangulos++
+            for (x in floatArrayOf(x1, x2, x3)) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+            }
+            for (y in floatArrayOf(y1, y2, y3)) {
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+        }
+    }
+
+    @Test
+    fun mirixFelizConLosBrazosArribaCabeEnLaColumnaDeLaDerecha() {
+        for ((ancho, alto) in listOf(2400f to 1080f, 1920f to 1080f, 2160f to 1080f, 1280f to 720f, 3200f to 1440f)) {
+            val l = DisposicionDePuntajes().also { it.configurar(ancho, alto, 2.625f, 0f, 0f) }
+            val pose = PoseDeMirix()
+            BaileDeMirix.tablas[BaileDeMirix.ELECTRO].rellenar(pose, 6.62f)
+            pose.cara = DibujoDeMirix.FELIZ
+            val caja = Caja()
+            for (cuadro in 0 until 8) DibujoDeMirix(caja).dibujar(pose, cuadro, l.mirixX, l.mirixY, l.mirixEscala)
+            val etiqueta = "${ancho}x$alto"
+            assertTrue(etiqueta, caja.triangulos > 100)
+            val salto = 16f * l.mirixEscala
+            assertTrue("$etiqueta izq ${caja.minX} pista ${l.x1[DisposicionDePuntajes.PISTA]}", caja.minX > l.x1[DisposicionDePuntajes.PISTA])
+            assertTrue("$etiqueta der ${caja.maxX}", caja.maxX <= ancho)
+            assertTrue("$etiqueta cabeza ${caja.maxY + salto}", caja.maxY + salto <= l.y0[DisposicionDePuntajes.MEJOR] + 0.5f * (l.y1[DisposicionDePuntajes.MEJOR] - l.y0[DisposicionDePuntajes.MEJOR]))
+            assertTrue("$etiqueta pies ${caja.minY}", caja.minY >= l.y0[DisposicionDePuntajes.SUELO] - 12f * l.mirixEscala)
+        }
+    }
 }
