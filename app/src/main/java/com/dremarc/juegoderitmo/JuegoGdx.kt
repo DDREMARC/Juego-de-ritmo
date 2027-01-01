@@ -4153,6 +4153,8 @@ class JuegoGdx(
 
     private fun avanzarAMirix(segundos: Float) {
         if (!mirixActivo()) return
+        val vista = ciclo.canciones
+        if (vista.instantanea == null && !vista.cargando) vista.abrir()
         elegirElBaileDeMirix()
         bailarinDeMirix.reducido = anim.reducido
         bailarinDeMirix.avanzar(segundos, baileDeMirix, pulsosDeMirix, ciclo.estado == Estado.OYENDO)
