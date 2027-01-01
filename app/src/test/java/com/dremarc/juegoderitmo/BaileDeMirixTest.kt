@@ -329,10 +329,10 @@ class BaileDeMirixTest {
         lay.principal()
         mirix.calcular(lay, 0f, ruta.panelIzquierda, ruta.panelAbajo)
         assertTrue(mirix.visible)
-        assertEquals(1.4f, mirix.escala, 0.001f)
+        assertEquals(1.36f, mirix.escala, 0.001f)
         assertEquals(330f, mirix.origenX, 0.5f)
         assertEquals(1080f - 988f, mirix.sueloY, 0.5f)
-        assertEquals(1080f - 569f, mirix.origenY, 0.6f)
+        assertEquals(1080f - 601f, mirix.origenY, 0.6f)
         assertEquals(90f, mirix.sueloX0, 0.5f)
         assertEquals(570f, mirix.sueloX1, 0.5f)
     }
@@ -349,7 +349,7 @@ class BaileDeMirixTest {
             val (lay, ruta) = menu(ancho, alto, d, 0f, 0.5f, false, false)
             mirix.calcular(lay, 0f, ruta.panelIzquierda, ruta.panelAbajo)
             if (!mirix.visible) oculto = true
-            else if (mirix.escala < 1.4f * min(alto / 1080f, ancho / 2400f) - 0.001f) encogido = true
+            else if (mirix.escala < 1.36f * min(alto / 1080f, ancho / 2400f) - 0.001f) encogido = true
         }
         assertTrue(encogido || oculto)
         val sinDatos = DisposicionDeMirix()
@@ -362,7 +362,7 @@ class BaileDeMirixTest {
         val lienzo = LienzoContador()
         val dibujo = DibujoDeMirix(lienzo)
         val pose = PoseDeMirix()
-        val escala = 1.4f
+        val escala = 1.36f
         var mayor = 0
         for (b in 0 until BaileDeMirix.CANTIDAD) {
             val tabla = BaileDeMirix.tablas[b]

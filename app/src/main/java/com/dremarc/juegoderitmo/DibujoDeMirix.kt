@@ -599,26 +599,26 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         var hd = v[CanalesDeMirix.HD] * 0.62f
         val sdv = v[CanalesDeMirix.SD] * 0.62f
         val cyv = v[CanalesDeMirix.CY] * 0.62f
-        val pix = v[CanalesDeMirix.LX] * 0.86f
-        val piy = 282f + (v[CanalesDeMirix.LY] - 392f) * 0.8f
+        val pix = v[CanalesDeMirix.LX] * 0.86f + 11f
+        val piy = 268f + (v[CanalesDeMirix.LY] - 392f) * 0.8f
         val pir = v[CanalesDeMirix.LR]
-        val pdx = v[CanalesDeMirix.RX] * 0.86f
-        val pdy = 282f + (v[CanalesDeMirix.RY] - 392f) * 0.8f
+        val pdx = v[CanalesDeMirix.RX] * 0.86f - 11f
+        val pdy = 268f + (v[CanalesDeMirix.RY] - 392f) * 0.8f
         val pdr = v[CanalesDeMirix.RR]
         val ro = v[CanalesDeMirix.RO] * RADIANES
         val hr = v[CanalesDeMirix.HR] * RADIANES
         val sw = v[CanalesDeMirix.SW]
         val det = p.detras
-        val lp = 43f
+        val lp = 36f
         for (ii in 0 until 2) {
             val lado = 2 * ii - 1
             val fx = if (lado < 0) pix else pdx
             val fy = if (lado < 0) piy else pdy
-            val dx = min(150f, abs(fx - (h0 + lado * 27f)))
-            val q = fy - 25f - 176f - lado * 27f * sin(hr) - sqrt(max(0f, (2f * lp) * (2f * lp) - dx * dx))
+            val dx = min(150f, abs(fx - (h0 + lado * 22f)))
+            val q = fy - 25f - 174f - lado * 22f * sin(hr) - sqrt(max(0f, (2f * lp) * (2f * lp) - dx * dx))
             hd = 0.5f * (hd + q + sqrt((hd - q) * (hd - q) + 16f))
         }
-        val hy = 190f + hd
+        val hy = 188f + hd
         val sx = h0 + sxv
         val yy = hd + sdv
         val x0 = sx + cxv
@@ -671,20 +671,26 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
             val fr = if (i == 0) pir else pdr
             empujar()
             trasladar(fx, fy)
-            escalar(0.86f, 0.86f)
+            escalar(0.84f, 0.84f)
             trasladar(-fx, -fy)
             zapa(fx, fy, fr, s)
             sacar()
-            girar(h0 + s * 25f, hy - 14f, h0, hy, hr)
+            girar(h0 + s * 22f, hy - 12f, h0, hy, hr)
             val ax = rx
             val ay = ry
             val fa = fr * RADIANES * 0.35f
             cinematica(ax, ay, fx + 25f * sin(fa), fy - 25f * cos(fa), lp, lp, s, -0.15f)
             val mx = (ax + bx) / 2f
             val my = (ay + by) / 2f
-            val kx = mx + (ikX - mx) * 0.62f
-            val ky = my + (ikY - my) * 0.62f
-            limite(ax, ay, kx, ky, bx, by, 26f, 22.5f, 21f, ql[i])
+            val tx = fx + 13f * sin(fa)
+            val ty = fy - 13f * cos(fa)
+            val nx = ax + (tx - ax) * 0.6f
+            val ny = ay + (ty - ay) * 0.6f
+            val kx = nx + (ikX - mx) * 0.4f
+            val ky = ny + (ikY - my) * 0.3f
+            bx = tx
+            by = ty
+            limite(ax, ay, kx, ky, bx, by, 24f, 22.5f, 22.5f, ql[i])
         }
         cargarPelvis(h0, hy, hr)
         tr(6, CREMA, 12f, true, 8f, 2)
@@ -708,8 +714,8 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         girar(sx - 54f, 124f + yy, c1x, c1y, ro); torX[1] = rx; torY[1] = ry
         girar(sx - 50f, 148f + yy, c1x, c1y, ro); torX[2] = rx; torY[2] = ry
         torX[3] = mxm - 55f; torY[3] = cym
-        girar(h0 - 64f, hy + 12f, c2x, c2y, hr); torX[4] = rx; torY[4] = ry
-        girar(h0 + 64f, hy + 12f, c2x, c2y, hr); torX[5] = rx; torY[5] = ry
+        girar(h0 - 60f, hy + 14f, c2x, c2y, hr); torX[4] = rx; torY[4] = ry
+        girar(h0 + 60f, hy + 14f, c2x, c2y, hr); torX[5] = rx; torY[5] = ry
         torX[6] = mxm + 55f; torY[6] = cym
         girar(sx + 50f, 148f + yy, c1x, c1y, ro); torX[7] = rx; torY[7] = ry
         girar(sx + 54f, 124f + yy, c1x, c1y, ro); torX[8] = rx; torY[8] = ry
@@ -907,7 +913,7 @@ class DibujoDeMirix(private val lienzo: LienzoDeMirix) {
         private val SEN8 = FloatArray(9) { sin(it * DOS_PI / 8f) }
         private val COS12 = FloatArray(13) { cos(it * DOS_PI / 12f) }
         private val SEN12 = FloatArray(13) { sin(it * DOS_PI / 12f) }
-        private val PELVIS = floatArrayOf(-50f, -6f, 50f, -6f, 44f, 20f, 7f, 33f, -7f, 33f, -44f, 20f)
+        private val PELVIS = floatArrayOf(-47f, -6f, 47f, -6f, 44f, 18f, 5f, 34f, -5f, 34f, -44f, 18f)
         private val ZAPA = floatArrayOf(-22f, -30f, 14f, -32f, 26f, -8f, 56f, 2f, 60f, 20f, -28f, 20f)
         private val ZAPA_L1 = floatArrayOf(-27f, 7f, 58f, 8f)
         private val ZAPA_L2 = floatArrayOf(14f, -32f, -2f, 7f)

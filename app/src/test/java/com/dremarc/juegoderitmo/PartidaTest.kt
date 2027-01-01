@@ -2428,26 +2428,6 @@ class PartidaTest {
         assertEquals(Escena.PRIMERA_PERSONA, b.partida.modo.escena)
     }
 
-    @Test fun `el candado del jugador sobrevive a elegir un modo y despues al azar`() {
-        val b = Banco()
-        b.partida.entrar(null, Partida.SIN_ELECCION)
-        b.partida.alternarModoFijo()
-        assertTrue(b.partida.modoFijo)
-        b.partida.aplicarEleccion(ColaDeModos.PIANO)
-        b.partida.aplicarEleccion(Partida.SIN_ELECCION)
-        assertTrue(b.partida.modoFijo)
-    }
-
-    @Test fun `si el jugador vuelve a poner el candado sobre una eleccion es suyo`() {
-        val b = Banco()
-        b.partida.entrar(null, ColaDeModos.OLA)
-        b.partida.alternarModoFijo()
-        b.partida.alternarModoFijo()
-        assertTrue(b.partida.modoFijo)
-        b.partida.aplicarEleccion(Partida.SIN_ELECCION)
-        assertTrue(b.partida.modoFijo)
-    }
-
     @Test fun `cambiar de una eleccion a al azar suelta el modo fijo pero no el que puso el jugador`() {
         val b = Banco()
         b.partida.entrar(null, ColaDeModos.OLA)

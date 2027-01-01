@@ -397,10 +397,10 @@ class DisposicionDeMirix {
     }
 
     companion object {
-        const val ESCALA_DE_DISENO = 1.4f
+        const val ESCALA_DE_DISENO = 1.36f
         const val ORIGEN_X = 330f
         const val SUELO_Y = 988f
-        const val SUELO_LOCAL = 299.2f
+        const val SUELO_LOCAL = 284.8f
         const val EXTENSION_IZQUIERDA = 300f
         const val EXTENSION_DERECHA = 300f
         const val ALTO_SOBRE_SUELO = 710f
